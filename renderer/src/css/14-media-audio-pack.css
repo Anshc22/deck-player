@@ -1,5 +1,6 @@
-﻿  /* ——— Media pack: direct streams, sources, podcasts ——— */
-  .ms-modal, .pod-modal { width: min(920px, 96vw); max-height: 88vh; display: flex; flex-direction: column; }
+  /* ——— Media pack: direct streams, sources, podcasts ——— */
+  /* .ms-modal never matched before (a BOM hid it), so plain msModal dialogs stay 560px; wide ones add .ms-wide. */
+  .pod-modal, .ms-modal.ms-wide { width: min(920px, 96vw); max-height: 88vh; display: flex; flex-direction: column; }
   .ms-body { display: flex; gap: 12px; min-height: 320px; max-height: 60vh; }
   .ms-side { flex: 0 0 210px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
   .ms-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }

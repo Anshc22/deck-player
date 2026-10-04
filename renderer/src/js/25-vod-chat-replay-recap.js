@@ -1082,7 +1082,7 @@
   }
   try {
     const cc = document.getElementById('continueClear');
-    if (cc) cc.addEventListener('click', () => { clearAllResume(); renderContinue(); });
+    if (cc) cc.addEventListener('click', () => { deckConfirm('Clear Continue watching?', 'Every saved resume position is forgotten, so videos start from the beginning.', 'Clear').then((ok) => { if (ok) { clearAllResume(); renderContinue(); } }); });
   } catch (e) {}
   const __saveResumeMap = saveResumeMap;
   saveResumeMap = function(m) { __saveResumeMap(m); scheduleContinue(); };

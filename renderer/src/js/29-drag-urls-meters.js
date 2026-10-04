@@ -740,7 +740,7 @@
             '<span class="mix-val">' + (st.vol != null ? st.vol : 100) + '</span>' +
             '<canvas class="mix-meter" width="10" height="30" title="Level"></canvas>' +
             '<canvas class="mix-spec" width="64" height="30" title="Spectrum (native players; embeds show activity)"></canvas>' +
-            '<input type="range" class="mix-pan" min="-100" max="100" step="1" value="' + (st.pan || 0) + '" title="Balance: left / right"' + (native ? '' : ' disabled') + '>' +
+            '<span class="mix-pwrap"><span class="mix-plabel">Balance</span><input type="range" class="mix-pan" min="-100" max="100" step="1" value="' + (st.pan || 0) + '" title="Balance: left / right" aria-label="Balance"' + (native ? '' : ' disabled') + '></span>' +
             '<button type="button" class="mix-chan mix-ch-l' + (chMode === 'left' ? ' on' : '') + '" title="Left channel only (language-split isolate)"' + (native ? '' : ' disabled') + '>L</button>' +
             '<button type="button" class="mix-mono' + (chMode === 'mono' ? ' on' : '') + '" title="Mono fold-down"' + (native ? '' : ' disabled') + '>MONO</button>' +
             '<button type="button" class="mix-chan mix-ch-r' + (chMode === 'right' ? ' on' : '') + '" title="Right channel only (language-split isolate)"' + (native ? '' : ' disabled') + '>R</button>' +
@@ -749,7 +749,7 @@
             '<span class="mix-dval">' + (st.delayMs || 0) + 'ms</span>' +
             '<button type="button" class="mix-nudge mix-nd-p" title="Lip-sync: 10 ms later"' + (native ? '' : ' disabled') + '>+</button>' +
             '<button type="button" class="mix-eq-toggle' + (eqOn ? ' on' : '') + '" title="Per-slot EQ (5-band) + compressor"' + (native ? '' : ' disabled') + '>EQ</button>' +
-            '<button type="button" class="mix-norm' + (st.norm ? ' on' : '') + '" title="Loudness normalize (auto-trim, native players only)"' + (native ? '' : ' disabled') + '>NORM</button>';
+            '<button type="button" class="mix-norm' + (st.norm ? ' on' : '') + '" title="Loudness normalize (auto-trim, native players only)"' + (native ? '' : ' disabled') + '>NORM</button>' +
             '<button type="button" class="mix-night' + (st.night ? ' on' : '') + '" title="Night mode (soft compression, native players only)"' + (native ? '' : ' disabled') + '>NIGHT</button>';
           if (!native && !yt) {
             row.querySelector('.mix-vol').disabled = true;

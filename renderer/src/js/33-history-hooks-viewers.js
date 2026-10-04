@@ -266,10 +266,10 @@
     deckHistBarRows(stats, totPlat, 'BY PLATFORM', null, true, totMs);
     body.appendChild(stats);
     var clr = document.createElement('button');
-    clr.type = 'button'; clr.className = 'fx-modal-btn'; clr.textContent = 'Clear history';
+    clr.type = 'button'; clr.className = 'fx-modal-btn danger'; clr.textContent = 'Clear history…';
     clr.style.marginTop = '10px';
     clr.style.marginBottom = '6px';
-    clr.addEventListener('click', function() { deckHist = { days: {} }; deckHistSave(); deckHistModal(); });
+    clr.addEventListener('click', function() { deckConfirm('Clear all watch history?', 'Every day in the calendar and all watch-time stats are deleted. This cannot be undone.', 'Clear history').then(function(ok) { if (!ok) return; deckHist = { days: {} }; deckHistSave(); deckHistModal(); }); });
     body.appendChild(clr);
   }
   try {
@@ -565,24 +565,110 @@
         more.className = 'slot-more-btn';
         more.setAttribute('data-slot', String(i));
         more.textContent = '⋯';
-        more.title = 'More slot actions: focus, swap, theater';
+        more.title = 'More slot actions';
+        more.setAttribute('aria-label', 'More slot actions');
+        more.setAttribute('aria-haspopup', 'menu');
+        more.setAttribute('aria-expanded', 'false');
         more.addEventListener('click', (e) => {
           e.stopPropagation();
-          bar.classList.toggle('expanded');
-          more.classList.toggle('active', bar.classList.contains('expanded'));
+          // A dropdown under ⋯ (the toolbar no longer grows and shifts its
+          // buttons under the pointer); a second click closes it.
+          if (deckSlotMoreClose() === more) return;
+          deckSlotMoreOpen(+more.getAttribute('data-slot'), more);
         });
         bar.appendChild(more);
       }
       f.querySelectorAll('.focus-btn').forEach(b => b.classList.add('slot-extra'));
+      // Solo: a headphones icon with a name instead of a bare "S" (icons
+      // are defined in a later part, so after boot).
+      const solo = bar && bar.querySelector('.solo-btn');
+      if (solo) {
+        solo.setAttribute('aria-label', 'Solo audio');
+        setTimeout(() => { try { if (!solo.querySelector('svg')) solo.innerHTML = deckIcon('headphones'); } catch (e) {} }, 0);
+      }
     });
+  } catch (e) {}
+  let deckSlotMoreEl = null;
+  function deckSlotMoreClose() {
+    const m = deckSlotMoreEl;
+    if (!m) return null;
+    deckSlotMoreEl = null;
+    const a = m._anchor;
+    try { m.remove(); } catch (e) {}
+    if (a) { a.classList.remove('active'); a.setAttribute('aria-expanded', 'false'); }
+    try { frames.forEach(f => f.classList.remove('pc-pop')); } catch (e) {}
+    return a;
+  }
+  function deckSlotMoreOpen(i, anchor) {
+    deckSlotMoreClose();
+    try { deckCloseSlotMenu(); } catch (e) {}
+    const m = document.createElement('div');
+    m.className = 'deck-ctx-menu slot-more-menu';
+    m.setAttribute('role', 'menu');
+    m._anchor = anchor;
+    const loaded = (function() { try { return loadedSlotCount(); } catch (e) { return 2; } })();
+    const focused = !!(focusMode && activeSlot === i);
+    const th = !!(typeof DECK_SLOT_THEATER !== 'undefined' && DECK_SLOT_THEATER.slot === i);
+    const item = (act, icon, label, hint, off) => '<button type="button" class="ctx-item" role="menuitem" data-act="' + act + '"' +
+      (off ? ' disabled title="' + off + '"' : '') + '>' + (typeof deckIcon === 'function' ? deckIcon(icon) : '') +
+      '<span>' + label + '</span>' + (hint ? '<em>' + hint + '</em>' : '') + '</button>';
+    // Shortcuts act on the active slot: show them only for it.
+    const key = (id) => { try { if (i !== activeSlot) return ''; const c = deckCurrentCombo(id); return c ? deckComboLabel(c) : ''; } catch (e) { return ''; } };
+    m.innerHTML =
+      item('focus', 'focus', focused ? 'Leave focus' : 'Focus (dim others)', key('focus'), !focused && loaded < 2 ? 'Needs 2+ streams' : '') +
+      item('swap', 'shuffle', 'Swap or move…', '', layoutCount < 2 ? 'Needs 2+ slots in the grid' : '') +
+      item('theater', 'monitor', th ? 'Leave slot theater' : 'Theater this slot', key('theater-slot'), '');
+    document.body.appendChild(m);
+    deckSlotMoreEl = m;
+    anchor.classList.add('active');
+    anchor.setAttribute('aria-expanded', 'true');
+    // Keep this slot's toolbar showing while the menu is open.
+    try { frames.forEach((f, k) => f.classList.toggle('pc-pop', k === i)); } catch (e) {}
+    try {
+      const r = anchor.getBoundingClientRect();
+      const w = m.offsetWidth, h = m.offsetHeight;
+      m.style.left = Math.round(Math.max(8, Math.min(window.innerWidth - w - 8, r.left))) + 'px';
+      m.style.top = Math.round(r.bottom + 6 + h <= window.innerHeight - 8 ? r.bottom + 6 : Math.max(8, r.top - 6 - h)) + 'px';
+    } catch (e) {}
+    m.addEventListener('mousedown', (e) => e.stopPropagation());
+    m.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const b = e.target.closest('.ctx-item');
+      if (!b || b.disabled) return;
+      const act = b.dataset.act;
+      deckSlotMoreClose();
+      if (act === 'focus') {
+        if (focused) { focusMode = false; try { applyFocusMode(); } catch (err) {} }
+        else { const fb = frames[i] && frames[i].querySelector('.focus-btn'); if (fb) fb.click(); }
+      } else if (act === 'swap') {
+        try { deckOpenSlotMenu(i, anchor); } catch (err) {}
+      } else if (act === 'theater') {
+        try { deckToggleSlotTheater(i); } catch (err) {}
+      }
+    });
+    m.addEventListener('keydown', (e) => {
+      const its = [...m.querySelectorAll('.ctx-item:not([disabled])')];
+      const k = its.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const n = its.length ? its[(k + (e.key === 'ArrowDown' ? 1 : -1) + its.length) % its.length] : null;
+        if (n) n.focus();
+      }
+    });
+    try { const first = m.querySelector('.ctx-item:not([disabled])'); if (first && document.activeElement === anchor) first.focus(); } catch (e) {}
+    return m;
+  }
+  try {
     document.addEventListener('mousedown', (e) => {
-      if (e.target && e.target.closest && e.target.closest('.slot-controls')) return;
-      document.querySelectorAll('.slot-controls.expanded').forEach(bar => {
-        bar.classList.remove('expanded');
-        const m = bar.querySelector('.slot-more-btn');
-        if (m) m.classList.remove('active');
-      });
+      if (!deckSlotMoreEl) return;
+      const a = deckSlotMoreEl._anchor;
+      if (a && (a === e.target || a.contains(e.target))) return;   // the ⋯ click toggles it
+      deckSlotMoreClose();
     }, true);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && deckSlotMoreEl) { const a = deckSlotMoreClose(); try { if (a) a.focus(); } catch (err) {} }
+    }, true);
+    window.addEventListener('resize', () => deckSlotMoreClose());
   } catch (e) {}
   window.__deckUX = {
       setAudioOnly: (v) => { setAudioOnly(v); return { on: audioOnly, players: playersEl.classList.contains('audio-only') }; },

@@ -162,17 +162,17 @@
     return '<section class="sub-sec px-style"><div class="sub-sec-t">Subtitle style <button type="button" class="px-reset" data-pxs="reset">Reset</button></div>' +
       '<div class="px-prev"><span>The quick brown fox jumps over the lazy dog</span></div>' +
       '<div class="px-grid">' +
-        '<div class="px-f"><span class="px-l">Font</span><select data-pxs="subFont"><option value="">Loading fonts…</option></select></div>' +
+        '<div class="px-f"><span class="px-l">Font</span><select data-pxs="subFont"><option value="">Loading fonts…</option></select><div class="px-fontnote"></div></div>' +
         '<div class="px-f"><span class="px-l">Size</span><span class="px-rng"><input type="range" data-pxs="subScale" min="50" max="250" step="5"><em></em></span></div>' +
-        '<div class="px-f"><span class="px-l">Text colour</span><span class="px-sw">' + sw.map(x => '<button type="button" data-col="' + x + '" style="background:' + x + '" title="' + x + '"></button>').join('') + '<input type="color" data-pxs="subColor" title="Any colour"></span></div>' +
+        '<div class="px-f"><span class="px-l">Text color</span><span class="px-sw">' + sw.map(x => '<button type="button" data-col="' + x + '" style="background:' + x + '" title="' + x + '"></button>').join('') + '<input type="color" data-pxs="subColor" title="Any color"></span></div>' +
         '<div class="px-f"><span class="px-l">Text opacity</span><span class="px-rng"><input type="range" data-pxs="subOpacity" min="20" max="100" step="5"><em></em></span></div>' +
-        '<div class="px-f"><span class="px-l">Weight</span><span class="px-tg"><button type="button" data-tg="subBold"><b>B</b> Bold</button><button type="button" data-tg="subItalic"><i>I</i> Italic</button></span></div>' +
+        '<div class="px-f"><span class="px-l">Style</span><span class="px-tg"><button type="button" data-tg="subBold"><b>B</b> Bold</button><button type="button" data-tg="subItalic"><i>I</i> Italic</button></span></div>' +
         '<div class="px-f"><span class="px-l">Letter spacing</span><span class="px-rng"><input type="range" data-pxs="subSpacing" min="-10" max="40" step="2"><em></em></span></div>' +
-        '<div class="px-f"><span class="px-l">Edge</span><span class="px-row"><select data-pxs="subEdge">' + PX_EDGES.map(e => '<option value="' + e[0] + '">' + e[1] + '</option>').join('') + '</select><input type="color" data-pxs="subEdgeColor" title="Edge colour"></span></div>' +
-        '<div class="px-f"><span class="px-l">Background</span><span class="px-row"><select data-pxs="subBg"><option value="1">Box</option><option value="0">None</option></select><input type="color" data-pxs="subBgColor" title="Background colour"></span></div>' +
+        '<div class="px-f"><span class="px-l">Edge</span><span class="px-row"><select data-pxs="subEdge">' + PX_EDGES.map(e => '<option value="' + e[0] + '">' + e[1] + '</option>').join('') + '</select><input type="color" data-pxs="subEdgeColor" title="Edge color"></span></div>' +
+        '<div class="px-f"><span class="px-l">Background</span><span class="px-row"><select data-pxs="subBg"><option value="1">Box</option><option value="0">None</option></select><input type="color" data-pxs="subBgColor" title="Background color"></span></div>' +
         '<div class="px-f"><span class="px-l">Background opacity</span><span class="px-rng"><input type="range" data-pxs="subBgOpacity" min="0" max="100" step="5"><em></em></span></div>' +
         '<div class="px-f"><span class="px-l">Position</span><span class="px-rng"><input type="range" data-pxs="subUp" min="0" max="8" step="1"><em></em></span></div>' +
-      '</div><div class="px-fontnote"></div></section>';
+      '</div></section>';
   }
   async function pxStyleWire(sec) {
     const sel = sec.querySelector('[data-pxs="subFont"]');
@@ -224,7 +224,7 @@
       if (list.length > sel.querySelectorAll('optgroup option').length) { fillFonts(list); note.textContent = ''; }
     });
     fillFonts(await pxFonts(false));
-    if (window.queryLocalFonts) note.textContent = 'Open the font list to load every font installed on this PC.';
+    if (window.queryLocalFonts) note.textContent = 'Open the list to load every font on this PC.';
     sync();
   }
   try {

@@ -151,6 +151,9 @@
       // Never loaded → no-response (covers embeds that refuse to render).
       // A Twitch live channel whose page loads fine almost certainly has
       // embeds disabled by the streamer (that block is invisible to us).
+      // A native player that already has frames is alive, even when the
+      // element was re-attached after 'loadeddata' / 'playing' had fired.
+      if (!st.lastLoadAt && (el.tagName === 'VIDEO' || el.tagName === 'AUDIO') && !el.error && (el.readyState >= 2 || el.currentTime > 0)) { wdAlive(i); continue; }
       if (!st.lastLoadAt && now - st.watchStart > WD.loadTimeout && st.state !== 'blocked') {
         const liveTwitch = s.parsed && s.parsed.kind === 'twitch' && !!s.parsed.channel;
         if (liveTwitch && st.exists) wdMarkProblem(i, 'owner-blocked', 'This channel loads, but its embed never answers — the streamer likely disabled embedding.');

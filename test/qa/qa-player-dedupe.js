@@ -94,7 +94,7 @@ const results = []; const check = (n, ok, d) => { results.push(!!ok); console.lo
   const paused1 = await page.evaluate(() => document.querySelector('.nv-main').paused);
   check('Clicking the video closes the menu and does not pause', !(await menuOpen('.pl-menu')) && paused0 === paused1, paused0 + ' → ' + paused1);
   await show();
-  const audBtn = await page.evaluateHandle(() => [...document.querySelectorAll('.screen-frame[data-slot="0"] .nv-bar button')].find(b => b.textContent === 'AUD'));
+  const audBtn = await page.evaluateHandle(() => [...document.querySelectorAll('.screen-frame[data-slot="0"] .nv-bar button')].find(b => b.classList.contains('nv-aud')));
   await audBtn.click();
   check('AUD opens the audio menu', await menuOpen('.px-aud'));
   await audBtn.click();

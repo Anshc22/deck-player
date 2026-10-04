@@ -23,7 +23,7 @@
     const wrap = v.closest('.nv-wrap');
     const b = wrap && wrap.querySelector('.nv-bar .pl-speed, .nv-bar .pc-speed');
     if (b) b.textContent = r + '×';
-    const pop = wrap && wrap.querySelector('.pc-spd-pop');
+    const pop = spdPopOf(v);
     if (pop) spdPaintPop(pop, r);
     if (!quiet) { try { plOsd(v, r === 0 ? 'Speed 0× (held)' : 'Speed ' + r + '×'); } catch (e) {} }
   }
@@ -33,9 +33,13 @@
     const out = pop.querySelector('.pc-spd-v');
     if (out) out.textContent = r.toFixed(2) + '×';
   }
+  // The slider may float on <body> (111 pcFloat), so find it by its video.
+  function spdPopOf(v) {
+    try { return [...document.querySelectorAll('.pc-spd-pop')].find(p => p._v === v && p.isConnected) || null; } catch (e) { return null; }
+  }
   function spdPop(v, btn) {
     const wrap = v.closest('.nv-wrap');
-    let pop = wrap.querySelector('.pc-spd-pop');
+    let pop = spdPopOf(v);
     if (pop) return pop;
     document.querySelectorAll('.pl-menu').forEach(m => m.remove());
     pop = document.createElement('div');
@@ -44,7 +48,9 @@
       '<input type="range" min="0" max="3" step="0.01" aria-label="Playback speed">' +
       '<div class="pc-spd-ticks"><span>0×</span><span>1×</span><span>2×</span><span>3×</span></div>' +
       '<div class="pc-spd-btns"><button type="button" data-r="1">Normal</button><span>Click the speed button for +0.25×</span></div>';
+    pop._v = v;
     wrap.appendChild(pop);
+    try { pcFloat(pop, btn); } catch (e) {}
     spdPaintPop(pop, spdOf(v));
     pop.addEventListener('click', (e) => e.stopPropagation());
     pop.addEventListener('mousedown', (e) => e.stopPropagation());
@@ -68,7 +74,7 @@
     e.stopPropagation(); e.preventDefault();
     const v = b.closest('.nv-wrap') && b.closest('.nv-wrap').querySelector('.nv-main');
     if (!v) return;
-    const pop = v.closest('.nv-wrap').querySelector('.pc-spd-pop');
+    const pop = spdPopOf(v);
     if (pop) {
       // Already open: each click steps up by 0.25×.
       const cur = spdOf(v);
@@ -275,6 +281,7 @@
         if (!vis(el)) return false;
         if (el.classList.contains('settings-section')) return true;
         if (el.classList.contains('settings-search-wrap') || el.classList.contains('actions')) return false;
+        if (el.classList.contains('set-dep-off')) return false;
         return !!Array.from(el.querySelectorAll(FOCUSABLE)).find(vis) || el.matches(FOCUSABLE);
       });
     }

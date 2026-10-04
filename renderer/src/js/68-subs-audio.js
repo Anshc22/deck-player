@@ -547,9 +547,13 @@
         const bar = wrap.querySelector('.nv-bar');
         const v = wrap.querySelector('.nv-main');
         if (!bar || !v) return wrap;
-        const mk = (t, title, fn) => {
+        const mk = (t, title, fn, icon, cls, name) => {
           const b = document.createElement('button');
-          b.type = 'button'; b.textContent = t; b.title = title;
+          b.type = 'button'; b.title = title;
+          // An icon with a spoken name reads better than "CC" / "AUD".
+          const svg = icon && typeof deckIcon === 'function' ? deckIcon(icon) : '';
+          if (svg) { b.innerHTML = svg; b.setAttribute('aria-label', name || t); } else b.textContent = t;
+          if (cls) b.classList.add(cls);
           b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
           const full = bar.querySelector('button[title="Fullscreen"]');
           bar.insertBefore(b, full || null);
@@ -564,17 +568,17 @@
           try { if (si !== activeSlot) setActiveSlot(si); } catch (e) {}
           try { subOpen(); } catch (e) {}
           void cur;
-        });
+        }, 'captions', 'nv-cc', 'Subtitles');
         const audBtn = mk('AUD', 'Audio: tracks, volume, delay', () => {
           let si = -1;
           for (let k = 0; k < MAX_SLOTS; k++) if (screens[k] && screens[k].contains(v)) { si = k; break; }
           if (si < 0) return;
           // Audio menu (110): tracks, volume, delay, mute.
-          if (typeof plAudMenu === 'function') { const ex = v.closest('.nv-wrap').querySelector('.px-aud'); if (ex) { ex.remove(); return; } plAudMenu(v, audBtn); return; }
+          if (typeof plAudMenu === 'function') { const ex = document.querySelector('.px-aud'); if (ex && ex._pcAnchor === audBtn) { ex.remove(); return; } plAudMenu(v, audBtn); return; }
           const at = subAudioTracks(si);
           if (at.length < 2) { errorLine.textContent = 'Single audio track (or the container hides them).'; return; }
           subAudioSet(si, (at.findIndex(t => t.on) + 1) % at.length);
-        });
+        }, 'volume', 'nv-aud', 'Audio');
       } catch (e) {}
       return wrap;
     };

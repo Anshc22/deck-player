@@ -96,7 +96,8 @@
         try {
           aiRowsSync();
           const secs = Array.from(document.querySelectorAll('#settingsModal .settings-section'));
-          const ai = secs.find(s => /AI \(/.test(s.textContent || ''));
+          const ai = secs.find(s => /^AI\b/.test((s.textContent || '').trim()));
+          if (ai && ai.classList.contains('collapsed')) ai.click();
           if (ai) ai.scrollIntoView({ block: 'start' });
           const key = document.getElementById('aiKey');
           if (key) key.focus();

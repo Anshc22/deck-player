@@ -277,11 +277,19 @@
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
     HL.running = false;
-    if (bd.isConnected) { $('hlProg').textContent = (HL.cancel ? 'Stopped — ' : 'Done — ') + done + ' checked, ' + HL.results.length + ' problem' + (HL.results.length === 1 ? '' : 's') + (list.filter(x => x.unknown).length ? ', ' + list.filter(x => x.unknown).length + ' could not be checked' : '') + '.'; $('hlScan').disabled = false; $('hlScan').textContent = 'Scan again'; hlPaint(bd); }
+    if (bd.isConnected) { $('hlProg').textContent = (HL.cancel ? 'Stopped — ' : 'Done — ') + done + ' checked, ' + HL.results.length + ' problem' + (HL.results.length === 1 ? '' : 's') + (list.filter(x => x.unknown).length ? ', ' + list.filter(x => x.unknown).length + ' could not be checked' : '') + '.'; $('hlScan').disabled = false; $('hlScan').textContent = 'Scan again'; hlPaint(bd); hlSync(bd); }
   }
   const ST_LABEL = { dead: 'Gone', private: 'Private', inactive: 'Quiet', offline: 'Offline' };
+  // Keeps the footer honest: Prune shows how many rows are ticked and is
+  // disabled at 0; Stop only works while a scan is running.
+  function hlSync(bd) {
+    const sel = bd.querySelector('#hlSel'), stop = bd.querySelector('#hlStop');
+    if (sel) { const n = bd.querySelectorAll('.hl-row[data-c] input:checked').length; sel.textContent = 'Prune selected (' + n + ')'; sel.disabled = !n; sel.title = n ? 'Remove the ticked links from every list (Undo puts them back)' : 'Tick the links to remove first'; }
+    if (stop) { stop.disabled = !HL.running; stop.title = HL.running ? 'Stop the scan' : 'No scan running'; }
+  }
   function hlPaint(bd) {
     const box = bd.querySelector('#hlList');
+    hlSync(bd);
     const dupes = lpDuplicates();
     const sig = HL.results.map(r => r.canon + r.status).join('|') + '#' + dupes.length + '#' + (HL.running ? 1 : 0);
     if (box._sig === sig) return;
@@ -300,19 +308,19 @@
     box.querySelectorAll('.hl-row[data-c]').forEach((row, j) => { const r = rows[j]; let rn = String(r.label || r.url).slice(0, 80); try { if (typeof deckFriendlyLabel === 'function' && r.url) rn = deckFriendlyLabel(r.url, rn); } catch (e) {} row.querySelector('b').textContent = rn; row.querySelector('em').textContent = (r.reason ? r.reason + ' · ' : '') + r.where.filter((v, i, a) => a.indexOf(v) === i).join(', '); row.title = r.url; });
     const dp = box.querySelector('#hlDupes');
     if (dp) dp.addEventListener('click', () => { HL.undo = lpSnapshot(); const n = lpPrune([], true); errorLine.textContent = 'Removed ' + n + ' duplicate' + (n === 1 ? '' : 's') + '.'; box._sig = null; hlPaint(bd); bd.querySelector('#hlUndo').disabled = false; });
-    bd.querySelector('#hlSel').textContent = 'Prune selected (' + box.querySelectorAll('.hl-row[data-c] input:checked').length + ')';
+    hlSync(bd);
   }
   function hlOpen() {
     const bd = msModal('hlModal', '<h2>Library health</h2><p class="hint">Checks every saved link — favorites, history, queue, Watch Later, playlists, Continue watching — for videos that were deleted or made private, channels that no longer exist (or have been silent for 8+ months), and files that moved. Duplicates are found without a scan.</p>' +
-      '<div class="hl-top"><button type="button" id="hlScan" class="primary">Scan library</button><button type="button" id="hlStop">Stop</button><span id="hlProg" class="hint" style="margin:0 0 0 8px"></span></div><div class="hl-prog"><div id="hlBar"></div></div>' +
+      '<div class="hl-top"><button type="button" id="hlScan" class="primary">Scan library</button><button type="button" id="hlStop" disabled>Stop</button><span id="hlProg" class="hint" style="margin:0 0 0 8px"></span></div><div class="hl-prog"><div id="hlBar"></div></div>' +
       '<div class="hl-list" id="hlList"></div>' +
-      '<div class="actions"><button type="button" id="hlUndo" disabled title="Put the lists back as they were before the last prune">Undo last prune</button><button type="button" id="hlAll">Select all</button><button type="button" id="hlSel" class="primary">Prune selected (0)</button><button type="button" id="hlClose">Close</button></div>', 'ms-modal hl-modal');
+      '<div class="actions"><button type="button" id="hlUndo" disabled title="Put the lists back as they were before the last prune">Undo last prune</button><button type="button" id="hlAll">Select all</button><button type="button" id="hlSel" class="danger" disabled>Prune selected (0)</button><button type="button" id="hlClose">Close</button></div>', 'ms-modal hl-modal');
     const $ = (id) => bd.querySelector('#' + id);
-    $('hlScan').addEventListener('click', () => { $('hlScan').disabled = true; $('hlScan').textContent = 'Scanning…'; $('hlList')._sig = null; hlScan(bd); });
+    $('hlScan').addEventListener('click', () => { $('hlScan').disabled = true; $('hlScan').textContent = 'Scanning…'; $('hlList')._sig = null; hlScan(bd); hlSync(bd); });
     $('hlStop').addEventListener('click', () => { HL.cancel = true; });
     $('hlClose').addEventListener('click', () => { HL.cancel = true; bd.remove(); });
-    $('hlAll').addEventListener('click', () => { bd.querySelectorAll('.hl-row[data-c] input').forEach(c => { c.checked = true; }); hlPaint(bd); $('hlSel').textContent = 'Prune selected (' + bd.querySelectorAll('.hl-row[data-c] input:checked').length + ')'; });
-    $('hlList').addEventListener('change', () => { $('hlSel').textContent = 'Prune selected (' + bd.querySelectorAll('.hl-row[data-c] input:checked').length + ')'; });
+    $('hlAll').addEventListener('click', () => { bd.querySelectorAll('.hl-row[data-c] input').forEach(c => { c.checked = true; }); hlPaint(bd); hlSync(bd); });
+    $('hlList').addEventListener('change', () => hlSync(bd));
     $('hlSel').addEventListener('click', () => {
       const sel = Array.from(bd.querySelectorAll('.hl-row[data-c] input:checked')).map(c => c.closest('.hl-row').dataset.c);
       if (!sel.length) return;

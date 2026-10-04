@@ -108,7 +108,7 @@
     if (box._sig !== sig) {
       box._sig = sig;
       box.innerHTML = info.windows.length ? info.windows.map(w => '<div class="wd-row' + (w.open ? '' : ' closed') + '" data-k="' + escHtml(w.key) + '"><span class="wd-n">' + escHtml(WD_NAME(w.key)) + '</span><span class="wd-d">' + escHtml(disp(w.display)) + (w.max ? ' · maximized' : '') + '</span>' +
-        (w.open ? '<label title="Keep this window above every other window (e.g. a game)"><input type="checkbox" data-top="1"' + (w.top ? ' checked' : '') + '> on top</label><button type="button" data-next="1" title="Move to the next display">→ display</button><button type="button" data-focus="1">Show</button>' + (w.key === 'main' ? '' : '<button type="button" data-close="1">Close</button>') :
+        (w.open ? '<label title="Keep this window above every other window (e.g. a game)"><input type="checkbox" data-top="1"' + (w.top ? ' checked' : '') + '> Always on top</label><button type="button" data-next="1" title="Move this window to the next display">Move to next display</button><button type="button" data-focus="1">Show</button>' + (w.key === 'main' ? '' : '<button type="button" data-close="1">Close</button>') :
           (w.key !== 'main' ? '<button type="button" data-reopen="1" title="Open it again where it was">' + (w.wasOpen ? 'Reopen (was open)' : 'Open') + '</button><button type="button" data-forget="1" title="Forget its position">×</button>' : '')) + '</div>').join('') : '<div class="ms-empty">No windows remembered yet — open a PiP, the video wall or a pop-out.</div>';
       bd.querySelector('#wdDisplays').innerHTML = info.displays.map(d => '<span class="wd-disp' + (d.primary ? ' primary' : '') + '">Display ' + (d.index + 1) + ' · ' + d.w + '×' + d.h + (d.scale !== 1 ? ' @' + Math.round(d.scale * 100) + '%' : '') + (d.primary ? ' · primary' : '') + '</span>').join('');
       const cb = bd.querySelector('#wdRestore'); if (cb && document.activeElement !== cb) cb.checked = !!info.restore;
@@ -118,7 +118,7 @@
     const bd = msModal('wdModal', '<h2>Windows &amp; displays</h2><p class="hint">Deck remembers where each window was — display, size, maximized, always-on-top — and reopens the ones that were open when you last quit, on the same monitor. If a monitor is missing, the window lands on the primary display.</p>' +
       '<div class="wd-displays" id="wdDisplays"></div><div class="ev-list" id="wdList"></div>' +
       '<div class="row"><label for="wdRestore">Reopen my PiP / wall / control / pop-out windows when Deck starts</label><input type="checkbox" id="wdRestore" checked></div>' +
-      '<div class="actions"><button type="button" id="wdForgetAll" title="Forget positions of windows that are closed">Forget closed</button><button type="button" class="primary" id="wdClose">Close</button></div>', 'ms-modal');
+      '<div class="actions"><button type="button" id="wdForgetAll" title="Forget positions of windows that are closed">Forget closed windows</button><button type="button" id="wdClose">Close</button></div>', 'ms-modal');
     bd.querySelector('#wdClose').addEventListener('click', () => { clearInterval(bd._t); bd.remove(); });
     bd.querySelector('#wdRestore').addEventListener('change', (e) => window.deck.placesSet({ restore: e.target.checked }));
     bd.querySelector('#wdForgetAll').addEventListener('click', async () => { await window.deck.placesForget(); wdPaint(bd); });

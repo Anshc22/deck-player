@@ -203,7 +203,7 @@
         let btns = '';
         if (r.slot != null) {
           if (r.canSleep) btns += '<button type="button" data-sleep="' + r.slot + '" title="Release the player but keep the slot and its position; one click resumes">Sleep</button>';
-          btns += '<button type="button" class="mem-x" data-slotclose="' + r.slot + '" title="Close this slot">Close</button>';
+          btns += '<button type="button" class="mem-x" data-slotclose="' + r.slot + '" title="Stop this slot and free its memory">Stop slot</button>';
         } else if (r.close) {
           btns += '<button type="button" class="mem-x" data-close="' + escHtml(JSON.stringify(r.close)) + '">' + (r.stopLabel || 'Close') + '</button>';
         } else if (r.opt) {
@@ -275,14 +275,20 @@
     memRefresh(bd);
     MEMP.timer = setInterval(() => memRefresh(bd), 2000);
   }
-  const MEM_FOOT = 'Numbers match Windows Task Manager\'s Memory column (private memory).';
+  // Name the task manager of the OS Deck runs on.
+  const MEM_FOOT = (() => {
+    const p = String((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '');
+    if (/mac/i.test(p)) return 'Numbers are private memory, like the Memory column in macOS Activity Monitor.';
+    if (/linux|x11|cros/i.test(p)) return 'Numbers are private memory, like the Memory column in the Linux System Monitor.';
+    return 'Numbers match Windows Task Manager\'s Memory column (private memory).';
+  })();
   function memOpen() {
     if (!window.deck || !window.deck.memSnapshot) { errorLine.textContent = 'Restart Deck to use the memory panel.'; return null; }
     if (MEM_IS_POP) return document.getElementById('memPanel');
     const bd = msModal('memModal', '<div class="sub-head"><div><h2>Memory usage</h2><div class="sub-file">Everything Deck is running · updates every 2 s</div></div>' +
       '<button type="button" class="mem-pop" id="memPop" title="Open in its own window (drag it to another screen)">Pop out ⧉</button><button type="button" class="sub-x" id="memX" title="Close">×</button></div>' +
       '<div class="mem-body"><div class="mem-empty">Reading…</div></div>' +
-      '<div class="actions"><span class="mem-foot">' + MEM_FOOT + '</span><button type="button" class="primary" id="memDone">Done</button></div>', 'ms-modal sub-modal mem-modal');
+      '<div class="actions"><span class="mem-foot">' + MEM_FOOT + '</span><button type="button" id="memDone">Done</button></div>', 'ms-modal sub-modal mem-modal');
     const close = () => { clearInterval(MEMP.timer); bd.remove(); };
     bd.querySelector('#memX').addEventListener('click', close);
     bd.querySelector('#memDone').addEventListener('click', close);

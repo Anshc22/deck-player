@@ -32,7 +32,7 @@
       return id;
     } catch (e) { return prfNetId(); }
   }
-  function prfNetName(id) { const m = prfNets(); return (id && m[id]) || (id ? id.slice(0, 12) : 'unknown network'); }
+  function prfNetName(id) { const m = prfNets(); return (id && m[id]) || (id ? 'Unlabelled network' : 'Unknown network'); }
   // Pure-ish match (tested): profile vs {mins, netId}.
   function prfMatch(p, ctx) {
     if (!p || p.enabled === false) return false;
@@ -75,7 +75,7 @@
   setInterval(() => prfTick(false), 60000);
   setTimeout(() => prfTick(false), 20000);
   function prfOpen() {
-    const bd = msModal('prfModal', '<h2>Time / location profiles</h2><p class="hint">Walls that switch themselves: at a time of day, or on a network you label. Current network: <b id="prfNet">…</b> <button type="button" id="prfNetName">Label it…</button></p><div class="ev-list" id="prfList"></div><div class="actions"><button type="button" id="prfAddTime">+ Time wall</button><button type="button" id="prfAddNet">+ Network wall</button><button type="button" class="primary" id="prfClose">Done</button></div>', 'ms-modal');
+    const bd = msModal('prfModal', '<h2>Time / location profiles</h2><p class="hint">Walls that switch themselves: at a time of day, or on a network you label. Current network: <b id="prfNet">…</b> <button type="button" id="prfNetName">Label it…</button></p><div class="ev-list" id="prfList"></div><div class="actions"><button type="button" id="prfAddTime">+ Time wall…</button><button type="button" id="prfAddNet">+ Network wall…</button><button type="button" id="prfClose">Done</button></div>', 'ms-modal');
     const paint = () => {
       const list = prfAll();
       bd.querySelector('#prfList').innerHTML = list.length ? list.map((p, j) =>
@@ -86,6 +86,7 @@
         const p = list[j];
         row.querySelector('b').textContent = p.name;
         row.querySelector('em').textContent = p.kind === 'time' ? (p.from + '–' + p.to) : ('on ' + prfNetName(p.netId));
+        if (p.kind !== 'time' && p.netId) row.querySelector('em').title = 'Network id: ' + p.netId;
       });
     };
     const snap = (kind) => {
@@ -94,7 +95,7 @@
       return urls;
     };
     paint();
-    prfRefreshNet().then(id => { try { bd.querySelector('#prfNet').textContent = prfNetName(id); } catch (e) {} });
+    prfRefreshNet().then(id => { try { bd.querySelector('#prfNet').textContent = prfNetName(id); bd.querySelector('#prfNet').title = id ? 'Network id: ' + id : ''; } catch (e) {} });
     bd.querySelector('#prfNetName').addEventListener('click', async () => {
       const id = await prfRefreshNet();
       const cur = prfNets();

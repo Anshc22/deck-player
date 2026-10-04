@@ -45,7 +45,7 @@
       { id: 'shortcuts-page', label: 'Shortcuts page', def: 'ctrl+/' },
       { id: 'queue-next', label: 'Play next in queue', def: '' },
       { id: 'queue-prev', label: 'Play previous in queue', def: '' },
-      { id: 'cheatsheet', label: 'Keyboard cheat sheet', def: '' },
+      { id: 'cheatsheet', label: 'Keyboard cheat sheet', def: 'shift+/' },
       { id: 'log-viewer', label: 'Log viewer', def: '' },
       { id: 'recap-slot', label: 'VOD recap (chat spikes) for active slot', def: '' },
       { id: 'audio-focus', label: 'Cycle audio focus rule', def: '' },
@@ -87,11 +87,15 @@
     if (e.ctrlKey || e.metaKey) parts.push('ctrl');
     if (e.altKey) parts.push('alt');
     if (e.shiftKey) parts.push('shift');
+    // "?" is Shift+/ on US keyboards but sits elsewhere on other layouts:
+    // whatever produces it is one combo, so the cheat sheet key always works.
+    if (k === '?') { if (parts.indexOf('shift') < 0) parts.push('shift'); parts.push('/'); return parts.join('+'); }
     parts.push(k === ' ' ? 'space' : String(k).toLowerCase());
     return parts.join('+');
   }
   function deckComboLabel(combo) {
     if (!combo) return '—';
+    if (combo === 'shift+/') return '?';
     const pretty = { space: 'Space', arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓' };
     return String(combo).split('+').map((p, idx) => {
       if (pretty[p]) return pretty[p];
@@ -282,18 +286,52 @@
       }
     }, true);
   }
+  // Shared by the Settings list and the cheat sheet so both read the same.
+  const DECK_SC_GROUPS = [
+    ['Audio', ['mute-slot', 'mute-all', 'solo-slot', 'audio-focus', 'vol-down', 'vol-up']],
+    ['Playback', ['play-pause', 'video-toggle', 'video-play', 'video-pause', 'seek-back', 'seek-fwd', 'speed-down', 'speed-up', 'frame-back', 'frame-fwd', 'chapter-prev', 'chapter-next']],
+    ['Slots & layout', ['focus', 'next-slot', 'prev-slot', 'swap-next', 'close-slot', 'retry-slot', 'layout-cycle', 'grid-reset', 'grid-handles', 'theater', 'theater-slot', 'zoom-in', 'zoom-out', 'zoom-reset']],
+    ['Queue & recap', ['queue-next', 'queue-prev', 'recap-slot', 'sleep-30', 'sleep-slot', 'watch-later-add']],
+    ['Capture', ['screenshot', 'screenshot-burst', 'clip-save', 'clip-buffer', 'rec-marker']],
+    ['Windows & tools', ['palette', 'mini', 'pip', 'pip-chat', 'pip-follow', 'wall-window', 'control-window', 'cycle-theme', 'shortcuts-page', 'cheatsheet', 'log-viewer']]
+  ];
+  function deckDefaultCombo(id) {
+    const d = DECK_SC.defs.find(x => x.id === id);
+    if (d) return d.def || '';
+    const g = DECK_SC.global.find(x => x.id === id);
+    return g ? (g.acc || '') : '';
+  }
   function deckRenderShortcutList() {
     const host = deckEl('shortcutList');
     if (!host) return;
     host.innerHTML = '';
-    const rows = DECK_SC.defs.map(d => ({ id: d.id, label: d.label, kind: 'local' }))
-      .concat(DECK_SC.global.map(g => ({ id: g.id, label: g.label, kind: 'global' })));
+    const all = DECK_SC.defs.map(d => ({ id: d.id, label: d.label, kind: 'local' }));
+    const seen = {};
+    const rows = [];
+    DECK_SC_GROUPS.forEach(([name, ids]) => {
+      const inGroup = ids.map(id => all.find(r => r.id === id)).filter(Boolean);
+      if (!inGroup.length) return;
+      rows.push({ head: name });
+      inGroup.forEach(r => { seen[r.id] = 1; rows.push(r); });
+    });
+    const rest = all.filter(r => !seen[r.id]);
+    if (rest.length) { rows.push({ head: 'Other' }); rest.forEach(r => rows.push(r)); }
+    rows.push({ head: 'Global (work outside Deck)' });
+    DECK_SC.global.forEach(g => rows.push({ id: g.id, label: g.label.replace(/^Global:\s*/, ''), kind: 'global' }));
     rows.forEach(r => {
+      if (r.head) {
+        const h = document.createElement('div');
+        h.className = 'sc-group';
+        h.textContent = r.head;
+        host.appendChild(h);
+        return;
+      }
       const row = document.createElement('div');
       row.className = 'shortcut-row';
+      row.dataset.id = r.id;
       const label = document.createElement('span');
       label.className = 'sc-label';
-      let labText = r.label + (r.kind === 'global' ? ' (global)' : '');
+      let labText = r.label;
       if (r.id === 'seek-back' || r.id === 'seek-fwd') {
         try {
           const v = r.id === 'seek-back'
@@ -306,14 +344,20 @@
       const keys = document.createElement('button');
       keys.type = 'button';
       keys.className = 'sc-keys';
-      keys.textContent = deckComboLabel(deckCurrentCombo(r.id));
-      keys.title = 'Click, then press the new key combo';
+      const cur = deckCurrentCombo(r.id);
+      keys.textContent = cur ? deckComboLabel(cur) : 'Set key';
+      if (!cur) keys.classList.add('unset');
+      keys.title = cur ? 'Click, then press the new key combo' : 'No key yet — click, then press a key combo';
       keys.addEventListener('click', () => deckBeginRebind(r.id));
       const clear = document.createElement('button');
       clear.type = 'button';
       clear.className = 'sc-clear';
       clear.textContent = '↺';
-      clear.title = 'Reset this shortcut to its default';
+      const atDefault = cur === deckDefaultCombo(r.id);
+      clear.disabled = atDefault;
+      if (atDefault) clear.classList.add('at-default');
+      clear.title = atDefault ? 'Already the default' : 'Reset to ' + (deckDefaultCombo(r.id) ? deckComboLabel(deckDefaultCombo(r.id)) : 'no key') + ' (the default)';
+      clear.setAttribute('aria-label', clear.title);
       clear.addEventListener('click', () => {
         delete DECK_SC.map[r.id];
         deckPersistShortcuts();
@@ -332,10 +376,7 @@
     deckRenderShortcutList();
     const host = deckEl('shortcutList');
     if (host) {
-      const rows = Array.from(host.querySelectorAll('.shortcut-row'));
-      const all = DECK_SC.defs.map(d => d.id).concat(DECK_SC.global.map(g => g.id));
-      const idx = all.indexOf(id);
-      const row = rows[idx];
+      const row = Array.from(host.querySelectorAll('.shortcut-row')).find(r => r.dataset.id === id);
       if (row) {
         const keys = row.querySelector('.sc-keys');
         if (keys) {
@@ -345,7 +386,10 @@
       }
     }
     const hint = deckEl('shortcutHint');
-    if (hint) hint.textContent = 'Recording "' + id + '" — press the new combo, Esc to cancel.';
+    if (hint) {
+      const d = DECK_SC.defs.concat(DECK_SC.global).find(x => x.id === id);
+      hint.textContent = 'Press the new combo for “' + ((d && d.label) || id) + '” — Esc cancels.';
+    }
   }
   function deckEndRebind(cancel, combo) {
     const id = DECK_SC.recording;
@@ -374,13 +418,7 @@
   function deckOpenCheatsheet() {
     try {
       document.querySelectorAll('#cheatModal').forEach(m => m.remove());
-      const groups = [
-        ['Playback', ['play-pause', 'video-toggle', 'video-play', 'video-pause', 'seek-back', 'seek-fwd', 'speed-down', 'speed-up', 'chapter-prev', 'chapter-next']],
-        ['Audio', ['mute-slot', 'mute-all', 'solo-slot', 'audio-focus', 'vol-down', 'vol-up']],
-        ['Slots & layout', ['focus', 'next-slot', 'prev-slot', 'swap-next', 'close-slot', 'retry-slot', 'layout-cycle', 'grid-reset', 'grid-handles', 'theater', 'theater-slot']],
-        ['Queue & recap', ['queue-next', 'queue-prev', 'recap-slot', 'sleep-30']],
-        ['Windows & tools', ['palette', 'mini', 'pip', 'pip-chat', 'pip-follow', 'wall-window', 'control-window', 'cycle-theme', 'shortcuts-page', 'cheatsheet', 'log-viewer']]
-      ];
+      const groups = DECK_SC_GROUPS;
       const byId = {};
       DECK_SC.defs.forEach(d => { byId[d.id] = d; });
       let html = '';
@@ -388,8 +426,13 @@
         const rows = ids.map(id => {
           const d = byId[id];
           if (!d) return '';
-          return '<div class="shortcut-row"><span class="sc-label">' + escHtml(d.label) + '</span>' +
-            '<span class="sc-keys">' + escHtml(deckComboLabel(deckCurrentCombo(id)) || '-') + '</span></div>';
+          let lab = d.label;
+          if (id === 'seek-back' || id === 'seek-fwd') {
+            try { lab = lab.replace('X', String(id === 'seek-back' ? (appSettings.seekBackSeconds ?? appSettings.seekSeconds ?? 10) : (appSettings.seekFwdSeconds ?? appSettings.seekSeconds ?? 10))); } catch (e) {}
+          }
+          const combo = deckCurrentCombo(id);
+          return '<div class="shortcut-row"><span class="sc-label">' + escHtml(lab) + '</span>' +
+            '<span class="sc-keys' + (combo ? '' : ' unset') + '">' + escHtml(combo ? deckComboLabel(combo) : 'Not set') + '</span></div>';
         }).join('');
         if (rows) html += '<div class="settings-section">' + escHtml(name) + '</div>' + rows;
       });
@@ -397,8 +440,8 @@
       bd.className = 'modal-backdrop open';
       bd.id = 'cheatModal';
       bd.innerHTML = '<div class="modal"><h2>Keyboard shortcuts</h2>' +
-        '<p class="hint">Rebind any of these in Settings → Shortcuts.</p>' + html +
-        '<div class="actions"><button type="button" class="primary" id="cheatClose">Close</button></div></div>';
+        '<p class="hint">Rebind any of these in Settings → Keyboard shortcuts.</p>' + html +
+        '<div class="actions"><button type="button" id="cheatClose">Close</button></div></div>';
       document.body.appendChild(bd);
       const close = () => { try { bd.remove(); } catch (e) {} };
       bd.querySelector('#cheatClose').addEventListener('click', close);
@@ -583,7 +626,11 @@
     deckLoadShortcuts();
     deckInstallShortcutCapture();
     if (deckEl('shortcutsReset')) {
-      deckEl('shortcutsReset').addEventListener('click', () => {
+      deckEl('shortcutsReset').addEventListener('click', async () => {
+        try {
+          if (!Object.keys(DECK_SC.map || {}).length) { errorLine.textContent = 'Every shortcut is already at its default.'; return; }
+          if (typeof deckConfirm === 'function' && !(await deckConfirm('Reset all shortcuts?', 'Every key you changed goes back to its default.', 'Reset all'))) return;
+        } catch (e) {}
         deckResetAllShortcuts();
         deckApplyGlobalHotkeys(DECK25.globalHotkeys);
         errorLine.textContent = 'All shortcuts restored to defaults.';

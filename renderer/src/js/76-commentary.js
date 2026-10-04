@@ -83,18 +83,18 @@
   // Arm dialog: device picker (needs one mic permission for labels), live
   // level test, arm toggle. Monitoring is off by design (feedback).
   async function deckComOpen() {
-    const bd = msModal('comModal', '<h2>Commentary mic</h2><p class="hint">Mixed into video recordings when the container allows, plus an isolated <b>-commentary.webm</b> every time. Manual + scheduled recordings; audio-only slot taps excluded.</p>' +
-      '<div class="row"><label for="comDev">Microphone</label><select id="comDev" style="flex:1;min-width:160px"></select><button type="button" id="comPerm">Enable access…</button></div>' +
-      '<div class="row"><button type="button" id="comTest">Test level…</button><span class="hint" id="comLevel" style="margin:0"></span></div>' +
-      '<div class="row"><label class="mp-t"><input type="checkbox" id="comArm"> record commentary with video recordings</label></div>' +
-      '<div class="actions"><button type="button" class="primary" id="comClose">Done</button></div>', 'ms-modal');
+    const bd = msModal('comModal', '<h2>Commentary mic</h2><p class="hint">Your mic is mixed into video recordings and also saved as a separate <b>-commentary.webm</b> file.</p>' +
+      '<div class="row"><label for="comDev">Microphone</label><select id="comDev" style="flex:1;min-width:160px"></select><button type="button" id="comPerm">Allow access</button></div>' +
+      '<div class="row"><button type="button" id="comTest">Test level</button><span class="hint" id="comLevel" style="margin:0"></span></div>' +
+      '<div class="row"><label class="mp-t"><input type="checkbox" id="comArm"> Record my mic with video recordings</label></div>' +
+      '<div class="actions"><button type="button" id="comClose">Done</button></div>', 'ms-modal');
     const sel = bd.querySelector('#comDev');
     const paintDevs = async () => {
       const ds = await deckComDevices();
       const cur = deckComDevice();
-      sel.innerHTML = ds.length ? ds.map((d, j) => '<option value="' + String(d.deviceId || '').replace(/"/g, '&quot;') + '">' + (d.label || ('Microphone ' + (j + 1))) + '</option>').join('') : '<option value="">Default microphone</option>';
+      sel.innerHTML = ds.length ? ds.map((d, j) => '<option value="' + String(d.deviceId || '').replace(/"/g, '&quot;') + '">' + escHtml(d.label || ('Microphone ' + (j + 1))) + '</option>').join('') : '<option value="">Default microphone</option>';
       if (cur) sel.value = cur;
-      if (!ds.length || !ds.some(d => d.label)) bd.querySelector('#comLevel').textContent = 'Labels need one mic permission (Enable access).';
+      if (!ds.length || !ds.some(d => d.label)) bd.querySelector('#comLevel').textContent = 'Allow microphone access to see device names.';
     };
     paintDevs();
     bd.querySelector('#comPerm').addEventListener('click', async () => {

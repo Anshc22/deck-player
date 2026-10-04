@@ -29,7 +29,7 @@ const results = []; const check = (n, ok, d) => { results.push(!!ok); console.lo
   await D(() => window.__deck25.setCollapse('General', true));
   const g1 = await secRows('General');
   check('Collapse hides General rows', g1 && g1.collapsed && g1.n > 0 && g1.rows.every(d => d === 'none'), JSON.stringify(g1 && { c: g1.collapsed, n: g1.n }));
-  const ai1 = await secRows('AI (');
+  const ai1 = await secRows('AI');
   check('Other sections stay open', ai1 && !ai1.collapsed && ai1.rows.some(d => d !== 'none'));
 
   await D(() => window.__deck25.setCollapse('General', false));
@@ -50,15 +50,15 @@ const results = []; const check = (n, ok, d) => { results.push(!!ok); console.lo
   await page.waitForTimeout(200);
 
   // Persistence across reload.
-  await D(() => window.__deck25.setCollapse('AI (recaps, mood, picks, quiz)', true));
+  await D(() => window.__deck25.setCollapse('AI', true));
   await page.reload();
   await page.waitForSelector('#pinToggle');
   await page.waitForTimeout(1200);
   await D(() => { document.getElementById('settingsBtn').click(); });
   await page.waitForTimeout(600);
-  const ai2 = await secRows('AI (');
+  const ai2 = await secRows('AI');
   check('Collapsed state survives reload', ai2 && ai2.collapsed && ai2.rows.every(d => d === 'none'));
-  await D(() => window.__deck25.setCollapse('AI (recaps, mood, picks, quiz)', false));
+  await D(() => window.__deck25.setCollapse('AI', false));
 
   // Search wins while typing, collapse returns when cleared.
   await D(() => window.__deck25.setCollapse('General', true));

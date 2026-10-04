@@ -43,7 +43,7 @@
     set('#chatOpacity', 'Chat opacity in overlay mode');
     set('#urlInput', 'Paste a link — or type a command: /mute 2 · /theater 1 · /sleep 30 · /help');
     set('.vol-slider', 'Slot volume ([ and ] also work)');
-    set('#setAccent', 'Accent colour — tints focus rings, the active slot and sliders');
+    set('#setAccent', 'Accent color — tints focus rings, the active slot and sliders');
     set('#setSeekBack', 'Seconds the J shortcut jumps back');
     set('#setSeekFwd', 'Seconds the L shortcut jumps forward');
     set('#shortcutsReset', 'Restore every shortcut to its default');
@@ -197,7 +197,7 @@
     add('snapCenterBtn', 'Window: center 80%', () => deckSnapWindow('center'));
     add('rememberWindowBtn', 'Window: remember this position', () => deckRememberWindowNow());
     group('grp-tools', 'Tools & help');
-    add('audioOnlyToggle', 'Audio-only: off', () => setAudioOnly(!audioOnly), 'Hide video, keep playing in the background');
+    add('audioOnlyToggle', 'Audio-only', () => setAudioOnly(!audioOnly), 'Hide video, keep playing in the background');
     add('resumeAllBtn', 'Resume all slots', () => deckResumeAllSlots(), 'Un-pause every slot (bandwidth/sleep/autoplay)');
     add('sleepBtn', 'Sleep timer…', () => deckAskSleep(), 'Pause + mute every slot after N minutes (remembers your value)');
     add('commandsBtn', 'URL commands (/help)', () => deckRunCommand('/help'));

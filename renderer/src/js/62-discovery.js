@@ -1,4 +1,4 @@
-﻿  // ═══ Discovery ═══
+  // ═══ Discovery ═══
   //   • Global search (Ctrl+K): channels · videos · VODs · library · settings · commands
   //   • Live wall: tile every live followed channel (opt-in at launch)
   //   • Browse by category: Twitch categories + YouTube topics → live list → multi-select → grid
@@ -233,7 +233,9 @@
       '<div class="cat-grid" id="catGrid"></div>' +
       '<div class="actions"><span class="hint" id="catSel" style="margin:0;flex:1"></span><button type="button" id="catClear">Clear</button><button type="button" id="catQueue">Queue selected</button><button type="button" id="catOpenGrid" class="primary">Open selected in a grid</button><button type="button" id="catClose">Close</button></div>', 'ms-modal cat-modal');
     const $ = (id) => bd.querySelector('#' + id);
-    const paintSel = () => { const n = DC.sel.size; $('catSel').textContent = n ? n + ' selected — ' + (n > 9 ? '9 fit the grid, the rest queue' : 'grid of ' + (n >= 7 ? 9 : n >= 5 ? 6 : n >= 3 ? 4 : n)) : 'Click streams to select several, then open them together.'; $('catOpenGrid').disabled = !n; $('catQueue').disabled = !n; };
+    const paintSel = () => { const n = DC.sel.size; $('catSel').textContent = n ? n + ' selected — ' + (n > 9 ? '9 fit the grid, the rest queue' : 'grid of ' + (n >= 7 ? 9 : n >= 5 ? 6 : n >= 3 ? 4 : n)) : 'Click streams to select several, then open them together.'; $('catOpenGrid').disabled = !n; $('catQueue').disabled = !n; $('catClear').disabled = !n; };
+    // Empty fetch / error: say so and offer a retry instead of a blank grid.
+    const failBox = (msg, retry) => { const g = $('catGrid'); g.innerHTML = '<div class="ms-empty cat-fail"><span></span><button type="button" class="primary">Retry</button></div>'; g.querySelector('.cat-fail span').textContent = msg; g.querySelector('.cat-fail button').addEventListener('click', retry); };
     const streamCard = (s) => '<div class="cat-card' + (DC.sel.has(s.url) ? ' on' : '') + '" data-u="' + escHtml(s.url) + '"><div class="cat-th"><img loading="lazy" alt="" src="' + escHtml(s.thumb || '') + '" onerror="this.remove()"><span class="cat-v">' + (s.viewers != null ? dcCompact(s.viewers) + (s.live === false ? '' : ' watching') : '') + '</span><i class="cat-ck">✓</i></div><div class="cat-m"><b></b><span></span></div></div>';
     const fillCards = (arr) => {
       const g = $('catGrid');
@@ -248,6 +250,7 @@
       let games = [], chans = [];
       if (q) { const r = await window.deck.twBrowse({ op: 'search', q }); games = (r && r.games) || []; chans = (r && r.channels) || []; }
       else { const r = await window.deck.twBrowse({ op: 'games', first: 36 }); games = ((r && r.games) || []).map(g => ({ name: g.name, title: g.title, viewers: g.viewers, art: g.art })); }
+      if (!q && !games.length) { failBox('Couldn\u2019t load live categories — check your connection.', showGames); return; }
       $('catGrid').innerHTML = games.map(g => '<div class="cat-game" data-g="' + escHtml(g.name) + '"><img loading="lazy" alt="" src="' + escHtml(g.art || '') + '"><b></b><em>' + dcCompact(g.viewers || 0) + ' watching</em></div>').join('') + chans.map(c => '<div class="cat-game cat-chan" data-c="' + escHtml(c.login) + '"><img loading="lazy" alt="" src="' + escHtml(c.avatar || '') + '"><b></b><em>' + (c.live ? '● live' : 'offline') + '</em></div>').join('') || '<div class="ms-empty">Nothing found.</div>';
       $('catGrid').querySelectorAll('.cat-game').forEach((el, j) => { const src = j < games.length ? games[j].title : chans[j - games.length].name; el.querySelector('b').textContent = src; });
     };
@@ -258,7 +261,7 @@
       $('catBack').addEventListener('click', showGames);
       $('catGrid').innerHTML = '<div class="ms-empty">Loading…</div>';
       const r = await window.deck.twBrowse({ op: 'game', name, first: 30 });
-      if (!r || !r.ok) { $('catGrid').innerHTML = '<div class="ms-empty">' + escHtml((r && r.error) || 'Could not load that category.') + '</div>'; return; }
+      if (!r || !r.ok) { failBox((r && r.error) || 'Couldn\u2019t load that category — check your connection.', () => showGame(name)); return; }
       fillCards(r.streams.map(s => Object.assign({ live: true }, s)));
     };
     const showYt = async (topic) => {
@@ -266,7 +269,7 @@
       $('catCrumb').textContent = topic ? 'Live now: ' + topic : '';
       $('catGrid').innerHTML = '<div class="ms-empty">Loading…</div>';
       const r = await window.deck.gsYtSearch({ q: topic || 'live', live: true });
-      if (!r || !r.ok) { $('catGrid').innerHTML = '<div class="ms-empty">' + escHtml((r && r.error) || 'YouTube did not answer.') + '</div>'; return; }
+      if (!r || !r.ok) { failBox((r && r.error) || 'YouTube didn\u2019t answer — check your connection.', () => showYt(topic)); return; }
       fillCards(r.items.map(v => ({ url: v.url, title: v.title, viewers: v.views, thumb: v.thumb, channel: v.channel, live: true })));
     };
     const setTab = (t) => {
@@ -290,7 +293,7 @@
       paintSel();
     });
     $('catGrid').addEventListener('dblclick', (e) => { const c = e.target.closest('.cat-card'); if (c) { bd.remove(); loadUrl(c._it.url, activeSlot); } });
-    $('catClear').addEventListener('click', () => { DC.sel.clear(); bd.querySelectorAll('.cat-card.on').forEach(x => x.classList.remove('on')); paintSel(); });
+    $('catClear').addEventListener('click', () => { DC.sel.clear(); bd.querySelectorAll('.cat-card.on, .cat-game.on').forEach(x => x.classList.remove('on')); paintSel(); });
     $('catQueue').addEventListener('click', () => {
       // Detached windows don't own the queue: forward, main applies.
       if (typeof deckSecondaryAll === 'function' && deckSecondaryAll()) {

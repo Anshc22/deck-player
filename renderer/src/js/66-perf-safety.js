@@ -196,11 +196,12 @@
     } catch (e) { return false; }
   }
   function tqOpen() {
-    const bd = msModal('tqModal', '<h2>Quarantined URLs</h2><p class="hint">Loaded both times the window died — kept out of auto-load so one bad page can’t loop the app. Loading one is at your own risk.</p><div class="ev-list" id="tqList"></div><div class="actions"><button type="button" id="tqClear">Clear all</button><button type="button" class="primary" id="tqClose">Close</button></div>', 'ms-modal');
+    const bd = msModal('tqModal', '<h2>Quarantined URLs</h2><p class="hint">Loaded both times the window died — kept out of auto-load so one bad page can’t loop the app. Loading one is at your own risk.</p><div class="ev-list" id="tqList"></div><div class="actions"><button type="button" id="tqClear">Clear all</button><button type="button" id="tqClose">Close</button></div>', 'ms-modal');
     const paint = () => {
       const q = tqQuar();
       const ks = Object.keys(q);
       bd.querySelector('#tqList').innerHTML = ks.length ? ks.map(k => '<div class="tg-row" data-k="' + k.replace(/"/g, '&quot;') + '"><b></b><em></em><span class="tg-sp"></span><button type="button" data-a="load">Load anyway</button><button type="button" data-a="forget">Forget</button></div>').join('') : '<div class="ms-empty">Nothing quarantined.</div>';
+      bd.querySelector('#tqClear').disabled = !ks.length;
       bd.querySelectorAll('.tg-row').forEach(row => {
         const k = row.dataset.k;
         row.querySelector('b').textContent = (q[k] && q[k].label) || k.slice(0, 70);

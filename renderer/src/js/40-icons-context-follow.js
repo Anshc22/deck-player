@@ -66,6 +66,7 @@
     wifi: 'M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01',
     moon: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
     headphones: 'M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H4zM17 14h3v6h-3z',
+    captions: 'M3 5.5h18v13H3zM10.5 10.2a2.2 2.2 0 1 0 0 3.6M17 10.2a2.2 2.2 0 1 0 0 3.6',
     x: 'M6 6l12 12M18 6L6 18',
     thumb: 'M7 11v9H4v-9zM7 11l4-8a2 2 0 0 1 3 2l-1 5h5.5a2 2 0 0 1 2 2.4l-1.3 6A2 2 0 0 1 17.2 20H7',
     history: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2',
@@ -275,6 +276,9 @@
       return b;
     };
     const sep = () => { const d = document.createElement('div'); d.className = 'ctx-sep'; m.appendChild(d); };
+    // A dim hint on the right: a shortcut (for the active slot) or a value.
+    const hint = (b, text) => { if (!b || !text) return b; const e = document.createElement('em'); e.textContent = text; b.appendChild(e); return b; };
+    const keyOf = (id, si) => { try { if (si !== activeSlot) return ''; const c = deckCurrentCombo(id); return c ? deckComboLabel(c) : ''; } catch (e) { return ''; } };
     // Loaded slot: mirror / reload / mute / active / capture / browser / close.
     // (Right-clicks that reach the document — slot chrome, empty areas and
     // native players. Cross-origin embeds swallow the gesture inside the
@@ -282,21 +286,20 @@
     if (tg.slot != null) {
       const si = tg.slot;
       const slotTag = 'slot ' + (si + 1);
-      const mirBtn = add('grid', 'Play this in another slot ▸', (b) => deckCtxSlotMirror(m, b, url, si), 'ctx-sub');
+      const mirBtn = add('grid', 'Play this in another slot', (b) => deckCtxSlotMirror(m, b, url, si), 'ctx-sub');
       mirBtn.addEventListener('mouseenter', () => deckCtxSlotMirror(m, mirBtn, url, si));
-      add('refresh', 'Reload ' + slotTag, () => { try { loadUrl(url, si); } catch (e) {} });
-      add('volume', 'Mute / unmute ' + slotTag, () => { try { toggleMute(si); } catch (e) {} });
+      hint(add('refresh', 'Reload ' + slotTag, () => { try { loadUrl(url, si); } catch (e) {} }), keyOf('retry-slot', si));
+      hint(add('volume', 'Mute / unmute ' + slotTag, () => { try { toggleMute(si); } catch (e) {} }), keyOf('mute-slot', si));
       add('monitor', 'Make ' + slotTag + ' active', () => { try { setActiveSlot(si); } catch (e) {} });
-      try { if (typeof deckScreenshot === 'function') add('camera', 'Screenshot ' + slotTag, () => { try { deckScreenshot(si, false); } catch (e) {} }); } catch (e) {}
+      try { if (typeof deckScreenshot === 'function') hint(add('camera', 'Screenshot ' + slotTag, () => { try { deckScreenshot(si, false); } catch (e) {} }), keyOf('screenshot', si)); } catch (e) {}
       add('window', 'Open in browser', () => { try { if (window.deck && window.deck.openExternal) window.deck.openExternal(url); else window.open(url, '_blank'); } catch (e) {} });
-      add('x', 'Close ' + slotTag, () => { try { closeSlot(si); } catch (e) {} });
       sep();
     }
     if (tg.slot == null) add('play', 'Play in slot ' + (activeSlot + 1), () => { input.value = url; loadUrl(url, activeSlot); });
     const empty = (() => { for (let i = 0; i < layoutCount; i++) if (!slots[i]) return i; return -1; })();
     if (tg.slot == null && empty >= 0 && empty !== activeSlot) add('grid', 'Play in empty slot ' + (empty + 1), () => { loadUrl(url, empty); });
     if (tg.queueIdx == null) add('queue', 'Add to Media queue', () => deckQueueReport([deckQueueAddItem(url, tg.title)], '"' + String(title).slice(0, 50) + '"'));
-    const plBtn = add('playlist', 'Add to playlist ▸', (b) => deckCtxPlaylists(m, b, url, title), 'ctx-sub');
+    const plBtn = add('playlist', 'Add to playlist', (b) => deckCtxPlaylists(m, b, url, title), 'ctx-sub');
     plBtn.addEventListener('mouseenter', () => deckCtxPlaylists(m, plBtn, url, title));
     add('clock', 'Watch later', () => {
       // Detached windows don't own Watch Later: forward, main applies.
@@ -309,7 +312,8 @@
     });
     if (!isChannel) {
       const ov = deckFinishOverride(url);
-      add('eye', 'Finish threshold… (' + (ov != null ? ov + '% for this' : deckWatchedPct() + '% default') + ')', () => deckFinishPrompt(url, title));
+      const fb = hint(add('eye', 'Mark as watched at…', () => deckFinishPrompt(url, title)), ov != null ? ov + '%' : deckWatchedPct() + '%');
+      fb.title = ov != null ? 'Counts as watched at ' + ov + '% (set for this item)' : 'Counts as watched at ' + deckWatchedPct() + '% (the default) — set a different point for this item';
     }
     if (isChannel || tg.slot != null) {
       const fav = (favorites || []).some(f => f.url === url);
@@ -356,11 +360,21 @@
     sep();
     add('link', 'Copy link', () => deckCopyUrl(url));
     if (title && title !== url) add('copy', 'Copy title', () => deckCopyUrl(title));
+    // Closing is destructive: last, on its own.
+    if (tg.slot != null) {
+      const si = tg.slot;
+      sep();
+      const cs = hint(add('x', 'Close slot ' + (si + 1), () => { try { closeSlot(si); } catch (e) {} }, 'ctx-danger'), keyOf('close-slot', si));
+      const csSep = cs.previousElementSibling;
+      // Later parts append their own rows: keep Close at the very end.
+      queueMicrotask(() => { try { if (m.isConnected && m.lastElementChild !== cs) { m.appendChild(csSep); m.appendChild(cs); } } catch (e) {} });
+    }
     document.body.appendChild(m);
     const r = m.getBoundingClientRect();
     m.style.left = Math.max(8, Math.min(x, window.innerWidth - r.width - 8)) + 'px';
     m.style.top = Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) + 'px';
     deckCtxEl = m;
+    m._openedAt = performance.now();
   }
   // Submenus are fixed to the window (not the menu), so a long menu can
   // scroll without clipping them; they open beside the row that spawned them.
@@ -465,4 +479,6 @@
   document.addEventListener('mousedown', (e) => { if (deckCtxEl && !deckCtxEl.contains(e.target)) deckCtxClose(); }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') deckCtxClose(); });
   window.addEventListener('blur', deckCtxClose);
-  document.addEventListener('scroll', (e) => { if (deckCtxEl && !deckCtxEl.contains(e.target)) deckCtxClose(); }, true);
+  // The right-click itself can scroll a list (focusing a half-hidden row): ignore
+  // scrolls in the first moments after opening.
+  document.addEventListener('scroll', (e) => { if (deckCtxEl && !deckCtxEl.contains(e.target) && performance.now() - (deckCtxEl._openedAt || 0) > 250) deckCtxClose(); }, true);
