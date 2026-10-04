@@ -37,6 +37,13 @@
   .players.lay-stack.custom-grid { grid-template-rows: var(--grid-rows) !important; }
   .players.lay-stack .grid-handle.v, .players.lay-sidebar .grid-handle { display: none !important; }
   .slot-popup .lay-arrange button { display: inline-flex; align-items: center; gap: 5px; }
+  /* Focus: the focused slot takes every slot's space, whatever the arrangement
+     (grid / stack / sidebar) or the sizes dragged with the handles. The id
+     outranks the arrangements' !important rules; handles hide (they'd resize
+     the hidden layout). Dragged sizes come back when focus ends. */
+  #players.focus-dim, #players.focus-mode { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; grid-auto-flow: row !important; }
+  #players.focus-dim > .screen-frame.focus-main, #players.focus-mode > .screen-frame.focus-main { grid-column: 1 / -1 !important; grid-row: 1 / -1 !important; }
+  #players.focus-dim .grid-handle, #players.focus-mode .grid-handle { display: none !important; }
 
   /* ——— Touch mode: bigger hit targets ——— */
   html.touch-mode { --touch: 1; }
