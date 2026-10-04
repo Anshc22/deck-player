@@ -442,6 +442,10 @@
     menu.appendChild(sub);
     deckCtxPlaceSub(menu, anchor, sub);
   }
+  // What was right-clicked, for every menu (this one and the custom menus
+  // other modules open into deckCtxEl). Window capture runs before them all.
+  let deckCtxLastTarget = null;
+  window.addEventListener('contextmenu', (e) => { deckCtxLastTarget = e.target; }, true);
   document.addEventListener('contextmenu', (e) => {
     try {
       const tag = (e.target && e.target.tagName) || '';
@@ -472,7 +476,7 @@
         });
         if (!frame) return;
         const tg = deckCtxTarget(frame, x, y);
-        if (tg) deckCtxOpen(x, y, tg);
+        if (tg) { deckCtxOpen(x, y, tg); if (deckCtxEl) deckCtxEl._anchor = frame; }
       } catch (e) {}
     });
   } catch (e) {}
@@ -481,4 +485,12 @@
   window.addEventListener('blur', deckCtxClose);
   // The right-click itself can scroll a list (focusing a half-hidden row): ignore
   // scrolls in the first moments after opening.
-  document.addEventListener('scroll', (e) => { if (deckCtxEl && !deckCtxEl.contains(e.target) && performance.now() - (deckCtxEl._openedAt || 0) > 250) deckCtxClose(); }, true);
+  // Only a scroll that moves what was right-clicked closes the menu: a live
+  // chat auto-scrolling (or any other list elsewhere) fires scroll events
+  // every few hundred ms and used to shut the menu as soon as it opened.
+  document.addEventListener('scroll', (e) => {
+    if (!deckCtxEl || deckCtxEl.contains(e.target) || performance.now() - (deckCtxEl._openedAt || 0) <= 250) return;
+    const t = e.target, a = deckCtxEl._anchor || deckCtxLastTarget;
+    const page = t === document || t === document.documentElement || t === document.body;
+    if (page || !a || !a.isConnected || (t && t.contains && t.contains(a))) deckCtxClose();
+  }, true);
