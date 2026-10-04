@@ -519,6 +519,9 @@
   });
 
   setTimeout(async () => {
+    // Pop-out panels, the video wall and PiP are not a boot: their loadUrl
+    // forwards to the main window, which would reload the saved layout there.
+    try { const q = new URLSearchParams(location.search || ''); if (q.get('deckwindow') || q.get('pip')) return; } catch (e) {}
     if (appSettings.autoStartIfLive) {
       await refreshLiveBadgesBatched();
       const liveFav = favorites.find(f => liveStatus[f.url] === 'on');

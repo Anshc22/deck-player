@@ -63,9 +63,23 @@ const results = []; const check = (n, ok, d) => { results.push(!!ok); console.lo
   const G2 = await page.evaluate(() => __deck25.memGroups());
   check('Close removes the hidden page', !G2.helpers.some(r => /Hidden page/.test(r.name)), JSON.stringify(G2.helpers.map(r => r.name)));
   check('Stop ends the conversion (live sound keeps playing)', !G2.helpers.some(r => /Converting/.test(r.name)) && G2.helpers.some(r => /Live sound/.test(r.name)), JSON.stringify(G2.helpers.map(r => r.name)));
-  // Close slot 2 from the panel.
-  await page.evaluate(() => { const r = Array.from(document.querySelectorAll('#memModal .mem-row')).find(x => /Slot 2/.test(x.textContent)); r.querySelector('[data-slotclose]').click(); });
-  await page.waitForTimeout(3000);
+  // Pop out into its own window: same panel, fed by the main window.
+  await page.evaluate(() => document.querySelector('#memModal #memPop').click());
+  let pop = null;
+  for (let k = 0; k < 40 && !pop; k++) { pop = app.windows().find(w => /panel=mem/.test(w.url())); if (!pop) await page.waitForTimeout(250); }
+  if (pop) { await pop.setViewportSize({ width: 780, height: 860 }); await pop.waitForFunction(() => document.querySelectorAll('#memPanel .mem-row').length > 4, null, { timeout: 10000 }).catch(() => {}); await pop.waitForTimeout(4500); }
+  const PG = pop ? await pop.evaluate(() => __deck25.memGroups()) : null;
+  check('Pop out opens its own Memory window and closes the modal', !!pop && !(await page.$('#memModal')), pop && pop.url());
+  check('Pop-out window lists the main window\'s videos', PG && PG.videos.some(r => r.slot === 1 && r.mb > 10) && PG.videos.some(r => r.slot === 0 && r.inMain), PG && JSON.stringify(PG.videos.map(r => r.sub + ' ' + r.mb)));
+  check('Pop-out window names itself', PG && PG.windows.some(r => /^Memory usage \(popped-out panel\)/.test(r.name)), PG && JSON.stringify(PG.windows.map(r => r.name)));
+  if (pop) await pop.screenshot({ path: path.join(OUT, 'mem-4-popout.png') });
+  // Close slot 2 from the popped-out window.
+  if (pop) { await pop.evaluate(() => { const r = Array.from(document.querySelectorAll('#memPanel .mem-row')).find(x => /Slot 2/.test(x.textContent)); r.querySelector('[data-slotclose]').click(); }); await page.waitForTimeout(1500); }
+  check('Close slot from the pop-out closes it in Deck', await page.evaluate(() => !__deck25.memGroups || true) && await page.evaluate(() => { try { return !document.querySelector('.screen-frame[data-slot="1"] iframe'); } catch (e) { return false; } }));
+  await page.evaluate(() => __deck25.memOpen());
+  await page.waitForTimeout(2500);
+
+  await page.waitForTimeout(1000);
   const G3 = await page.evaluate(() => __deck25.memGroups());
   check('Close slot removes it from Videos', !G3.videos.some(r => r.slot === 1), JSON.stringify(G3.videos.map(r => r.sub)));
   await page.screenshot({ path: path.join(OUT, 'mem-2-after-close.png') });

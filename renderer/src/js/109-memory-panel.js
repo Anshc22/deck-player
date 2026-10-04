@@ -23,22 +23,57 @@
   }
   // What each slot is made of in the page: an iframe (own process), a
   // webview (own process) or a native <video> (inside the Deck window).
+  // Plain data, so a popped-out Memory window can get it from the main one.
   function memSlotParts() {
     const out = [];
     for (let i = 0; i < MAX_SLOTS; i++) {
       if (!slots[i] || !screens[i]) continue;
       if (typeof layoutCount === 'number' && i >= layoutCount && !screens[i].querySelector('iframe, webview, video')) continue;
       const sc = screens[i];
-      const p = { i, hosts: [], wcIds: [], native: !!sc.querySelector('video.nv-main, video'), asleep: !!sc.querySelector('.slot-sleep') };
+      const p = { i, hosts: [], wcIds: [], native: !!sc.querySelector('video.nv-main, video'), asleep: !!sc.querySelector('.slot-sleep'), label: memSlotLabel(i), kind: memSlotKind(i), canSleep: false };
+      try { p.canSleep = !p.asleep && !!slpEligible(i); } catch (e) {}
       sc.querySelectorAll('iframe').forEach((f) => { const h = memHost(f.src); if (h) p.hosts.push(h); });
       sc.querySelectorAll('webview').forEach((w) => { try { p.wcIds.push(w.getWebContentsId()); } catch (e) {} });
       out.push(p);
     }
     return out;
   }
+  function memMainInfo() {
+    let heap = 0;
+    try { heap = Math.round(((performance.memory && performance.memory.usedJSHeapSize) || 0) / 1048576); } catch (e) {}
+    return { parts: memSlotParts(), heap, at: Date.now() };
+  }
+  // Popped-out window (?deckwindow=panel&panel=mem) <-> main window.
+  const MEM_IS_POP = (function() { try { return deckIsPanelWindow() && deckPanelParams().panel === 'mem'; } catch (e) { return false; } })();
+  let memChan = null;
+  try { memChan = new BroadcastChannel('deck-mem'); } catch (e) {}
+  function memAct(a) {
+    if (MEM_IS_POP) { try { memChan.postMessage(Object.assign({ type: 'act' }, a)); } catch (e) {} return; }
+    try {
+      if (a.what === 'sleep') { const p = pbPos(a.slot); slpSleep(a.slot, p ? p.t : 0); }
+      else if (a.what === 'close') closeSlot(a.slot);
+      else if (a.what === 'sleep-paused') {
+        let n = 0;
+        for (let i = 0; i < layoutCount; i++) { try { if (SLP.asleep[i] || !slpEligible(i)) continue; const p = pbPos(i); if (p && p.paused && p.t > 3) { slpSleep(i, p.t); n++; } } catch (err) {} }
+        errorLine.textContent = n ? 'Put ' + n + ' paused video' + (n === 1 ? '' : 's') + ' to sleep.' : 'No paused videos to put to sleep (live streams never sleep).';
+      }
+    } catch (e) {}
+  }
+  const MEM_IS_MAIN = (function() { try { const q = new URLSearchParams(location.search); return !q.get('deckwindow') && !q.get('pip'); } catch (e) { return false; } })();
+  if (memChan && MEM_IS_MAIN) {
+    memChan.onmessage = (ev) => {
+      const m = ev.data || {};
+      if (m.type === 'req') { try { memChan.postMessage({ type: 'info', info: memMainInfo() }); } catch (e) {} }
+      else if (m.type === 'act') memAct(m);
+    };
+  }
+  function memInfo() {
+    if (!MEM_IS_POP) return memMainInfo();
+    return MEMP.remote || { parts: [], heap: 0, at: 0 };
+  }
   // Every Deck window loads the same page (title "Deck"), so name windows
   // from their URL: ?pip=1, ?deckwindow=wall|control|panel&panel=<id>.
-  const MEM_PANELS = { vod: 'VOD browser', related: 'Up next', history: 'History & stats', playlists: 'Playlists', queue: 'Media queue', library: 'Library', transcript: 'Transcript', airecap: 'AI recap' };
+  const MEM_PANELS = { vod: 'VOD browser', related: 'Up next', history: 'History & stats', playlists: 'Playlists', queue: 'Media queue', library: 'Library', transcript: 'Transcript', airecap: 'AI recap', mem: 'Memory usage' };
   function memWinName(w) {
     let u = null;
     try { u = new URL(w.url); } catch (e) {}
@@ -76,11 +111,12 @@
     'Data Decoder Service': ['Data decoder', 'Decodes images and data for Chromium.']
   };
   function memGroup(snap) {
-    const parts = memSlotParts();
+    const info = memInfo();
+    const parts = info.parts || [];
     const G = { videos: [], windows: [], helpers: [], core: [] };
     const slotRows = {};
     parts.forEach((p) => {
-      slotRows[p.i] = { id: 'slot' + p.i, slot: p.i, name: memSlotLabel(p.i), sub: 'Slot ' + (p.i + 1) + ' · ' + memSlotKind(p.i) + (p.asleep ? ' · asleep' : ''), mb: 0, procs: [], note: '' };
+      slotRows[p.i] = { id: 'slot' + p.i, slot: p.i, name: p.label, sub: 'Slot ' + (p.i + 1) + ' · ' + p.kind + (p.asleep ? ' · asleep' : ''), mb: 0, procs: [], note: '', canSleep: p.canSleep };
       G.videos.push(slotRows[p.i]);
     });
     let mainMb = 0;
@@ -121,8 +157,7 @@
     });
     // Native players live inside the Deck window process.
     const nativeSlots = parts.filter(p => p.native && !p.hosts.length && !p.wcIds.length && !p.asleep);
-    let heap = 0;
-    try { heap = Math.round(((performance.memory && performance.memory.usedJSHeapSize) || 0) / 1048576); } catch (e) {}
+    const heap = info.heap || 0;
     nativeSlots.forEach((p) => { slotRows[p.i].note = 'Plays inside the Deck window (counted there)'; slotRows[p.i].inMain = true; });
     G.core.unshift({ id: 'mainwin', name: 'Deck window', sub: 'The interface' + (nativeSlots.length ? ', ' + nativeSlots.length + ' local / direct player' + (nativeSlots.length === 1 ? '' : 's') : '') + ', the mixer and chat' + (heap ? ' · scripts ' + memFmt(heap) : ''), mb: mainMb });
     (snap.helpers || []).forEach((h) => {
@@ -167,10 +202,7 @@
         const pct = Math.min(100, (r.mb || 0) / total * 100);
         let btns = '';
         if (r.slot != null) {
-          const asleep = !!(screens[r.slot] && screens[r.slot].querySelector('.slot-sleep'));
-          let canSleep = false;
-          try { canSleep = !asleep && slpEligible(r.slot); } catch (e) {}
-          if (canSleep) btns += '<button type="button" data-sleep="' + r.slot + '" title="Release the player but keep the slot and its position; one click resumes">Sleep</button>';
+          if (r.canSleep) btns += '<button type="button" data-sleep="' + r.slot + '" title="Release the player but keep the slot and its position; one click resumes">Sleep</button>';
           btns += '<button type="button" class="mem-x" data-slotclose="' + r.slot + '" title="Close this slot">Close</button>';
         } else if (r.close) {
           btns += '<button type="button" class="mem-x" data-close="' + escHtml(JSON.stringify(r.close)) + '">' + (r.stopLabel || 'Close') + '</button>';
@@ -214,6 +246,7 @@
   }
   async function memRefresh(bd) {
     if (!bd.isConnected) { clearInterval(MEMP.timer); return; }
+    if (MEM_IS_POP && memChan) { try { memChan.postMessage({ type: 'req' }); } catch (e) {} await new Promise(r => setTimeout(r, 150)); }
     let snap = null;
     try { snap = await window.deck.memSnapshot(); } catch (e) {}
     if (!bd.isConnected) return;
@@ -224,33 +257,51 @@
     MEMP.prefs = prefs;
     memRender(bd, snap, prefs);
   }
-  function memOpen() {
-    if (!window.deck || !window.deck.memSnapshot) { errorLine.textContent = 'Restart Deck to use the memory panel.'; return null; }
-    const bd = msModal('memModal', '<div class="sub-head"><div><h2>Memory usage</h2><div class="sub-file">Everything Deck is running · updates every 2 s</div></div><button type="button" class="sub-x" id="memX" title="Close">×</button></div>' +
-      '<div class="mem-body"><div class="mem-empty">Reading…</div></div>' +
-      '<div class="actions"><span class="mem-foot">Numbers match Windows Task Manager\'s Memory column (private memory).</span><button type="button" class="primary" id="memDone">Done</button></div>', 'ms-modal sub-modal mem-modal');
-    const close = () => { clearInterval(MEMP.timer); bd.remove(); };
-    bd.querySelector('#memX').addEventListener('click', close);
-    bd.querySelector('#memDone').addEventListener('click', close);
+  function memWire(bd, close) {
     bd.addEventListener('click', async (e) => {
       const b = e.target.closest('button');
       if (!b || !bd.contains(b)) return;
-      if (b.dataset.sleep != null) { try { const i = +b.dataset.sleep; const p = pbPos(i); slpSleep(i, p ? p.t : 0); } catch (err) {} }
-      else if (b.dataset.slotclose != null) { try { closeSlot(+b.dataset.slotclose); } catch (err) {} }
+      if (b.dataset.sleep != null) memAct({ what: 'sleep', slot: +b.dataset.sleep });
+      else if (b.dataset.slotclose != null) memAct({ what: 'close', slot: +b.dataset.slotclose });
       else if (b.dataset.opt) { const o = MEM_OPTS.find(x => x.key === b.dataset.opt); if (o) { try { await o.set(b.dataset.val === '1'); } catch (err) {} } }
       else if (b.dataset.restart) { try { await window.deck.memRestart(); } catch (err) {} return; }
       else if (b.dataset.close) { b.disabled = true; try { await window.deck.memClose(JSON.parse(b.dataset.close)); } catch (err) {} }
-      else if (b.classList.contains('mem-free')) {
-        let n = 0;
-        for (let i = 0; i < layoutCount; i++) { try { if (SLP.asleep[i] || !slpEligible(i)) continue; const p = pbPos(i); if (p && p.paused && p.t > 3) { slpSleep(i, p.t); n++; } } catch (err) {} }
-        errorLine.textContent = n ? 'Put ' + n + ' paused video' + (n === 1 ? '' : 's') + ' to sleep.' : 'No paused videos to put to sleep (live streams never sleep).';
-      } else return;
+      else if (b.classList.contains('mem-free')) memAct({ what: 'sleep-paused' });
+      else if (b.id === 'memPop') { close(); try { deckOpenPanel('mem'); } catch (err) {} return; }
+      else return;
       setTimeout(() => memRefresh(bd), 600);
     });
     clearInterval(MEMP.timer);
     memRefresh(bd);
     MEMP.timer = setInterval(() => memRefresh(bd), 2000);
+  }
+  const MEM_FOOT = 'Numbers match Windows Task Manager\'s Memory column (private memory).';
+  function memOpen() {
+    if (!window.deck || !window.deck.memSnapshot) { errorLine.textContent = 'Restart Deck to use the memory panel.'; return null; }
+    if (MEM_IS_POP) return document.getElementById('memPanel');
+    const bd = msModal('memModal', '<div class="sub-head"><div><h2>Memory usage</h2><div class="sub-file">Everything Deck is running · updates every 2 s</div></div>' +
+      '<button type="button" class="mem-pop" id="memPop" title="Open in its own window (drag it to another screen)">Pop out ⧉</button><button type="button" class="sub-x" id="memX" title="Close">×</button></div>' +
+      '<div class="mem-body"><div class="mem-empty">Reading…</div></div>' +
+      '<div class="actions"><span class="mem-foot">' + MEM_FOOT + '</span><button type="button" class="primary" id="memDone">Done</button></div>', 'ms-modal sub-modal mem-modal');
+    const close = () => { clearInterval(MEMP.timer); bd.remove(); };
+    bd.querySelector('#memX').addEventListener('click', close);
+    bd.querySelector('#memDone').addEventListener('click', close);
+    memWire(bd, close);
     return bd;
+  }
+  // Popped-out window: the same panel, full window, fed by the main window.
+  if (MEM_IS_POP) {
+    try {
+      memChan.onmessage = (ev) => { const m = ev.data || {}; if (m.type === 'info') MEMP.remote = m.info; };
+      const wrap = document.createElement('div');
+      wrap.id = 'memPanel';
+      wrap.className = 'mem-popwin';
+      wrap.innerHTML = '<div class="modal sub-modal mem-modal"><div class="sub-head"><div><h2>Memory usage</h2><div class="sub-file">Everything Deck is running · updates every 2 s</div></div></div>' +
+        '<div class="mem-body"><div class="mem-empty">Reading…</div></div><div class="actions"><span class="mem-foot">' + MEM_FOOT + '</span></div></div>';
+      document.body.appendChild(wrap);
+      deckInjectStyle('memPopCss', 'body.panel-mem #panelBar #pbSlot { display: none; }');
+      memWire(wrap, () => {});
+    } catch (e) {}
   }
   // More ▾ menu, palette, shortcut.
   try {

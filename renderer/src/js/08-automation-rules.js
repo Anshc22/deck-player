@@ -336,7 +336,9 @@
       const last = localStorage.getItem('deck_last_url');
       if (last && last.trim()) {
         input.value = last.trim();
-        setTimeout(() => loadUrl(last.trim(), 0), 400);
+        // Not in pop-out panels / wall / PiP: their loadUrl forwards to the main window.
+        const sec = (function() { try { const q = new URLSearchParams(location.search || ''); return !!(q.get('deckwindow') || q.get('pip')); } catch (e) { return false; } })();
+        if (!sec) setTimeout(() => loadUrl(last.trim(), 0), 400);
       }
     }
   } catch(e) {}
