@@ -430,6 +430,49 @@
     aoPaint();
   } catch (e) {}
 
+  // ——— 8. Aspect ratio / crop / zoom stick ———
+  // updateSlotChrome re-applies the slot's rotate/zoom (deckApplyZoom), which
+  // cleared the picture transform, so a chosen aspect snapped back to Default
+  // on the next chrome refresh. The picture settings are kept per slot too,
+  // compose with rotate/flip, and come back on a new file in the same slot.
+  const R6_GEOM = {};   // slot index → last picture settings (slot objects get replaced)
+  try {
+    const __plGeomR6 = plGeom;
+    plGeom = function(v) {
+      const r = __plGeomR6.apply(this, arguments);
+      try { if (v && v._dzTf) v.style.transform = (v._dzTf + ' ' + (v.style.transform || '')).trim(); } catch (e) {}
+      return r;
+    };
+    const __plGeomSetR6 = plGeomSet;
+    plGeomSet = function(v) {
+      const r = __plGeomSetR6.apply(this, arguments);
+      try { const i = pcSlotOfEl(v); if (i >= 0) R6_GEOM[i] = JSON.parse(JSON.stringify(v._plGeom || {})); } catch (e) {}
+      return r;
+    };
+    const __applyZoomR6 = deckApplyZoom;
+    deckApplyZoom = function(i) {
+      const r = __applyZoomR6.apply(this, arguments);
+      try {
+        const v = screens[i] && screens[i].querySelector('video.nv-main');
+        if (v) {
+          if (!v._plGeom && slots[i] && R6_GEOM[i]) v._plGeom = JSON.parse(JSON.stringify(R6_GEOM[i]));
+          v._dzTf = v.style.transform || '';
+          if (v._plGeom) plGeom(v);
+        }
+      } catch (e) {}
+      return r;
+    };
+    // A new file needs its own size before the picture can be fitted.
+    document.addEventListener('loadedmetadata', (e) => {
+      try {
+        const v = e.target;
+        if (!v || !v.classList || !v.classList.contains('nv-main')) return;
+        const i = pcSlotOfEl(v);
+        if (i >= 0) deckApplyZoom(i);
+      } catch (err) {}
+    }, true);
+  } catch (e) {}
+
   // Test hook: give a slot a known channel (offline QA has no YouTube).
   let r6ChanOverride = null;
   try { const __spdChanR6 = spdChan; spdChan = function(i) { return r6ChanOverride || __spdChanR6.apply(this, arguments); }; } catch (e) {}
@@ -439,6 +482,8 @@
       r6SlotSpeed: (i, v) => { const s = slots[i]; if (!s) return null; if (v == null) delete s.speed; else { s.speed = v; applySlotSpeed(i); } return slotSpeed(i); },
       r6Speed: (i) => { const v = screens[i] && screens[i].querySelector('.nv-main'); return v ? spdOf(v) : null; },
       r6ChanSpeeds: () => spdAll().chan,
-      r6Held: () => SC_HELD.slice()
+      r6Held: () => SC_HELD.slice(),
+      r6Chrome: () => updateSlotChrome(),
+      r6Rot: (i, deg) => { const z = deckZoomState(i); if (z) { z.rot = deg; deckApplyZoom(i); } }
     });
   } catch (e) {}

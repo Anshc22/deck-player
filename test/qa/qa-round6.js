@@ -89,7 +89,7 @@ const want = (k) => !ONLY || ONLY.split(',').includes(k);
     });
     await page.waitForTimeout(400);
     const rows = await page.evaluate(() => [...document.querySelectorAll('#relatedList .rel-item')].map(r => ({ u: r.dataset.tipUrl.slice(-11, -8), why: (r.querySelector('.rel-why') || {}).textContent || '', x: !!r.querySelector('.rel-nope') })));
-    check('Up Next rows show why they are there and a Not interested ✕', rows.length >= 5 && rows.some(x => x.why) && rows.every(x => x.x), JSON.stringify(rows));
+    check('Up Next rows show no reason text, just the item and a Not interested ✕', rows.length >= 5 && rows.every(x => !x.why) && rows.every(x => x.x), JSON.stringify(rows));
     await page.screenshot({ path: path.join(SHOTS, '6-upnext.png') });
     await page.evaluate(() => { const r = document.querySelector('#relatedList .rel-item'); r.querySelector('.rel-nope').click(); });
     const after = await page.evaluate(() => ({ n: document.querySelectorAll('#relatedList .rel-item').length, hidden: Object.keys(__deck25.unState().hide).length }));
@@ -163,6 +163,30 @@ const want = (k) => !ONLY || ONLY.split(',').includes(k);
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     await page.evaluate(() => { const c = document.getElementById('settingsCancel'); if (c) c.click(); });
     await page.waitForTimeout(300);
+  }
+
+  if (want('aspect')) {
+    const tf = () => page.evaluate(() => (__deck25.plInfo(0) || {}).transform || '');
+    await page.evaluate(() => __deck25.plMenu(0));
+    await page.evaluate(() => { const sel = document.querySelector('.pl-menu select[data-k="aspect"]'); sel.value = '4:3'; sel.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.keyboard.press('Escape');
+    const t0 = await tf();
+    await page.evaluate(() => __deck25.r6Chrome()); await show(); await page.waitForTimeout(2600);
+    const t1 = await tf();
+    check('Aspect 4:3 stays after the player refreshes', /scale\(/.test(t0) && t1 === t0, t0 + ' → ' + t1);
+    await page.evaluate(() => __deck25.r6Rot(0, 180)); await page.waitForTimeout(200);
+    const t2 = await tf();
+    check('…and combines with rotate', /rotate\(180deg\)/.test(t2) && (t2.match(/scale\(/g) || []).length === 2, t2);
+    await page.evaluate(() => __deck25.r6Rot(0, 0));
+    await page.evaluate(() => __deck25.plKey('n'));
+    await page.waitForFunction(() => { const x = __deck25.plInfo(0); return x && /E02/.test(x.file || '') && x.w > 0; }, null, { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(600);
+    const t3 = await page.evaluate(() => { const x = __deck25.plInfo(0) || {}; return { f: x.file, t: x.transform }; });
+    check('…and carries to the next file in the slot', /E02/.test(t3.f || '') && /scale\(/.test(t3.t || ''), JSON.stringify(t3));
+    await page.evaluate(() => __deck25.plMenu(0));
+    await page.evaluate(() => { const sel = document.querySelector('.pl-menu select[data-k="aspect"]'); sel.value = 'default'; sel.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.keyboard.press('Escape');
+    check('Default clears it', !(await tf()), await tf());
   }
 
   if (want('audio')) {

@@ -12,7 +12,7 @@
   //         − dismissed channels / skips
   // then a diversity pass (no wall of one channel, no near-duplicate titles)
   // and one "explore" pick in every five so the list doesn't collapse onto
-  // what you already know. Each row says why it is there.
+  // what you already know. Rows show only the item (no reason text).
   // Feedback: ▶ / ＋ on a row counts for its channel and words; finishing a
   // video counts more; ✕ "Not interested" hides it and weighs its channel
   // down. Settings ▸ Library & recommendations turns it off or resets it.
@@ -189,13 +189,6 @@
       const it = byUrl[row.dataset.tipUrl];
       if (!it || row._un) return;
       row._un = true;
-      if (unOn() && it._why) {
-        const w = document.createElement('div');
-        w.className = 'rel-why';
-        w.textContent = it._why;
-        const meta = row.querySelector('.rel-meta');
-        if (meta) meta.appendChild(w);
-      }
       const x = document.createElement('button');
       x.type = 'button'; x.className = 'rel-nope'; x.textContent = '✕'; x.title = 'Not interested: hide this and show less like it';
       x.addEventListener('click', (e) => {

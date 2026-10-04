@@ -37,7 +37,6 @@
 
   /* Up Next: why a row is there, and "Not interested" */
   .rel-item { position: relative; }
-  .rel-item .rel-why { font-size: 10.5px; color: var(--focus); opacity: .85; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .rel-item .rel-nope { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg-raised); color: var(--text-dim); font-size: 10px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity .12s; padding: 0; }
   .rel-item:hover .rel-nope, .rel-item .rel-nope:focus-visible { opacity: 1; }
   .rel-item .rel-nope:hover { color: var(--tally, #ff5a36); border-color: currentColor; }
