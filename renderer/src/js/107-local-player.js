@@ -177,6 +177,8 @@
           v._plPendingSrc = false;
           v.addEventListener('loadedmetadata', () => { try { plApplyAudioTrack(v); } catch (e) {} }, { once: true });
           plChip(v, 'done', 100, why);
+        } else if (d.state === 'cancelled') {
+          plChip(v, 'hide');
         } else if (d.state === 'error') {
           plChip(v, 'error', 0, d.error === 'no-ffmpeg' ? 'ffmpeg is not installed' : d.error);
           if (v._plPendingSrc) plWait(v, true, 'This file could not be converted');

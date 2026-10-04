@@ -1,0 +1,34 @@
+  /* ═══ Memory panel (109) ═══ */
+  .mem-modal { width: min(760px, calc(100vw - 32px)); }
+  .mem-modal .mem-body { max-height: min(64vh, 640px); overflow: auto; padding-right: 4px; }
+  .mem-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 10px; }
+  .mem-total { display: flex; align-items: baseline; gap: 8px; }
+  .mem-total b { font-size: 28px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  .mem-total span { font-size: 12.5px; color: var(--text-dim); }
+  .mem-free { padding: 7px 12px; background: var(--bg-inset); border: 1px solid var(--line); color: var(--text); border-radius: 8px; cursor: pointer; font: inherit; font-size: 12.5px; }
+  .mem-free:hover { border-color: var(--focus); }
+  .mem-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--bg-inset); gap: 2px; }
+  .mem-bar i { display: block; min-width: 2px; }
+  .mem-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 4px; font-size: 11.5px; color: var(--text-dim); }
+  .mem-legend b { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .mem-sec { margin-top: 14px; }
+  .mem-sec-h { display: flex; justify-content: space-between; font-size: 11px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--text-dim); }
+  .mem-sec-h em { font-style: normal; color: var(--text); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+  .mem-sec-hint { font-size: 11.5px; color: var(--text-faint, var(--text-dim)); margin: 2px 0 6px; }
+  .mem-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg-inset); margin-top: 6px; }
+  .mem-row-m { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+  .mem-row-m b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mem-sub, .mem-note { font-size: 11.5px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mem-note { color: var(--focus); }
+  .mem-row-v { display: flex; flex-direction: column; gap: 4px; }
+  .mem-row-v em { font-style: normal; font-size: 13px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+  .mem-row.inmain .mem-row-v em { font-weight: 400; font-size: 11.5px; color: var(--text-dim); }
+  .mem-row-v i { display: block; height: 4px; border-radius: 2px; margin-left: auto; min-width: 2px; max-width: 100%; }
+  .mem-row-b { display: flex; gap: 6px; }
+  .mem-row-b button { padding: 5px 10px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: 7px; color: var(--text); cursor: pointer; font: inherit; font-size: 12px; }
+  .mem-row-b button:hover { border-color: var(--focus); }
+  .mem-row-b .mem-x:hover { border-color: var(--tally); color: var(--tally); }
+  .mem-empty { font-size: 12.5px; color: var(--text-dim); padding: 9px 12px; border: 1px dashed var(--line); border-radius: 9px; margin-top: 6px; }
+  .mem-modal .actions { display: flex; align-items: center; gap: 10px; }
+  .mem-foot { flex: 1; font-size: 11.5px; color: var(--text-dim); }
+  @media (max-width: 620px) { .mem-row { grid-template-columns: minmax(0, 1fr) auto; } .mem-row-b { grid-column: 1 / -1; } }

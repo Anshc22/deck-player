@@ -1,0 +1,74 @@
+// Checks the Memory panel: totals add up, a local video sits in the Deck
+// window, an embed slot gets its own process, a hidden helper page and an
+// ffmpeg helper are listed and can be closed, a slot can be slept / closed.
+// Usage: node test/qa/qa-memory-panel.js
+const { _electron: electron } = require('playwright-core');
+const path = require('path'); const fs = require('fs'); const cp = require('child_process');
+const PROJECT = path.resolve(__dirname, '..', '..');
+const OUT = path.join(PROJECT, 'test', 'output'); fs.mkdirSync(OUT, { recursive: true });
+const PROFILE = path.join(__dirname, '.tmp-mem'); fs.rmSync(PROFILE, { recursive: true, force: true }); fs.mkdirSync(PROFILE, { recursive: true });
+const MEDIA = path.join(__dirname, '.tmp-mem-files'); fs.rmSync(MEDIA, { recursive: true, force: true }); fs.mkdirSync(MEDIA, { recursive: true });
+const AC3 = path.join(MEDIA, 'Show.S01E01.mkv');
+const results = []; const check = (n, ok, d) => { results.push(!!ok); console.log((ok ? 'PASS' : 'FAIL') + ' | ' + n + (d ? ' | ' + String(d).slice(0, 240) : '')); };
+
+(async () => {
+  cp.execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=10', '-f', 'lavfi', '-i', 'sine', '-t', '1500', '-preset', 'ultrafast', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'ac3', AC3]);
+  delete process.env.ELECTRON_RUN_AS_NODE; process.env.DECK_SKIP_UPDATE = '1'; process.env.DECK_PLAYABLE_HOLD_MS = '1500';
+  const bin = process.env.DECK_EXE || path.join(PROJECT, 'node_modules/electron/dist', process.platform === 'win32' ? 'electron.exe' : 'electron');
+  const args = ['--user-data-dir=' + PROFILE].concat(process.platform === 'linux' ? ['--no-sandbox'] : []);
+  const app = await electron.launch({ executablePath: bin, args: process.env.DECK_EXE ? args : args.concat(['.']), cwd: PROJECT });
+  const page = await app.firstWindow(); await page.waitForSelector('#pinToggle'); await page.setViewportSize({ width: 1600, height: 950 }); await page.waitForTimeout(2500);
+
+  await page.evaluate((p) => __deck25.openLocalPaths([p], 0), AC3);
+  await page.waitForFunction(() => { const x = __deck25.plInfo(0); return x && x.bridge && x.t > 1; }, null, { timeout: 20000 }).catch(() => {});
+  // A cross-site embed in slot 2 (its own renderer process, like YouTube).
+  const port = await app.evaluate(() => { const http = (process.getBuiltinModule ? process.getBuiltinModule('http') : process.mainModule.require('http')); const s = http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'text/html' }); r.end('<body style="background:#123">embed<script>window.big=new Array(4e6).fill(1)</script></body>'); }); return new Promise(res => s.listen(0, '127.0.0.1', () => { global.__qaSrv = s; res(s.address().port); })); });
+  await page.evaluate(() => { __deck25.qaLayout(2); __deck25.loadInto('https://www.youtube.com/watch?v=dQw4w9WgXcQ', 1); });
+  await page.waitForTimeout(1500);
+  await page.evaluate((u) => {
+    // Direct pages load as native players; put a real cross-site iframe in the slot instead.
+    const sc = document.querySelector('.screen-frame[data-slot="1"] .screen') || document.querySelectorAll('.screen')[1];
+    if (sc) { sc.innerHTML = ''; const f = document.createElement('iframe'); f.src = u; f.style.cssText = 'width:100%;height:100%;border:0'; sc.appendChild(f); }
+  }, 'http://localhost:' + port + '/embed');
+  // A hidden helper page, like Deck's stream resolvers.
+  await app.evaluate(({ BrowserWindow }) => { global.__qaHidden = new BrowserWindow({ show: false }); global.__qaHidden.loadURL('data:text/html,<title>Stream lookup</title>helper'); });
+  await page.waitForTimeout(2500);
+
+  await page.evaluate(() => __deck25.memOpen());
+  await page.waitForFunction(() => !!document.querySelector('#memModal .mem-row'), null, { timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(2500);
+  const G = await page.evaluate(() => __deck25.memGroups());
+  const snap = await page.evaluate(() => __deck25.memLast());
+  const sum = (k) => G[k].reduce((a, r) => a + (r.mb || 0), 0);
+  check('Total adds up across the groups', Math.abs(sum('videos') + sum('windows') + sum('helpers') + sum('core') - snap.total) <= 4, sum('videos') + sum('windows') + sum('helpers') + sum('core') + ' vs ' + snap.total);
+  const s0 = G.videos.find(r => r.slot === 0), s1 = G.videos.find(r => r.slot === 1);
+  check('Local video is listed and counted in the Deck window', s0 && s0.inMain && /Local file/.test(s0.sub), JSON.stringify(s0));
+  check('Embed slot gets its own process memory', s1 && s1.mb > 10 && !s1.inMain, JSON.stringify(s1));
+  check('Deck itself: window, engine, graphics, network', ['Deck window', 'Deck engine', 'Graphics', 'Network'].every(n => G.core.some(r => r.name === n)), G.core.map(r => r.name + ' ' + r.mb).join(', '));
+  const hid = G.helpers.find(r => /Hidden page/.test(r.name));
+  check('Hidden helper page is listed', !!hid, JSON.stringify(G.helpers.map(r => r.name)));
+  const ff = G.helpers.filter(r => /ffmpeg/.test(r.sub));
+  check('ffmpeg helpers are listed (conversion + live sound)', ff.length >= 2 && ff.some(r => /Converting sound/.test(r.name)) && ff.some(r => /Live sound/.test(r.name)), JSON.stringify(ff.map(r => r.name + ' ' + r.mb)));
+  await page.screenshot({ path: path.join(OUT, 'mem-1-panel.png') });
+
+  // Close the hidden page and stop the conversion from the panel.
+  await page.evaluate(() => { const b = Array.from(document.querySelectorAll('#memModal .mem-row')).find(r => /Hidden page/.test(r.textContent)); b.querySelector('.mem-x').click(); });
+  await page.evaluate(() => { const b = Array.from(document.querySelectorAll('#memModal .mem-row')).find(r => /Converting sound/.test(r.textContent)); b.querySelector('.mem-x').click(); });
+  await page.waitForTimeout(3500);
+  const G2 = await page.evaluate(() => __deck25.memGroups());
+  check('Close removes the hidden page', !G2.helpers.some(r => /Hidden page/.test(r.name)), JSON.stringify(G2.helpers.map(r => r.name)));
+  check('Stop ends the conversion (live sound keeps playing)', !G2.helpers.some(r => /Converting/.test(r.name)) && G2.helpers.some(r => /Live sound/.test(r.name)), JSON.stringify(G2.helpers.map(r => r.name)));
+  // Close slot 2 from the panel.
+  await page.evaluate(() => { const r = Array.from(document.querySelectorAll('#memModal .mem-row')).find(x => /Slot 2/.test(x.textContent)); r.querySelector('[data-slotclose]').click(); });
+  await page.waitForTimeout(3000);
+  const G3 = await page.evaluate(() => __deck25.memGroups());
+  check('Close slot removes it from Videos', !G3.videos.some(r => r.slot === 1), JSON.stringify(G3.videos.map(r => r.sub)));
+  await page.screenshot({ path: path.join(OUT, 'mem-2-after-close.png') });
+  check('More menu has Memory usage', await page.evaluate(() => !!document.getElementById('memoryBtn')));
+
+  await app.close();
+  fs.rmSync(MEDIA, { recursive: true, force: true });
+  const pass = results.filter(Boolean).length;
+  console.log('==== ' + pass + '/' + results.length + ' passed ====');
+  process.exit(pass === results.length ? 0 : 1);
+})().catch((e) => { console.error(e); process.exit(1); });

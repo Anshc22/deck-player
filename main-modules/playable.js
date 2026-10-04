@@ -37,6 +37,7 @@ let ctx = { getWin: () => null, getPort: () => 0, media: null, resolve: () => nu
 const probes = new Map();     // statKey -> Promise<info>
 const jobs = new Map();       // out path -> job
 const subCache = new Map();   // statKey -> Promise<result>
+const liveProcs = new Map();  // pid -> { proc, file } (live sound streams)
 
 const codecName = (c) => CODEC_NAMES[c] || String(c || '?').toUpperCase();
 function chLabel(ch) { return ch === 1 ? 'mono' : ch === 2 ? 'stereo' : ch === 6 ? '5.1' : ch === 8 ? '7.1' : ch === 3 ? '2.1' : ch ? ch + ' ch' : ''; }
@@ -222,6 +223,7 @@ function handleHttp(req, res, u) {
   const a = Math.max(0, parseInt(u.searchParams.get('a'), 10) || 0);
   const proc = cp.spawn('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-ss', t.toFixed(3), '-i', file, '-map', '0:a:' + a, '-vn', '-sn', '-dn',
     '-c:a', 'aac', '-ac', '2', '-b:a', '192k', '-f', 'adts', 'pipe:1'], { windowsHide: true });
+  if (proc.pid) { liveProcs.set(proc.pid, { proc, file }); proc.on('close', () => liveProcs.delete(proc.pid)); }
   res.writeHead(200, { 'Content-Type': 'audio/aac', 'Cache-Control': 'no-store' });
   proc.stdout.pipe(res);
   proc.on('error', () => { try { res.destroy(); } catch (_) {} });
@@ -331,4 +333,19 @@ function register(ipcMain, electron, opts) {
   });
 }
 
-module.exports = { register, handleHttp, probe, start, subToSrt, embeddedSubs, siblings, SAFE_AUDIO, SAFE_VIDEO };
+// For the Memory panel: ffmpeg helpers running right now.
+function children() {
+  const out = [];
+  jobs.forEach((j) => { if (j.proc && j.proc.pid) out.push({ pid: j.proc.pid, kind: 'convert', file: j.file, pct: j.pct || 0, video: !!j.video }); });
+  liveProcs.forEach((x, pid) => out.push({ pid, kind: 'live-sound', file: x.file }));
+  return out;
+}
+function killChild(pid) {
+  pid = +pid;
+  for (const j of jobs.values()) if (j.proc && j.proc.pid === pid) { j.state = 'cancelled'; try { j.proc.kill('SIGKILL'); } catch (_) {} return true; }
+  const l = liveProcs.get(pid);
+  if (l) { try { l.proc.kill('SIGKILL'); } catch (_) {} return true; }
+  return false;
+}
+
+module.exports = { register, children, killChild, handleHttp, probe, start, subToSrt, embeddedSubs, siblings, SAFE_AUDIO, SAFE_VIDEO };
