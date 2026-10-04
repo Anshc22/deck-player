@@ -23,8 +23,8 @@
   function dmSetMeta(url, m) { DM.meta[url] = Object.assign({ ts: Date.now() }, DM.meta[url] || {}, m); dmSaveMeta(); }
   function dmGetMeta(url) { return DM.meta[String(url || '')] || null; }
   const DIR_HTTP_EXT = ['m3u8', 'mpd', 'mp4', 'm4v', 'mkv', 'webm', 'mov', 'ogv', 'mp3', 'm4a', 'm4b', 'aac', 'flac', 'ogg', 'oga', 'opus', 'wav'];
-  const DIR_AUDIO_EXT = ['mp3', 'm4a', 'm4b', 'aac', 'flac', 'ogg', 'oga', 'opus', 'wav', 'wma'];
-  const DIR_FILE_EXT = DIR_HTTP_EXT.concat(['avi', 'wmv', 'flv', 'mpg', 'mpeg', '3gp', 'ts', 'm2ts', 'wma']).filter(e => e !== 'm3u8' && e !== 'mpd');
+  const DIR_AUDIO_EXT = ['mp3', 'm4a', 'm4b', 'aac', 'flac', 'ogg', 'oga', 'opus', 'wav', 'wma', 'ac3', 'dts', 'mka', 'eac3'];
+  const DIR_FILE_EXT = DIR_HTTP_EXT.concat(['avi', 'wmv', 'flv', 'mpg', 'mpeg', '3gp', 'ts', 'm2ts', 'mts', 'vob', 'wma', 'ac3', 'dts', 'mka', 'eac3']).filter(e => e !== 'm3u8' && e !== 'mpd');
   const DIR_WEAK = ['avi', 'wmv', 'flv', 'mpg', 'mpeg', '3gp', 'ts', 'm2ts', 'wma'];   // often no codec support in Chromium
   const isWin = /win/i.test(navigator.platform || '');
   function dirSplit(raw) {
@@ -287,6 +287,9 @@
             return;
           }
           if (!v.isConnected) return;
+          // 107: probes the file, converts what Chromium can't play (AC-3 / DTS
+          // sound, Xvid video, AVI / TS…) and loads embedded subtitles.
+          if (typeof deckPlayableLoad === 'function') { deckPlayableLoad(v, pv, parsed, r, wrap); return; }
           v.src = r.url;
           if (pv) pv.src = r.url;
           const pr = v.play(); if (pr && pr.catch) pr.catch(() => {});

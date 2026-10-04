@@ -58,11 +58,14 @@ function rankSiblings(dirFiles, videoBase) {
   const tag = epTag(base);
   const scored = [];
   for (const f of dirFiles) {
-    if (!/\.(srt|vtt)$/i.test(f)) continue;
+    if (!/\.(srt|vtt|ass|ssa|sub|sbv)$/i.test(f)) continue;
     const low = f.toLowerCase();
     let score = 1;
-    if (base && low.startsWith(base)) score = 3;
+    const leaf = low.split(/[\\/]/).pop();
+    const inSubs = leaf !== low;
+    if (base && leaf.startsWith(base)) score = 3;
     else if (tag && epTag(low) === tag) score = 2;
+    else if (inSubs && !tag && !epTag(low)) score = 2;   // a movie's Subs/ folder
     scored.push({ f, score });
   }
   scored.sort((a, b) => (b.score - a.score) || a.f.localeCompare(b.f, undefined, { numeric: true, sensitivity: 'base' }));
@@ -78,12 +81,26 @@ function siblingSubs(videoPath) {
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e).slice(0, 100) };
   }
+  // Release folders often keep them in Subs/ or Subs/<episode name>/.
+  try {
+    names.filter(n => /^(subs?|subtitles?)$/i.test(n)).forEach((d) => {
+      const sd = path.join(dir, d);
+      try {
+        fs.readdirSync(sd, { withFileTypes: true }).forEach((e) => {
+          if (e.isFile()) names.push(path.join(d, e.name));
+          else if (e.isDirectory() && e.name.toLowerCase().startsWith(base.slice(0, 12))) {
+            try { fs.readdirSync(path.join(sd, e.name)).forEach(n => names.push(path.join(d, e.name, n))); } catch (_) {}
+          }
+        });
+      } catch (_) {}
+    });
+  } catch (_) {}
   const ranked = rankSiblings(names, base);
   // Auto-attach only confident matches (exact prefix or same episode tag);
   // unrelated same-folder files are reported via total for messaging, never
   // silently attached.
   const matched = ranked.filter(r => r.score >= 2).slice(0, 4).map(r => path.join(dir, r.f));
-  return { ok: true, files: matched, total: ranked.length };
+  return { ok: true, files: matched, total: ranked.length, all: ranked.slice(0, 40).map(r => ({ path: path.join(dir, r.f), name: r.f, match: r.score >= 2 })) };
 }
 
 function readSubFile(absPath) {

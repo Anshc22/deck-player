@@ -16,7 +16,11 @@
     const out = [];
     try {
       const tt = v && v.textTracks;
-      for (let k = 0; tt && k < tt.length; k++) out.push({ i: k, label: tt[k].label || ('Track ' + (k + 1)), lang: tt[k].language || '', showing: tt[k].mode === 'showing' });
+      const els = v ? Array.from(v.querySelectorAll('track')) : [];
+      for (let k = 0; tt && k < tt.length; k++) {
+        const el = els.find(x => x.track === tt[k]);
+        out.push({ i: k, label: tt[k].label || ('Track ' + (k + 1)), lang: tt[k].language || '', showing: tt[k].mode === 'showing', key: (el && el._deckKey) || '', kind: (el && el._deckKind) || '' });
+      }
     } catch (e) {}
     return out;
   }
@@ -24,7 +28,7 @@
     const v = subSlotVideo(i);
     if (!v || !v.textTracks) return false;
     try {
-      for (let k = 0; k < v.textTracks.length; k++) v.textTracks[k].mode = (k === idx) ? 'showing' : 'disabled';
+      for (let k = 0; k < v.textTracks.length; k++) v.textTracks[k].mode = (k === idx) ? 'showing' : 'hidden';
       return true;
     } catch (e) { return false; }
   }
@@ -61,7 +65,10 @@
   }
   // Attach subtitle TEXT via a blob: VTT track (same-origin, no CORS/file://
   // issues). Old blob tracks we added are revoked first.
-  function subAttachText(i, text, label, lang, isVtt) {
+  // meta: { key, kind: 'embedded' | 'file' | 'download', show: false (attach
+  // without switching to it), quiet }.
+  function subAttachText(i, text, label, lang, isVtt, meta) {
+    meta = meta || {};
     const v = subSlotVideo(i);
     if (!v) { errorLine.textContent = 'Slot ' + (i + 1) + ' has no native player for subtitles.'; return false; }
     try {
@@ -71,9 +78,9 @@
       // label replaces its old copy, and only the 6 newest are kept.
       try {
         const mine = Array.from(v.querySelectorAll('track')).filter(x => x._deckSub);
-        const drop = mine.filter(x => x.label === (label || 'subtitles'));
-        const rest = mine.filter(x => drop.indexOf(x) < 0);
-        if (rest.length >= 6) drop.push(...rest.slice(0, rest.length - 5));
+        const drop = mine.filter(x => (meta.key ? x._deckKey === meta.key : x.label === (label || 'subtitles')));
+        const rest = mine.filter(x => drop.indexOf(x) < 0 && x._deckKind !== 'embedded');
+        if (rest.length >= 8) drop.push(...rest.slice(0, rest.length - 7));
         drop.forEach((x) => { try { URL.revokeObjectURL(x.src); } catch (e) {} x.remove(); });
       } catch (e) {}
       const url = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
@@ -83,16 +90,28 @@
       t.srclang = lang || 'en';
       t.src = url;
       t._deckSub = true;
-      try {
-        for (let k = 0; v.textTracks && k < v.textTracks.length; k++) v.textTracks[k].mode = 'disabled';
-      } catch (e) {}
+      t._deckKey = meta.key || ('lbl:' + t.label);
+      t._deckKind = meta.kind || 'file';
+      if (meta.show !== false) {
+        try {
+          for (let k = 0; v.textTracks && k < v.textTracks.length; k++) v.textTracks[k].mode = 'disabled';
+        } catch (e) {}
+      }
       v.appendChild(t);
-      try { t.track.mode = 'showing'; } catch (e) {}
-      errorLine.textContent = 'Subtitles on (slot ' + (i + 1) + '): ' + String(t.label).slice(0, 50);
+      try { t.track.mode = meta.show === false ? 'hidden' : 'showing'; } catch (e) {}
+      // Chromium's automatic track selection can switch a just-added track
+      // on by itself: put back the modes we chose.
+      try {
+        const want = Array.from(v.textTracks).map(x => x.mode);
+        const fix = () => { try { Array.from(v.textTracks).forEach((x, k) => { if (want[k] && x.mode !== want[k]) x.mode = want[k]; }); } catch (e) {} };
+        setTimeout(fix, 0); setTimeout(fix, 300);
+      } catch (e) {}
+      try { if (typeof plSubTrackAdded === 'function') plSubTrackAdded(v, t); } catch (e) {}
+      if (!meta.quiet && meta.show !== false) errorLine.textContent = 'Subtitles on (slot ' + (i + 1) + '): ' + String(t.label).slice(0, 50);
       return true;
     } catch (e) { errorLine.textContent = 'Subtitle failed: ' + String((e && e.message) || e).slice(0, 80); return false; }
   }
-  async function subAttachFile(i, file) {
+  async function subAttachFile(i, file, meta) {
     const v = subSlotVideo(i);
     if (!v) { errorLine.textContent = 'Slot ' + (i + 1) + ' has no native player for subtitles.'; return false; }
     try {
@@ -100,7 +119,7 @@
       const r = await window.deck.subsRead(file);
       if (!r || !r.ok) { errorLine.textContent = 'Subtitle failed: ' + ((r && r.error) || 'unreadable').slice(0, 80); return false; }
       const label = String(file).split(/[/\\]/).pop() || 'subtitles';
-      return subAttachText(i, r.text, label, 'en', r.ext === '.vtt');
+      return subAttachText(i, r.text, label, (typeof plLangFromName === 'function' && plLangFromName(label)) || 'en', r.ext === '.vtt', Object.assign({ key: 'file:' + file, kind: 'file' }, meta || {}));
     } catch (e) { errorLine.textContent = 'Subtitle failed: ' + String((e && e.message) || e).slice(0, 80); return false; }
   }
   // Lookup key: the real file path when we have one (local-direct slots keep
@@ -119,7 +138,7 @@
     const kind = (s.parsed && s.parsed.kind) || s.kind || '';
     const isLocal = /^file:/i.test(s.url) || /^https?:\/\/(127\.0\.0\.1|localhost)/i.test(s.url) || String(kind).indexOf('local') === 0 || String(kind) === 'direct';
     if (!isLocal) return false;
-    if (subTracks(i).length) return true;
+    if (subTracks(i).some(t => t.kind !== 'embedded')) return true;
     const tgt = subLookupTarget(i);
     if (!tgt) return false;
     if (tgt.blob) { subAutoNote = 'blob'; return false; }
@@ -131,7 +150,7 @@
       if (!r.files || !r.files.length) { subAutoNote = (r.total > 0) ? ('unmatched:' + r.total) : 'none'; return false; }
       let n = 0;
       const list = r.files.slice(0, 4);
-      for (let k = 0; k < list.length; k++) { try { if (await subAttachFile(i, list[k])) n++; } catch (e) {} }
+      for (let k = 0; k < list.length; k++) { try { if (await subAttachFile(i, list[k], { show: n === 0 })) n++; } catch (e) {} }
       if (n) { subAutoNote = 'attached:' + n; return true; }
       subAutoNote = 'attach failed';
       return false;
@@ -150,7 +169,7 @@
       const r = await window.deck.subsEmbedded(tgt.url, tgt.alt, streamIndex == null ? null : streamIndex);
       if (r && r.ok) {
         const label = ('Embedded' + (r.lang ? ' [' + r.lang + ']' : '') + (r.title ? ' ' + r.title : '')).slice(0, 60);
-        const ok = subAttachText(i, r.text, label, r.lang || 'en', false);
+        const ok = subAttachText(i, r.text, label, r.lang || 'en', false, { key: 'emb:' + r.mapIndex, kind: 'embedded' });
         if (ok && r.count > 1 && streamIndex == null) errorLine.textContent += ' (' + r.count + ' embedded tracks — pick another in Subtitles & audio.)';
         return ok;
       }
@@ -248,7 +267,7 @@
         : 'Download failed: ' + String(e).slice(0, 90);
       return { ok: false, error: msg };
     }
-    const ok = subAttachText(i, r.text, String(it.name).slice(0, 60), it.lang || 'en', /^\s*WEBVTT/.test(r.text));
+    const ok = subAttachText(i, r.text, String(it.name).slice(0, 60), it.lang || 'en', /^\s*WEBVTT/.test(r.text), { key: 'os:' + it.fileId, kind: 'download' });
     return { ok, saved: r.saved, saveError: r.saveError, remaining: r.remaining };
   }
   function subAudioTracks(i) {
@@ -283,14 +302,12 @@
     const ic = (n) => { try { return deckIcon(n); } catch (e) { return ''; } };
     const bd = msModal('subModal',
       '<div class="sub-head"><div><h2>Subtitles &amp; audio</h2><div class="sub-file"></div></div><button type="button" class="sub-x" id="subX" title="Close">×</button></div>' +
-      '<section class="sub-sec"><div class="sub-sec-t">On this video</div><div class="sub-tracks" id="subList"></div></section>' +
-      '<section class="sub-sec"><div class="sub-sec-t">Add subtitles</div>' +
-        '<div class="sub-actions">' +
-          '<button type="button" id="subPick">' + ic('upload') + '<span><b>From a file</b><em>.srt or .vtt on disk</em></span></button>' +
-          '<button type="button" id="subAuto"' + (hasPath ? '' : ' disabled') + '>' + ic('search') + '<span><b>Next to the video</b><em>Finds a matching .srt</em></span></button>' +
-          '<button type="button" id="subEmbed"' + (hasPath ? '' : ' disabled') + '>' + ic('film') + '<span><b>Inside the file</b><em>Embedded MKV / MP4 tracks</em></span></button>' +
-        '</div>' +
-        '<div class="sub-embedded" id="subEmbList"></div>' +
+      '<section class="sub-sec"><div class="sub-sec-t">Subtitles</div><div class="sub-tracks sub-unified" id="subList"></div>' +
+        '<div class="sub-tools"><button type="button" id="subPick">' + ic('upload') + '<span>Add from file…</span></button>' +
+        '<span class="sub-tools-sp"></span>' +
+        '<span class="sub-ctl" title="Subtitle delay (G / H)">Delay <button type="button" data-sd="-0.1">−</button><b id="subDelayV">0.0 s</b><button type="button" data-sd="0.1">+</button></span>' +
+        '<span class="sub-ctl" title="Subtitle size">Size <select id="subSize"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option><option value="xl">Huge</option></select></span>' +
+        '<label class="sub-ctl"><input type="checkbox" id="subBg"> Background</label></div>' +
       '</section>' +
       '<section class="sub-sec"><div class="sub-sec-t">Download from OpenSubtitles</div>' +
         (c0.key ? '' : '<div class="sub-note">Add your free OpenSubtitles API key in <a href="#" id="subOpenSettings">Settings ▸ Subtitles</a> to search and download here.</div>') +
@@ -318,29 +335,87 @@
     // Actions report through the app's status line; mirror it here so the
     // answer shows next to the button that was pressed.
     const echo = (ok) => status(errorLine.textContent, ok ? 'ok' : 'err');
+    // One list: what's attached (embedded tracks load on their own), plus
+    // what could be: embedded tracks still loading, subtitle files in the
+    // video's folder, picture-based tracks (listed, not usable).
+    const v0 = subSlotVideo(i);
+    let sidecars = [];
     const paint = () => {
       const ts = subTracks(i);
       const list = bd.querySelector('#subList');
       const anyOn = ts.some(t => t.showing);
-      list.innerHTML = ts.length
-        ? '<button type="button" class="sub-track' + (anyOn ? '' : ' on') + '" data-i="-1"><span class="sub-radio"></span><b>Off</b></button>' +
-          ts.map(t => '<button type="button" class="sub-track' + (t.showing ? ' on' : '') + '" data-i="' + t.i + '"><span class="sub-radio"></span><b></b>' + (t.lang ? '<em>' + subEsc(t.lang) + '</em>' : '') + '</button>').join('')
-        : '<div class="sub-empty">No subtitles yet — add some below.</div>';
-      list.querySelectorAll('.sub-track[data-i] b').forEach((b) => { const k = +b.parentElement.dataset.i; if (k >= 0) { const t = ts.find(x => x.i === k); b.textContent = t ? t.label : ''; } });
+      const rows = [];
+      const kindTag = (k) => k === 'embedded' ? 'In the file' : k === 'download' ? 'Downloaded' : k === 'file' ? 'File' : '';
+      ts.forEach((t) => {
+        const ln = t.lang ? (typeof plLangName === 'function' ? plLangName(t.lang) : t.lang) : '';
+        rows.push({ id: 'a' + t.i, label: t.label, sub: ln && String(t.label).toLowerCase().indexOf(ln.toLowerCase()) < 0 ? ln : '', tag: kindTag(t.kind), on: t.showing, key: t.key });
+      });
+      const have = new Set(ts.map(t => t.key).filter(Boolean));
+      const info = v0 && v0._deckInfo;
+      if (info && info.subs) info.subs.forEach((x) => {
+        if (have.has('emb:' + x.n)) return;
+        rows.push({ id: 'e' + x.n, label: (typeof plSubLabel === 'function') ? plSubLabel(x) : ('Track ' + (x.n + 1)), sub: x.name, tag: x.text ? (v0._plSubsLoading ? 'Loading…' : 'In the file') : 'Picture', off: !x.text, title: x.text ? '' : 'Picture-based subtitles (PGS / VobSub) can\'t be shown yet. Pick a text track or search online.' });
+      });
+      sidecars.forEach((f) => {
+        if (have.has('file:' + f.path)) return;
+        rows.push({ id: 'f' + sidecars.indexOf(f), label: f.name.split(/[\\/]/).pop(), sub: f.match ? 'Matches this video' : 'In the same folder', tag: 'File' });
+      });
+      list.innerHTML = '<button type="button" class="sub-track' + (anyOn ? '' : ' on') + '" data-r="off"><span class="sub-radio"></span><b>Off</b></button>' +
+        rows.map(r => '<button type="button" class="sub-track' + (r.on ? ' on' : '') + (r.off ? ' off' : '') + '" data-r="' + r.id + '"' + (r.off ? ' disabled' : '') + (r.title ? ' title="' + subEsc(r.title) + '"' : '') + '><span class="sub-radio"></span><b></b>' + (r.sub ? '<em></em>' : '') + (r.tag ? '<span class="sub-tag">' + subEsc(r.tag) + '</span>' : '') + '</button>').join('') +
+        (rows.length ? '' : '<div class="sub-empty">Nothing in this file or its folder. Add a file or search online below.</div>');
+      list.querySelectorAll('.sub-track[data-r]').forEach((b) => {
+        const r = rows.find(x => x.id === b.dataset.r);
+        if (!r) return;
+        b.querySelector('b').textContent = r.label;
+        b.querySelector('b').title = r.label;
+        const em = b.querySelector('em'); if (em) em.textContent = r.sub;
+      });
       const at = subAudioTracks(i);
       const aud = bd.querySelector('#subAud');
       aud.innerHTML = at.length > 1
-        ? at.map(t => '<button type="button" class="sub-track' + (t.on ? ' on' : '') + '" data-i="' + t.i + '"><span class="sub-radio"></span><b></b>' + (t.lang ? '<em>' + subEsc(t.lang) + '</em>' : '') + '</button>').join('')
-        : '<div class="sub-empty">' + (at.length ? 'One audio track.' : 'Single audio track (or the container hides them).') + '</div>';
-      aud.querySelectorAll('.sub-track b').forEach((b, j) => { b.textContent = at[j].label; });
+        ? at.map(t => '<button type="button" class="sub-track' + (t.on ? ' on' : '') + '" data-i="' + t.i + '"><span class="sub-radio"></span><b></b>' + (t.sub ? '<em></em>' : '') + (t.tag ? '<span class="sub-tag' + (t.warn ? ' warn' : '') + '">' + subEsc(t.tag) + '</span>' : '') + '</button>').join('')
+        : '<div class="sub-empty">' + (at.length ? 'One audio track' + (at[0].sub ? ': ' + subEsc(at[0].sub) : '') + '.' : 'Single audio track.') + '</div>';
+      aud.querySelectorAll('.sub-track').forEach((b, j) => { b.querySelector('b').textContent = at[j].label; const em = b.querySelector('em'); if (em) em.textContent = at[j].sub; });
+      try {
+        const dv = bd.querySelector('#subDelayV');
+        if (dv) dv.textContent = (typeof plSubDelayGet === 'function' ? (plSubDelayGet(v0) >= 0 ? '+' : '') + plSubDelayGet(v0).toFixed(1) : '0.0') + ' s';
+        const st = typeof plCfg === 'function' ? plCfg() : {};
+        bd.querySelector('#subSize').value = st.subSize || 'm';
+        bd.querySelector('#subBg').checked = st.subBg !== false;
+      } catch (e) {}
     };
+    bd._paint = paint;
+    if (v0) v0._subPaint = paint;
     paint();
-    bd.querySelector('#subList').addEventListener('click', (e) => {
+    if (hasPath && window.deck && window.deck.subsSiblings) {
+      window.deck.subsSiblings(tgt.url, tgt.alt).then((r) => { if (r && r.ok && r.all) { sidecars = r.all; paint(); } }).catch(() => {});
+    }
+    bd.querySelector('#subList').addEventListener('click', async (e) => {
       const b = e.target.closest('.sub-track');
-      if (!b) return;
-      subSetTrack(i, +b.dataset.i);
+      if (!b || b.disabled) return;
+      const id = b.dataset.r;
+      if (id === 'off') { subSetTrack(i, -1); try { plSubRemember(v0, 'off'); } catch (err) {} paint(); return; }
+      if (id[0] === 'a') {
+        subSetTrack(i, +id.slice(1));
+        try { const t = subTracks(i).find(x => x.i === +id.slice(1)); plSubRemember(v0, t); } catch (err) {}
+        paint(); return;
+      }
+      b.classList.add('busy');
+      if (id[0] === 'e') {
+        status('Loading the subtitle track from the file…');
+        const ok = await plLoadEmbedded(i, +id.slice(1), true);
+        status(ok ? '' : errorLine.textContent, ok ? '' : 'err');
+      } else if (id[0] === 'f') {
+        const f = sidecars[+id.slice(1)];
+        const ok = f ? await subAttachFile(i, f.path) : false;
+        if (!ok) echo(false);
+      }
+      try { const t = subTracks(i).find(x => x.showing); if (t) plSubRemember(v0, t); } catch (err) {}
       paint();
     });
+    bd.querySelectorAll('[data-sd]').forEach(b => b.addEventListener('click', () => { try { plSubDelay(v0, +b.dataset.sd); } catch (e) {} paint(); }));
+    bd.querySelector('#subSize').addEventListener('change', (e) => { try { plSubStyle({ subSize: e.target.value }); } catch (err) {} });
+    bd.querySelector('#subBg').addEventListener('change', (e) => { try { plSubStyle({ subBg: e.target.checked }); } catch (err) {} });
     bd.querySelector('#subAud').addEventListener('click', (e) => {
       const b = e.target.closest('.sub-track');
       if (!b) return;
@@ -349,43 +424,7 @@
     });
     bd.querySelector('#subPick').addEventListener('click', async () => {
       const r = await window.deck.subsPick();
-      if (r && r.ok) { const ok = await subAttachFile(i, r.file); echo(ok); paint(); }
-    });
-    bd.querySelector('#subAuto').addEventListener('click', async () => {
-      status('Looking next to the video…');
-      const ok = await subAuto(i);
-      if (ok) errorLine.textContent = 'Sidecar subtitles attached.';
-      else if (subAutoNote === 'blob') errorLine.textContent = 'Deck does not know where this file lives — open it with File, then try again.';
-      else if (subAutoNote === 'none') errorLine.textContent = 'No .srt/.vtt next to this video.';
-      else if (subAutoNote && subAutoNote.indexOf('unmatched:') === 0) errorLine.textContent = 'Found ' + subAutoNote.slice(10) + ' .srt/.vtt in the folder but none match this video — rename to match, or use From a file.';
-      else if (subAutoNote && subAutoNote.indexOf('attached:') !== 0) errorLine.textContent = 'Sidecar lookup failed: ' + String(subAutoNote).slice(0, 90);
-      echo(ok);
-      paint();
-    });
-    // Embedded: list the tracks; a single text track is used straight away.
-    bd.querySelector('#subEmbed').addEventListener('click', async () => {
-      const box = bd.querySelector('#subEmbList');
-      if (!window.deck || !window.deck.subsEmbeddedList || !tgt) { const ok = await subEmbedTrack(i); echo(ok); paint(); return; }
-      status('Reading the tracks inside the file…');
-      const r = await window.deck.subsEmbeddedList(tgt.url, tgt.alt);
-      if (!r || !r.ok) {
-        const e = (r && r.error) || 'failed';
-        status(e === 'no-ffmpeg' ? 'ffmpeg is not installed (or not on PATH) — install it from ffmpeg.org and restart Deck.' : e === 'no-path' ? 'Deck does not know where this file lives — open it with File.' : 'Could not read the file: ' + String(e).slice(0, 90), 'err');
-        return;
-      }
-      if (!r.streams.length) { status('This file has no embedded subtitle tracks. Try OpenSubtitles below.', 'err'); box.innerHTML = ''; return; }
-      const text = r.streams.filter(x => x.text);
-      if (r.streams.length === 1 && text.length === 1) { box.innerHTML = ''; status('Extracting…'); const ok = await subEmbedTrack(i, text[0].mapIndex); echo(ok); paint(); return; }
-      box.innerHTML = r.streams.map(x => '<div class="sub-row' + (x.text ? '' : ' off') + '"><span class="sub-row-main"><b>Track ' + (x.mapIndex + 1) + (x.title ? ' · ' + subEsc(x.title) : '') + '</b><em>' + subEsc([x.lang, x.codec].filter(Boolean).join(' · ')) + '</em></span>' +
-        (x.text ? '<button type="button" data-m="' + x.mapIndex + '">Use</button>' : '<span class="sub-tag" title="Picture-based subtitles (PGS / DVD) cannot be turned into text">image</span>') + '</div>').join('');
-      status(text.length ? 'Pick a track.' : 'Only picture-based tracks here (PGS / DVD) — they cannot be shown as text. Try OpenSubtitles below.', text.length ? '' : 'err');
-    });
-    bd.querySelector('#subEmbList').addEventListener('click', async (e) => {
-      const b = e.target.closest('button[data-m]');
-      if (!b) return;
-      b.disabled = true; status('Extracting…');
-      const ok = await subEmbedTrack(i, +b.dataset.m);
-      b.disabled = false; echo(ok); paint();
+      if (r && r.ok) { const ok = await subAttachFile(i, r.file); echo(ok); try { const t = subTracks(i).find(x => x.showing); if (t) plSubRemember(v0, t); } catch (err) {} paint(); }
     });
     const results = bd.querySelector('#subResults');
     let found = [];
@@ -442,7 +481,8 @@
     bd.querySelector('#subClose').addEventListener('click', () => bd.remove());
     bd.querySelector('#subX').addEventListener('click', () => bd.remove());
     // Key set and nothing attached yet: search straight away.
-    if (c0.key && !subTracks(i).length && guess.q) runSearch();
+    const noneHere = !subTracks(i).length && !(v0 && v0._deckInfo && v0._deckInfo.subs && v0._deckInfo.subs.some(x => x.text));
+    if (c0.key && noneHere && guess.q) setTimeout(() => { if (!subTracks(i).length && !sidecars.length) runSearch(); }, 400);
     return bd;
   }
   // CC / AUD buttons on every native bar.
@@ -462,16 +502,14 @@
           bar.insertBefore(b, full || null);
           return b;
         };
-        mk('CC', 'Subtitles for this video (sidecar / file / search)', () => {
+        mk('CC', 'Subtitles: pick a track, add a file or search online (V cycles)', () => {
           let si = -1;
           for (let k = 0; k < MAX_SLOTS; k++) if (screens[k] && screens[k].contains(v)) { si = k; break; }
           if (si < 0) return;
           const cur = activeSlot;
-          try {
-            if (subTracks(si).some(t => t.showing)) { subSetTrack(si, -1); errorLine.textContent = 'Subtitles off.'; }
-            else if (!subTracks(si).length) subAuto(si).then(ok => { if (!ok) subOpen(); });
-            else subSetTrack(si, 0);
-          } catch (e) {}
+          // Opens the subtitle list for this slot (V cycles tracks, like VLC).
+          try { if (si !== activeSlot) setActiveSlot(si); } catch (e) {}
+          try { subOpen(); } catch (e) {}
           void cur;
         });
         mk('AUD', 'Audio track', () => {

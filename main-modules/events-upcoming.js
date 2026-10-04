@@ -41,11 +41,20 @@ async function ytVideo(id) {
   const slate = pr.playabilityStatus && pr.playabilityStatus.liveStreamability && pr.playabilityStatus.liveStreamability.liveStreamabilityRenderer;
   const off = slate && slate.offlineSlate && slate.offlineSlate.liveStreamOfflineSlateRenderer;
   const start = off && off.scheduledStartTime ? (+off.scheduledStartTime) * 1000 : null;
+  let avatar = '';
+  try {
+    walk(braced(text, 'ytInitialData'), (o) => {
+      const th = o.videoOwnerRenderer && o.videoOwnerRenderer.thumbnail && o.videoOwnerRenderer.thumbnail.thumbnails;
+      if (th && th.length) { avatar = th[th.length - 1].url || ''; return false; }
+      return !avatar;
+    });
+  } catch (_) {}
+  if (avatar && avatar.indexOf('//') === 0) avatar = 'https:' + avatar;
   const upcoming = !!(vd.isUpcoming || (start && start > Date.now() - 60000 && !vd.isLive));
   return {
     ok: true, id, upcoming, live: !!vd.isLive, start,
     premiere: !!(off && /premiere/i.test(txt(off.mainText) + ' ' + txt(off.subtitleText))),
-    title: vd.title || '', channel: vd.author || '', channelId: vd.channelId || '',
+    title: vd.title || '', channel: vd.author || '', channelId: vd.channelId || '', avatar,
     thumb: 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg',
     status: pr.playabilityStatus && pr.playabilityStatus.status
   };
@@ -78,13 +87,14 @@ async function ytChannel(target) {
     if (f.start) continue;
     try { const r = await ytVideo(f.id); if (r.ok && r.upcoming && r.start) { f.start = r.start; f.title = f.title || r.title; } } catch (_) {}
   }
-  let name = '';
+  let name = '', avatar = '';
   try { name = data.metadata.channelMetadataRenderer.title || ''; } catch (_) {}
+  try { const th = data.metadata.channelMetadataRenderer.avatar.thumbnails; avatar = (th[th.length - 1] || {}).url || ''; } catch (_) {}
   const seen = {};
-  return { ok: true, channel: name, events: found.filter(e => e.start && !seen[e.id] && (seen[e.id] = 1)).sort((a, b) => a.start - b.start).slice(0, 6) };
+  return { ok: true, channel: name, avatar, events: found.filter(e => e.start && !seen[e.id] && (seen[e.id] = 1)).sort((a, b) => a.start - b.start).slice(0, 6) };
 }
 async function twitch(login) {
-  const q = '{user(login:' + JSON.stringify(String(login).toLowerCase()) + '){id displayName stream{id game{displayName} freeformTags{name}} channel{schedule{nextSegment{startAt endAt title categories{name}}}}}}';
+  const q = '{user(login:' + JSON.stringify(String(login).toLowerCase()) + '){id displayName profileImageURL(width:150) stream{id game{displayName} freeformTags{name}} channel{schedule{nextSegment{startAt endAt title categories{name}}}}}}';
   const res = await fetch('https://gql.twitch.tv/gql', { method: 'POST', headers: { 'Client-Id': TW_CLIENT, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: q }), signal: AbortSignal.timeout(10000) });
   const j = await res.json();
   const u = j && j.data && j.data.user;
@@ -92,7 +102,7 @@ async function twitch(login) {
   const seg = u.channel && u.channel.schedule && u.channel.schedule.nextSegment;
   const tags = u.stream && u.stream.freeformTags ? u.stream.freeformTags.map(t => t.name) : [];
   return {
-    ok: true, name: u.displayName, live: !!u.stream, game: u.stream && u.stream.game ? u.stream.game.displayName : '',
+    ok: true, name: u.displayName, avatar: u.profileImageURL || '', live: !!u.stream, game: u.stream && u.stream.game ? u.stream.game.displayName : '',
     drops: tags.some(t => /^dropsenabled$/i.test(t)),
     next: seg && seg.startAt ? { start: Date.parse(seg.startAt), end: seg.endAt ? Date.parse(seg.endAt) : null, title: seg.title || '', game: seg.categories && seg.categories[0] ? seg.categories[0].name : '' } : null
   };

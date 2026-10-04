@@ -6,6 +6,7 @@ const DECK_HANDLERS = {};
 const places = require('./main-modules/window-places').create({ app, screen, ipcMain });
 const streamHeaders = require('./main-modules/stream-headers');
 const mediaSources = require('./main-modules/media-sources');
+const playable = require('./main-modules/playable');
 // Mitigate disk_cache invalid size noise
 try {
   app.commandLine.appendSwitch('disable-features', 'DiskCacheLimit');
@@ -17,6 +18,8 @@ try { if (process.platform === 'win32') app.setAppUserModelId('app.deck.player')
 try {
   app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 } catch (_) {}
+// video.audioTracks for files with several audio tracks (track picker).
+try { app.commandLine.appendSwitch('enable-blink-features', 'AudioVideoTracks'); } catch (_) {}
 const path = require('path');
 const http = require('http');
 const fs = require('fs');
@@ -415,6 +418,7 @@ function startLocalServer() {
 
         // local files / network shares streamed to the page (Range-capable)
         if (mediaSources.handleHttp(req, res, u)) return;
+        if (playable.handleHttp(req, res, u)) return;
 
         // static files
         let rel = u.pathname === '/' ? '/index.html' : u.pathname;
@@ -1547,7 +1551,7 @@ ipcMain.handle('subs-siblings', (_e, file, altPath) => {
     return deckSubs.siblingSubs(vp);
   } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 100) }; }
 });
-ipcMain.handle('subs-read', (_e, file) => {
+ipcMain.handle('subs-read', async (_e, file) => {
   try {
     let vp = deckSubs.resolveVideoPath(file, (t) => { try { return mediaSources.pathForToken(t); } catch (_) { return null; } });
     if (!vp) {
@@ -1557,6 +1561,7 @@ ipcMain.handle('subs-read', (_e, file) => {
       } catch (_) {}
     }
     if (!vp) return { ok: false, error: 'no local path' };
+    if (/\.(ass|ssa|sub|sbv|smi|sami|txt)$/i.test(vp)) return playable.subToSrt(vp);
     return deckSubs.readSubFile(vp);
   } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 100) }; }
 });
@@ -1574,6 +1579,12 @@ function deckLocalPath(target, altPath) {
 require('./main-modules/local-media').register(ipcMain, require('electron'), {
   resolve: (t) => deckLocalPath(t, t),
   getWin: () => mainWindow
+});
+playable.register(ipcMain, require('electron'), {
+  resolve: (t) => deckLocalPath(t, t),
+  getWin: () => mainWindow,
+  getPort: () => serverPort,
+  media: mediaSources
 });
 // Embedded subtitle streams of a local file (for the track picker).
 ipcMain.handle('subs-embedded-list', async (_e, file, altPath) => {
@@ -1612,7 +1623,7 @@ ipcMain.handle('subs-embedded', async (_e, file, altPath, streamIndex) => {
 ipcMain.handle('subs-pick', async () => {
   try {
     const { dialog } = require('electron');
-    const r = await dialog.showOpenDialog({ title: 'Choose subtitle file', filters: [{ name: 'Subtitles', extensions: ['srt', 'vtt'] }], properties: ['openFile'] });
+    const r = await dialog.showOpenDialog({ title: 'Choose subtitle file', filters: [{ name: 'Subtitles', extensions: ['srt', 'vtt', 'ass', 'ssa', 'sub', 'sbv', 'smi'] }], properties: ['openFile'] });
     if (r.canceled || !r.filePaths.length) return { ok: false, cancelled: true };
     return { ok: true, file: r.filePaths[0] };
   } catch (e) { return { ok: false }; }
@@ -3764,7 +3775,7 @@ const pendingLaunchUrls = [];
 const pendingLaunchFiles = [];
 // File associations (.mp4/.m3u8/.deckpl …): media files open as file:// URLs,
 // .deckpl playlist files are forwarded with their content for the renderer.
-const DECK_MEDIA_EXTS = ['.mp4', '.m4v', '.mkv', '.webm', '.mov', '.mp3', '.m4a', '.flac', '.ogg', '.opus', '.wav', '.m3u8', '.mpd'];
+const DECK_MEDIA_EXTS = ['.mp4', '.m4v', '.mkv', '.webm', '.mov', '.avi', '.wmv', '.flv', '.ts', '.m2ts', '.mts', '.mpg', '.mpeg', '.vob', '.3gp', '.ogv', '.mp3', '.m4a', '.m4b', '.aac', '.ac3', '.dts', '.flac', '.ogg', '.opus', '.wav', '.wma', '.mka', '.m3u8', '.mpd'];
 function deckFileUrl(p) { try { return require('url').pathToFileURL(p).href; } catch (_) { return 'file:///' + String(p).replace(/\\/g, '/'); } }
 function collectLaunchFiles(argv) {
   const out = [];
@@ -3785,6 +3796,12 @@ function collectLaunchFiles(argv) {
 function forwardLaunchFiles(files) {
   try {
     if (!mainWindow || mainWindow.isDestroyed() || !files.length) return;
+    // Several files opened together from Explorer: play the first, queue the rest.
+    const local = files.filter(f => f.kind === 'media' && f.path && !/\.(m3u8|mpd)$/i.test(f.path));
+    if (local.length > 1) {
+      setTimeout(() => { try { mainWindow.webContents.send('open-local-files', { paths: local.map(f => f.path) }); } catch (_) {} }, 400);
+      files = files.filter(f => local.indexOf(f) < 0);
+    }
     files.forEach((f, k) => setTimeout(() => {
       try {
         if (f.kind === 'playlist') mainWindow.webContents.send('open-playlist-file', { content: String(f.content || '').slice(0, 200000), name: path.basename(f.path) });

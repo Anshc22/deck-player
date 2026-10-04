@@ -64,7 +64,7 @@
     },
     "fileAssociations": [
       {
-        "ext": ["mp4", "m4v", "mkv", "webm", "mov", "mp3", "m4a", "flac", "ogg", "opus", "wav"],
+        "ext": ["mp4", "m4v", "mkv", "webm", "mov", "avi", "wmv", "flv", "ts", "m2ts", "mts", "mpg", "mpeg", "vob", "3gp", "ogv", "mp3", "m4a", "m4b", "aac", "ac3", "dts", "flac", "ogg", "opus", "wav", "wma", "mka"],
         "name": "Deck media file",
         "role": "Viewer"
       },
