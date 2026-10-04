@@ -8,7 +8,7 @@
     return {
       chatVisible: !!chatVisible, chatWidth: Math.round(chatWidth), chatSnap: snap,
       chatView: chatStackAll || 'tabs', chatTab: activeChatTab,
-      splits: DECK_GRID.splits[layoutCount] ? JSON.parse(JSON.stringify(DECK_GRID.splits[layoutCount])) : null,
+      splits: DECK_GRID.splits[deckGridKey()] ? JSON.parse(JSON.stringify(DECK_GRID.splits[deckGridKey()])) : null,
       arrange: deckArrange(), activeSlot,
       theater: document.body.classList.contains('theater'),
       slotTheater: DECK_SLOT_THEATER.slot
@@ -29,7 +29,9 @@
       if (typeof ws.chatTab === 'number') activeChatTab = ws.chatTab;
     } catch (e) {}
     try {
-      if (ws.splits) DECK_GRID.splits[layoutCount] = ws.splits; else delete DECK_GRID.splits[layoutCount];
+      // Stack sizes and grid splits are stored apart; restore into the one this workspace uses.
+      const key = ws.arrange === 'stack' && layoutCount > 1 ? 'stack-' + layoutCount : String(layoutCount);
+      if (ws.splits) DECK_GRID.splits[key] = ws.splits; else delete DECK_GRID.splits[key];
       deckGridPersist(); deckGridApply();
     } catch (e) {}
     try { deckSetArrange(ws.arrange || 'grid'); } catch (e) {}
@@ -101,6 +103,8 @@
     playersEl.style.setProperty('--side-n', String(Math.max(1, layoutCount - 1)));
     const sel = document.getElementById('setSlotArrange');
     if (sel && sel.value !== a) sel.value = a;
+    // Stack and grid keep separate sizes and handles.
+    try { deckGridApply(); } catch (e) {}
   }
   function deckSetArrange(a) {
     a = a === 'stack' || a === 'sidebar' ? a : 'grid';

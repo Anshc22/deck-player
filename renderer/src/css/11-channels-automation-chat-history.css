@@ -33,7 +33,9 @@
     .players.lay-sidebar > .screen-frame.lay-main { grid-row: 1; grid-column: 1 / span var(--side-n, 1); }
     .players.lay-sidebar > .screen-frame:not(.lay-main) { grid-column: auto; grid-row: 2; }
   }
-  .players.lay-stack .grid-handle, .players.lay-sidebar .grid-handle { display: none !important; }
+  /* Stack rows can be resized one by one (drag the seam under a stream). */
+  .players.lay-stack.custom-grid { grid-template-rows: var(--grid-rows) !important; }
+  .players.lay-stack .grid-handle.v, .players.lay-sidebar .grid-handle { display: none !important; }
   .slot-popup .lay-arrange button { display: inline-flex; align-items: center; gap: 5px; }
 
   /* ——— Touch mode: bigger hit targets ——— */

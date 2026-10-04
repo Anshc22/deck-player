@@ -1,6 +1,13 @@
   // ═══ Custom grid: drag slot edges for uneven splits ═══
   const DECK_GRID = { splits: {}, handles: true, drag: null, min: 0.15 };
+  // Stack arrangement (one column): every slot is its own row, so each one
+  // can be sized individually. Its sizes are kept apart from the grid's.
+  function deckGridStack() {
+    try { return layoutCount > 1 && localStorage.getItem('deck_slot_arrange') === 'stack'; } catch (e) { return false; }
+  }
+  function deckGridKey() { return deckGridStack() ? 'stack-' + layoutCount : String(layoutCount); }
   function deckGridShape(count) {
+    if (deckGridStack()) return [1, count];
     if (count === 2) return [2, 1];
     if (count === 4) return [2, 2];
     if (count === 6) return [3, 2];
@@ -17,13 +24,14 @@
   }
   function deckGridCurrent() {
     const shape = deckGridShape(layoutCount);
-    const sp = DECK_GRID.splits[layoutCount] || {};
+    const sp = DECK_GRID.splits[deckGridKey()] || {};
     return {
       nc: shape[0],
       nr: shape[1],
       cols: deckGridNormalize(sp.cols, shape[0]),
       rows: deckGridNormalize(sp.rows, shape[1]),
-      custom: !!DECK_GRID.splits[layoutCount]
+      custom: !!DECK_GRID.splits[deckGridKey()],
+      stack: deckGridStack()
     };
   }
   function deckGridPersist() {
@@ -82,7 +90,7 @@
         hH = document.createElement('div');
         hH.className = 'grid-handle h';
         hH.draggable = false;
-        hH.setAttribute('data-tip', 'Drag to resize this row (Alt+G resets · Alt+H hides)');
+        hH.setAttribute('data-tip', deckGridStack() ? 'Drag to resize the streams above and below (Alt+G resets · Alt+H hides)' : 'Drag to resize this row (Alt+G resets · Alt+H hides)');
         hH.setAttribute('data-tip-pos', 'below');
         frame.appendChild(hH);
       }
@@ -129,7 +137,7 @@
         const wasDragging = !!DECK_GRID.drag;
         DECK_GRID.drag = null;
         deckGridPersist();
-        if (wasDragging) errorLine.textContent = 'Custom grid saved for the ' + layoutCount + '-slot layout (Alt+G resets it).';
+        if (wasDragging) errorLine.textContent = deckGridStack() ? 'Stream sizes saved for the ' + layoutCount + '-slot stack (Alt+G resets them).' : 'Custom grid saved for the ' + layoutCount + '-slot layout (Alt+G resets it).';
       };
       // pointerup mirrors mouseup (a release over an iframe or outside the
       // window can otherwise leave a drag stuck); blur is the last resort.
@@ -169,14 +177,15 @@
     if (b < DECK_GRID.min) { a -= (DECK_GRID.min - b); b = DECK_GRID.min; }
     base[d.idx] = Math.max(DECK_GRID.min, a);
     base[d.idx + 1] = Math.max(DECK_GRID.min, b);
-    const sp = DECK_GRID.splits[layoutCount] || {};
+    const key = deckGridKey();
+    const sp = DECK_GRID.splits[key] || {};
     if (d.axis === 'col') sp.cols = base;
     else sp.rows = base;
-    DECK_GRID.splits[layoutCount] = sp;
+    DECK_GRID.splits[key] = sp;
     deckGridApply();
   }
   function deckGridReset() {
-    if (DECK_GRID.splits[layoutCount]) delete DECK_GRID.splits[layoutCount];
+    if (DECK_GRID.splits[deckGridKey()]) delete DECK_GRID.splits[deckGridKey()];
     else DECK_GRID.splits = {};
     deckGridPersist();
     deckGridApply();
