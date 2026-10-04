@@ -494,19 +494,44 @@
     });
   });
 
+  // Native bar: shows on a real mouse move over the player and hides 2 s
+  // after the pointer stops (Chromium also fires mousemove when the page
+  // changes under a still cursor, so moves are compared by position). It
+  // stays while the pointer is on the bar or one of its menus is open.
   const nvBarTimers = new WeakMap();
+  const nvBarPos = { x: -1, y: -1 };
+  function nvBarHold(nv) {
+    try {
+      const bar = nv.querySelector('.nv-bar');
+      return !!((bar && bar.matches(':hover')) || nv.querySelector('.pl-menu'));
+    } catch (err) { return false; }
+  }
+  function nvBarShow(nv) {
+    nv.classList.add('controls-visible');
+    clearTimeout(nvBarTimers.get(nv));
+    const arm = () => nvBarTimers.set(nv, setTimeout(() => {
+      if (nvBarHold(nv)) { arm(); return; }
+      nv.classList.remove('controls-visible');
+    }, 2000));
+    arm();
+  }
   document.addEventListener('mousemove', (e) => {
     try {
+      if (e.screenX === nvBarPos.x && e.screenY === nvBarPos.y) return;
+      nvBarPos.x = e.screenX; nvBarPos.y = e.screenY;
       const nv = e.target && e.target.closest ? e.target.closest('.nv-wrap') : null;
-      if (!nv) return;
-      nv.classList.add('controls-visible');
+      if (nv) nvBarShow(nv);
+    } catch (err) {}
+  }, { passive: true });
+  document.addEventListener('mousedown', (e) => {
+    try { const nv = e.target && e.target.closest ? e.target.closest('.nv-wrap') : null; if (nv) nvBarShow(nv); } catch (err) {}
+  }, true);
+  document.addEventListener('mouseout', (e) => {
+    try {
+      const nv = e.target && e.target.closest ? e.target.closest('.nv-wrap') : null;
+      if (!nv || (e.relatedTarget && nv.contains(e.relatedTarget)) || nvBarHold(nv)) return;
       clearTimeout(nvBarTimers.get(nv));
-      nvBarTimers.set(nv, setTimeout(() => {
-        try {
-          const bar = nv.querySelector('.nv-bar');
-          if (!bar || (!bar.matches(':hover') && !bar.matches(':focus-within'))) nv.classList.remove('controls-visible');
-        } catch (err) {}
-      }, 1200));
+      nvBarTimers.set(nv, setTimeout(() => nv.classList.remove('controls-visible'), 600));
     } catch (err) {}
   }, { passive: true });
 
