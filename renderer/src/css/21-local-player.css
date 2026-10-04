@@ -77,3 +77,15 @@
   .pl-info .pl-i-r b { font-weight: 500; overflow-wrap: anywhere; }
   .pl-jump { display: flex; gap: 8px; margin-top: 10px; }
   .pl-jump input { flex: 1; font-size: 18px; padding: 8px 10px; background: var(--bg-inset); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font-variant-numeric: tabular-nums; }
+  /* OpenSubtitles: inline key step + clearer results */
+  .sub-modal .sub-sec-hint { font-size: 12px; color: var(--text-dim); margin: -2px 0 8px; }
+  .sub-modal .sub-keyrow { display: grid; grid-template-columns: minmax(0, 1fr) 220px auto; gap: 8px; align-items: center; padding: 10px 12px; margin-bottom: 8px; border-radius: 10px; background: color-mix(in srgb, var(--focus) 10%, var(--bg-inset)); border: 1px solid color-mix(in srgb, var(--focus) 45%, var(--line)); }
+  .sub-modal .sub-keyrow[hidden] { display: none; }
+  .sub-modal .sub-keytext { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text-dim); min-width: 0; }
+  .sub-modal .sub-keytext b { color: var(--text); font-size: 12.5px; font-weight: 600; }
+  .sub-modal .sub-keytext a { color: var(--focus); }
+  .sub-modal .sub-keyrow input { height: 34px; margin: 0; min-width: 0; box-sizing: border-box; }
+  .sub-modal .sub-keyrow button { height: 34px; padding: 0 14px; }
+  .sub-modal .sub-results .sub-empty.err { border-style: solid; border-color: color-mix(in srgb, var(--tally) 55%, var(--line)); color: var(--text); }
+  @media (max-width: 620px) { .sub-modal .sub-keyrow { grid-template-columns: 1fr auto; } .sub-modal .sub-keytext { grid-column: 1 / -1; } }
+  .sub-modal .sub-search button.primary, .sub-modal .sub-keyrow button.primary { background: var(--tally); color: #1a0d08; border: 0; font-weight: 600; }

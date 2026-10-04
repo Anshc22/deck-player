@@ -5,7 +5,10 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const html = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+// The build moves the app script to deck.js; audit the page as one document.
+const deckJs = path.join(root, 'renderer', 'deck.js');
+const html = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8')
+  .replace('<script src="deck.js"></script>', () => '<script>' + (fs.existsSync(deckJs) ? fs.readFileSync(deckJs, 'utf8') : '') + '</script>');
 const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
 const preloadSrc = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
 
