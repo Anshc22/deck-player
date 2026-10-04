@@ -46,7 +46,7 @@ async function launch() {
   const info = await page.evaluate(() => __deck25.slotInfo(0));
   check('File picker opens by real path', info && /^file:\/\//.test(info.url) && !info.blob && !!info.file, JSON.stringify(info));
   const q = await page.evaluate(() => [...document.querySelectorAll('#queueList .queue-item')].map(r => r.title));
-  check('Second picked file is queued by path', q.length === 1 && /S01E02/.test(q[0]), JSON.stringify(q));
+  check('Both picked files are queued by path, in name order', q.length === 2 && /S01E01/.test(q[0]) && /S01E02/.test(q[1]) && q.every(t => /file:\/\//.test(t)), JSON.stringify(q));
   await page.evaluate(() => { const v = document.querySelector('.nv-main'); v.currentTime = 40; v.play(); });
   await page.waitForTimeout(5000);
   const rm = await page.evaluate(() => JSON.parse(localStorage.getItem('deck_resume_v1') || '{}'));
@@ -66,7 +66,7 @@ async function launch() {
   check('Local card has a frame thumbnail + Show in folder', cw.local[0] && cw.local[0].img && cw.local[0].reveal, JSON.stringify(cw.local));
   check('Local card shows a clean name', cw.local[0] && cw.local[0].label === 'Sample Show · S01E01', cw.local[0] && cw.local[0].label);
   const qi = await page.evaluate(() => [...document.querySelectorAll('#queueList .queue-item')].map(r => !!r.querySelector('img.q-thumb')));
-  check('Queued local file keeps working after restart (thumbnail)', qi.length === 1 && qi[0], JSON.stringify(qi));
+  check('Queued local files keep working after restart (thumbnails)', qi.length === 2 && qi.every(Boolean), JSON.stringify(qi));
   await page.click('#continueLocalList .continue-card');
   await page.waitForFunction(() => { const t = __deck25.slotTime(0); return t && t.t > 30; }, null, { timeout: 15000 }).catch(() => {});
   const t = await page.evaluate(() => __deck25.slotTime(0));
