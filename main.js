@@ -1580,6 +1580,11 @@ require('./main-modules/local-media').register(ipcMain, require('electron'), {
   resolve: (t) => deckLocalPath(t, t),
   getWin: () => mainWindow
 });
+require('./main-modules/mem-monitor').register(ipcMain, require('electron'), {
+  getWin: () => mainWindow,
+  children: () => playable.children(),
+  killChild: (pid) => playable.killChild(pid)
+});
 playable.register(ipcMain, require('electron'), {
   resolve: (t) => deckLocalPath(t, t),
   getWin: () => mainWindow,
