@@ -1,0 +1,64 @@
+  /* ——— Playback pack ——— */
+  /* Queue pre-buffer: in the viewport (so Chromium does not throttle it) but
+     invisible and click-through. */
+  #pbPreload { position: fixed; left: 0; bottom: 0; width: 960px; height: 540px; opacity: 0; pointer-events: none; z-index: -1; overflow: hidden; }
+  #pbPreload iframe, #pbPreload video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+  /* Shift+wheel speed: catches the wheel over embeds while Shift is held. */
+  .pb-wheel { position: absolute; z-index: 7; display: none; cursor: ns-resize; border-radius: 6px; }
+  body.pb-shift .pb-wheel { display: block; }
+  .pb-osd {
+    position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%) scale(0.96); z-index: 8;
+    padding: 8px 16px; border-radius: 12px; font: 600 20px/1 var(--font-ui); color: #fff;
+    background: rgba(0,0,0,0.62); border: 1px solid rgba(255,255,255,0.14); pointer-events: none;
+    opacity: 0; transition: opacity .15s ease, transform .15s ease;
+  }
+  .pb-osd.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+  /* Status pills (loop, ladder, native, silence) under the slot label. */
+  .pb-pills { position: absolute; left: 12px; top: 40px; z-index: 4; display: flex; flex-wrap: wrap; gap: 4px; max-width: 70%; pointer-events: none; }
+  .pb-pill {
+    font: 600 10px/1 var(--font-ui); padding: 3px 6px; border-radius: 6px; color: var(--text);
+    background: color-mix(in srgb, var(--bg-raised) 82%, transparent); border: 1px solid var(--line); pointer-events: auto;
+  }
+  .pb-pill.ab { border-color: color-mix(in srgb, var(--focus) 60%, var(--line)); color: var(--focus); }
+  .pb-pill.sil { border-color: rgba(109,204,122,0.5); color: #6dcc7a; }
+  .pb-pill.ytn { border-color: color-mix(in srgb, var(--youtube, #ff3d3d) 55%, var(--line)); }
+  .pb-pill.ql { color: var(--text-dim); }
+  .screen-frame:not(:hover) .pb-pill.ytn, .screen-frame:not(:hover) .pb-pill.ql { opacity: 0; transition: opacity .3s ease; }
+
+  /* Loop range + SponsorBlock segments on the native seek bar. */
+  .nv-track .pb-mark { position: absolute; top: -2px; bottom: -2px; border-radius: 2px; pointer-events: auto; }
+  .nv-track .pb-mark.ab { background: color-mix(in srgb, var(--focus) 35%, transparent); outline: 1px solid color-mix(in srgb, var(--focus) 70%, transparent); }
+  .nv-track .pb-mark.sb { background: rgba(0, 212, 0, 0.55); }
+
+  /* SponsorBlock toast / manual skip button. */
+  .pb-toast, .pb-sbbtn {
+    position: absolute; right: 14px; bottom: 58px; z-index: 8; display: flex; align-items: center; gap: 10px;
+    padding: 7px 10px 7px 12px; border-radius: 10px; font-size: 13px; color: var(--text);
+    background: color-mix(in srgb, var(--bg-raised) 92%, transparent); border: 1px solid var(--line);
+    box-shadow: 0 10px 24px -12px rgba(0,0,0,0.6);
+  }
+  .pb-toast { opacity: 0; transform: translateY(6px); pointer-events: none; transition: opacity .18s ease, transform .18s ease; }
+  .pb-toast.show { opacity: 1; transform: none; pointer-events: auto; }
+  .pb-toast button { border: 1px solid var(--line); background: var(--bg-inset); color: var(--focus); border-radius: 7px; padding: 3px 9px; font: inherit; cursor: pointer; }
+  .pb-sbbtn { cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; border-color: rgba(0, 212, 0, 0.55); }
+  .pb-sbbtn:hover { border-color: #00d400; color: #00d400; }
+
+  /* Stats overlay (Alt+I). */
+  .pb-stats {
+    position: absolute; left: 12px; top: 62px; z-index: 9; min-width: 210px; max-width: calc(100% - 24px);
+    padding: 8px 10px; border-radius: 8px; pointer-events: none;
+    font: 12px/1.55 var(--font-ui); color: #e6e9ee;
+    background: rgba(5, 7, 11, 0.78); border: 1px solid rgba(255,255,255,0.12);
+  }
+  .pb-stats-h { font-weight: 700; color: var(--focus); margin-bottom: 3px; }
+  .pb-stats div { display: flex; gap: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pb-stats span { flex: 0 0 64px; color: #8f98a6; }
+  .pb-stats b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+  html.density-compact .pb-stats, html.density-ultra .pb-stats { top: 36px; font-size: 11px; }
+
+  /* Slot popup + Settings extras. */
+  .slot-popup .pb-note { margin-top: 4px; }
+  #pbSbCats { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0 8px; font-size: 13px; color: var(--text-dim); }
+  #pbSbCats .pb-cat { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }

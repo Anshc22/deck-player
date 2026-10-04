@@ -1,0 +1,106 @@
+{
+  "name": "deck-player",
+  "productName": "Deck",
+  "version": "1.2.2",
+  "description": "Desktop app that plays YouTube and Twitch links",
+  "author": "Deck",
+  "main": "main.js",
+  "scripts": {
+    "prestart": "node scripts/build-renderer.js",
+    "start": "electron .",
+    "pretest": "node scripts/build-renderer.js",
+    "test": "node test/e2e.js",
+    "presmoke": "node scripts/build-renderer.js",
+    "smoke": "node test/smoke-v25.js",
+    "predist": "node scripts/build-renderer.js",
+    "dist": "electron-builder",
+    "build:renderer": "node scripts/build-renderer.js",
+    "check:renderer": "node scripts/build-renderer.js --check",
+    "where": "node scripts/build-renderer.js --where"
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2"
+  },
+  "devDependencies": {
+    "electron": "^44.4.3",
+    "electron-builder": "^26.0.12",
+    "playwright-core": "^1.55.0"
+  },
+  "build": {
+    "appId": "app.deck.player",
+    "productName": "Deck",
+    "asar": true,
+    "asarUnpack": [],
+    "compression": "normal",
+    "files": [
+      "main.js",
+      "preload.js",
+      "main-modules/**/*",
+      "package.json",
+      "renderer/**/*",
+      "!renderer/src/**/*",
+      "!renderer/src/**/.*",
+      "build/icon.ico",
+      "assets/icons/icon-256.png",
+      "assets/icons/icon.png",
+      "assets/icons/icon.ico",
+      "assets/icons/tray-icon.png",
+      "!node_modules/hls.js/**/*",
+      "!**/*.map",
+      "!node_modules/js-yaml/dist/**/*",
+      "!node_modules/js-yaml/bin/**/*",
+      "!node_modules/semver/bin/**/*",
+      "!node_modules/.bin/**/*",
+      "!README.md"
+    ],
+    "afterPack": "./build/afterPack.js",
+    "directories": {
+      "output": "dist"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "YOUR_GITHUB_USER",
+      "repo": "deck"
+    },
+    "fileAssociations": [
+      {
+        "ext": ["mp4", "m4v", "mkv", "webm", "mov", "mp3", "m4a", "flac", "ogg", "opus", "wav"],
+        "name": "Deck media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": ["m3u8", "mpd"],
+        "name": "Deck stream playlist",
+        "role": "Viewer"
+      },
+      {
+        "ext": "deckpl",
+        "name": "Deck playlist",
+        "role": "Editor"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis",
+        "zip"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Deck",
+      "artifactName": "Deck-Setup-${version}.${ext}",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico"
+    },
+    "mac": {
+      "icon": "assets/icons/icon.png"
+    },
+    "linux": {
+      "icon": "assets/icons/icon.png"
+    }
+  }
+}

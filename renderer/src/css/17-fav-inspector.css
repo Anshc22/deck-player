@@ -1,0 +1,45 @@
+  /* Favorites inspector dock: fixed in-flow preview bar above the reel.
+     Replaces all floating hover cards over favorite chips (which covered
+     neighbors in a dense grid). Never moves, so it can never overlap. */
+  .fav-inspector {
+    display: flex; align-items: center; gap: 10px;
+    min-height: 46px; margin: 2px 0 8px; padding: 6px 10px;
+    background: var(--bg-inset); border: 1px solid var(--line); border-radius: 10px;
+    font-size: 13px; overflow: hidden;
+    /* Pinned while the reel scrolls: the preview stays in view no matter
+       how far down the hovered chip is. Constrained to the library
+       section, so it scrolls away with it instead of floating forever. */
+    position: sticky; top: 8px; z-index: 30;
+  }
+  .fav-inspector .fi-hint { color: var(--text-faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fav-inspector .fi-av { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; flex-shrink: 0; background: var(--bg-raised); }
+  .fav-inspector .fi-av-ph { border: 1px dashed var(--line); }
+  .fav-inspector .fi-plat { width: 14px; height: 14px; vertical-align: -2px; margin-right: 5px; }
+  .fav-inspector .fi-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+  .fav-inspector .fi-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .fav-inspector .fi-sub { display: flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 12px; font-family: var(--font-ui); overflow: hidden; white-space: nowrap; }
+  .fav-inspector .fi-sub > * { overflow: hidden; text-overflow: ellipsis; }
+  .fav-inspector .fi-live { color: var(--tally); }
+  .fav-inspector .fi-ad {
+    color: #fff; background: #d13438; border: 1px solid #ff6369;
+    border-radius: 3px; padding: 0 5px; font-weight: 700; white-space: nowrap;
+    flex-shrink: 0; font-variant-numeric: tabular-nums;
+    font-size: 11px; line-height: 1.6;
+  }
+  .fav-inspector .fi-main b { overflow: hidden; text-overflow: ellipsis; }
+  .fav-inspector .fi-off { color: var(--text-faint); }
+  .fav-inspector .fi-note { color: var(--text-dim); font-style: italic; }
+  .fav-inspector .fi-extra { color: var(--text-faint); }
+  .fav-inspector .fi-btns { display: flex; gap: 4px; flex-shrink: 0; margin-left: auto; }
+  .fav-inspector .fi-btns button {
+    background: var(--bg-raised); border: 1px solid var(--line); color: var(--text);
+    border-radius: 7px; min-width: 28px; height: 26px; font-size: 13px; cursor: pointer; padding: 0 7px;
+  }
+  .fav-inspector .fi-btns button:hover { border-color: var(--text-faint); }
+  /* Sleeping slot (memory saver): dimmed poster + resume button */
+  .slot-sleep { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: #000; overflow: hidden; }
+  .slot-sleep img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .28; filter: blur(2px) saturate(.6); }
+  .slot-sleep-btn { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-raised); color: var(--text); font: inherit; cursor: pointer; }
+  .slot-sleep-btn:hover { border-color: var(--focus); }
+  .slot-sleep-btn svg { width: 14px; height: 14px; }
+  .slot-sleep em { position: relative; font-style: normal; font-size: 12px; color: var(--text-dim); }

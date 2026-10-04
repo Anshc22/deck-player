@@ -1,0 +1,188 @@
+  /* ——— Layout: keep the players usable ——— */
+  /* Extra panels (live dashboard, Spotify bar) make the page scroll instead
+     of squeezing the video area to a sliver. */
+  .stage:not(.has-fixed-height) { min-height: clamp(260px, 50vh, 1400px); }
+  body.theater .stage, body.mini-mode .stage { min-height: 0; }
+  /* 1-stream layout keeps 16:9, but never taller than the window can show
+     with the header and controls — on ultrawide screens 16:9 of the full
+     width used to push the page into scrolling and clip the stage top. */
+  .stage:not(.has-fixed-height) .players:not(.layout-2):not(.layout-4):not(.layout-6):not(.layout-9):not(.focus-mode) .screen {
+    max-height: max(240px, calc(100vh - 215px));
+  }
+  /* Narrow windows: one column — players, then chat, then queue. The chat
+     snap classes must not pull the chat sideways off-screen here. */
+  @media (max-width: 900px) {
+    .stage-wrap { overflow: visible; }
+    .stage, .stage.snap-chat-left, .stage.snap-chat-bottom { flex-direction: column !important; overflow: visible; }
+    .stage:not(.has-fixed-height) { min-height: 0; }
+    .stage > .players { flex: 0 0 auto; min-height: clamp(220px, 56vw, 520px); }
+    .stage > .chat-panel { width: 100% !important; max-width: none !important; min-width: 0 !important; flex: 0 0 320px !important; height: 320px; }
+    .stage > .queue-panel { width: 100% !important; max-width: none !important; flex: 0 0 auto !important; max-height: 240px; order: 3; }
+    .stage > .resizer { display: none !important; }
+    .sp-bar { flex-wrap: wrap; row-gap: 6px; }
+    .sp-bar .sp-seek { flex: 1 1 100%; order: 10; }
+  }
+
+  /* ——— More menu: grouped sections, two columns when there is room ——— */
+  @media (min-width: 760px) {
+    .more-menu { width: 540px; max-width: calc(100vw - 32px); }
+    .more-menu.open { display: flex; align-items: flex-start; gap: 6px; }
+    .more-menu .menu-col { flex: 1 1 0; min-width: 0; }
+  }
+
+  /* ——— Settings: filter bar pinned flush to the top, one scroller ——— */
+  #settingsModal .modal { padding-top: 0; }
+  #settingsModal .modal > h2 { padding-top: 18px; }
+  #settingsModal .settings-search-wrap { top: 0; margin: 0 -22px; padding: 10px 22px; }
+
+  /* ——— Status line: info / warning / error ——— */
+  .error-line.msg-info { color: var(--text-dim); }
+  .error-line.msg-warn { color: var(--focus); }
+  html.theme-day .error-line.msg-error, html.theme-paper .error-line.msg-error { color: #b42318; }
+  html.theme-day .error-line.msg-warn, html.theme-paper .error-line.msg-warn { color: #8a4b00; }
+
+  /* ——— Light themes ——— */
+  html.theme-day .chat-body, html.theme-paper .chat-body,
+  html.theme-day .vod-merged, html.theme-paper .vod-merged,
+  html.theme-day .vod-chat, html.theme-paper .vod-chat { background: var(--bg-inset); }
+  html.theme-day .vc-t, html.theme-paper .vc-t,
+  html.theme-day .vod-chat-empty, html.theme-paper .vod-chat-empty { color: var(--text-dim); }
+  html.theme-paper button.load { color: #fff; }
+  /* The accent can be a bright custom colour; on light backgrounds active
+     items keep it as the border and use normal text for legibility. */
+  html.theme-day .pin-btn.active, html.theme-paper .pin-btn.active,
+  html.theme-day .chat-tab.active, html.theme-paper .chat-tab.active { color: var(--text); }
+  /* Slot chrome sits on dark pills over the video in every theme. */
+  html.theme-day .slot-controls button, html.theme-paper .slot-controls button,
+  html.theme-day .slot-stats:not(.live), html.theme-paper .slot-stats:not(.live) { color: var(--text); }
+  .vod-chat-empty { color: var(--text-dim); }
+  /* Light themes: the bright tally/cyan accents are unreadable on white. */
+  html.theme-day .status-readout, html.theme-paper .status-readout { background: var(--bg-raised); color: var(--text); }
+  html.theme-day #favLiveCount, html.theme-paper #favLiveCount,
+  html.theme-day .chat-tab .tab-viewers, html.theme-paper .chat-tab .tab-viewers,
+  html.theme-day .chip .live-badge.on, html.theme-paper .chip .live-badge.on { color: #b42318; }
+  html.theme-day .live-badge.vod, html.theme-paper .live-badge.vod { color: #0b5f8a; background: rgba(11,95,138,0.1); border-color: rgba(11,95,138,0.35); }
+  html.theme-day .chip .live-badge.unk, html.theme-paper .chip .live-badge.unk { color: var(--text-dim); }
+  html.theme-day .slot-stats.show, html.theme-paper .slot-stats.show { color: var(--text); }
+  /* The tooltip bubble and volume pill are always dark — keep their text light. */
+  .deck-float-tip { color: var(--text); }
+  /* A hidden bubble parked off to the right must not widen the page. */
+  .deck-float-tip:not(.show) { left: 0 !important; top: 0 !important;
+    transition: opacity .12s ease, transform .12s ease, left 0s linear .12s, top 0s linear .12s; }
+  .vol-row span { color: var(--text); }
+
+  /* ——— Mixer popup ——— */
+  .mixer-panel.mix-pop { right: clamp(12px, 2vw, 40px); }
+  .mixer-panel.mix-pop .q-head { flex-wrap: wrap; row-gap: 4px; }
+  .mixer-panel.mix-pop .mixer-hint { order: 5; flex-basis: 100%; }
+  .mix-row.empty .mix-label { flex: 1 1 auto; white-space: normal; overflow: visible; }
+  /* Native slots carry many controls — wrap them inside the popup instead of running off-screen. */
+  .mixer-panel.mix-pop .mix-row { flex-wrap: wrap; row-gap: 5px; }
+
+  /* ——— Chat header: tabs get their own row, search shrinks ——— */
+  .chat-header { flex-wrap: wrap; row-gap: 6px; }
+  .chat-tabs:not(:empty) { flex: 1 1 100%; }
+  #chatSearch { flex: 1 1 110px; width: auto; min-width: 90px; }
+
+  /* ——— Larger hit targets (probe: h>=20, w>=16; Win11 uses 20px boxes) ——— */
+  input[type="checkbox"] { width: 10px; height: 10px; min-width: 10px; min-height: 10px; }
+  input[type="radio"] { width: 20px; height: 20px; min-width: 20px; min-height: 20px; }
+
+  /* ——— Continue watching: compact cards (thumbnail left, two text lines) ——— */
+  .continue-list { gap: 6px; padding: 2px 0 4px; }
+  .continue-card {
+    flex: 0 0 280px; max-width: 280px; padding: 6px; border-radius: 8px;
+    display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 8px; align-content: start;
+  }
+  .continue-card:not(:has(.cc-thumb)) { grid-template-columns: minmax(0, 1fr); }
+  .continue-card .cc-thumb { grid-row: 1 / span 3; width: 96px; margin: 0; border-radius: 5px; align-self: start; }
+  .continue-card .cc-head, .continue-card .cc-sub, .continue-card .cc-bar { grid-column: -2 / -1; }
+  .continue-card .cc-head { padding-right: 40px; margin-bottom: 1px; }
+  .continue-card .cc-head .deck-av { width: 14px; height: 14px; }
+  .continue-card .cc-label { font-size: 12.5px; }
+  .continue-card .cc-sub { font-size: 11px; padding-right: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .continue-card .cc-bar { margin-top: 5px; height: 2px; }
+  .continue-card .cc-x, .continue-card .cc-done { top: 3px; font-size: 11px; padding: 3px 8px; min-height: 20px; min-width: 20px; border-radius: 5px; }
+  .continue-card .cc-x { right: 3px; }
+  .continue-card .cc-done { right: 23px; }
+  /* ——— "Watched before" indicators (badge, thumbnail bar, chip dot) ——— */
+  .watched-badge {
+    display: inline-block; margin-top: 2px; padding: 0 5px; border-radius: 4px; white-space: nowrap;
+    font: 11px/1.6 var(--font-ui); color: #7fd1a6;
+    background: rgba(79, 191, 128, 0.12); border: 1px solid rgba(79, 191, 128, 0.35);
+  }
+  .watched-badge.done { color: var(--text-dim); background: rgba(154, 163, 176, 0.12); border-color: rgba(154, 163, 176, 0.35); }
+  .rel-item .watched-badge { display: block; width: max-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .rel-item.watched img, .rel-item.watched .rel-title { opacity: 0.6; }
+  .queue-item:has(> .watched-badge) { flex-wrap: nowrap; overflow: hidden; }
+  .queue-item:has(> .watched-badge) > .q-label { flex: 1 1 auto; min-width: 0; }
+  .queue-item > .watched-badge { order: 2; flex: 0 1 auto; margin: 0 0 0 6px; max-width: 28%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
+  .queue-item > .watched-badge::before { content: ''; }
+  .ad-badge { margin-left: 6px; padding: 0 5px; border-radius: 3px; font: 700 10px/1.6 var(--font-ui); color: #fff; background: #d13438; border: 1px solid #ff6369; white-space: nowrap; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+  /* Countdown width stability in the dense favorites grid: reserve room so
+     ticking seconds don't reflow neighboring chips. */
+  #favChips .chip > .ad-badge { min-width: 54px; text-align: center; }
+  .vod-card .watched-badge { margin: 4px 8px 6px; }
+  .watched-bar { height: 3px; background: rgba(255, 255, 255, 0.12); }
+  .watched-bar > div { height: 100%; background: #e5484d; }
+  .chip .watched-dot {
+    margin-left: 4px; padding: 0 4px; border-radius: 3px; font: 10.5px/1.5 var(--font-ui);
+    color: #7fd1a6; background: rgba(79, 191, 128, 0.14);
+  }
+  .chip .watched-dot.done { color: var(--text-dim); background: rgba(154, 163, 176, 0.14); }
+  .cc-watched { grid-column: -2 / -1; }
+  html.theme-day .watched-badge, html.theme-paper .watched-badge, html.theme-day .chip .watched-dot, html.theme-paper .chip .watched-dot { color: #1d6b43; }
+  html.theme-day .watched-badge.done, html.theme-paper .watched-badge.done { color: var(--text-dim); }
+
+  /* ——— YouTube favorites: "N new" uploads badge ——— */
+  .chip .new-uploads { font-family: var(--font-ui); font-size: 10.5px; line-height: 1.3; padding: 1px 5px; border-radius: 4px; flex-shrink: 0; cursor: pointer;
+    background: rgba(62,166,255,0.16); color: #7cc4ff; border: 1px solid rgba(62,166,255,0.45); margin: 0; min-height: 0; }
+  .chip .new-uploads:hover { background: rgba(62,166,255,0.3); color: #fff; }
+  .chip.has-new { border-color: rgba(62,166,255,0.45); }
+  .fav-new-count { color: #7cc4ff; }
+  html.theme-day .chip .new-uploads, html.theme-paper .chip .new-uploads, html.theme-day .fav-new-count, html.theme-paper .fav-new-count { color: #0b5f8a; }
+
+  /* ——— Media card tooltip (videos / channels) ——— */
+  .deck-float-tip.media-tip { width: 300px; padding: 8px 10px 9px; text-align: left; line-height: 1.35; white-space: normal; }
+  .media-tip .mt-thumb { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; margin-bottom: 7px; background: #000; }
+  .media-tip .mt-title { font-weight: 600; font-size: 13px; color: var(--text); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .media-tip .mt-chan { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 12.5px; color: var(--text); }
+  .media-tip .mt-chan span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .media-tip .mt-chan em { font-style: normal; margin-left: auto; font-size: 11px; color: var(--text-dim); }
+  .media-tip .mt-chan-big { font-size: 13px; font-weight: 600; margin-top: 0; }
+  .media-tip .mt-av { width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; object-fit: cover; }
+  .media-tip .mt-chan-big .mt-av { width: 26px; height: 26px; }
+  .media-tip .mt-line { margin-top: 4px; font-size: 12px; color: var(--text-dim); }
+  .media-tip .mt-live { color: var(--tally); }
+  .media-tip .mt-new { color: #7cc4ff; }
+  .media-tip .mt-dim { opacity: 0.8; }
+  .media-tip .mt-watch { margin-top: 6px; font-size: 12px; color: #7ee2a8; }
+  .media-tip .mt-watch.done { color: var(--text-dim); }
+  .media-tip .mt-bar { height: 3px; margin-top: 4px; border-radius: 2px; background: rgba(255,255,255,0.12); overflow: hidden; }
+  .media-tip .mt-bar i { display: block; height: 100%; background: var(--tally); }
+  .media-tip .mt-hint { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,0.12); font-size: 11.5px; color: var(--text-dim); }
+  .media-tip .mt-ban { display: block; width: 100%; height: 64px; object-fit: cover; border-radius: 6px; margin-bottom: 7px; background: #10141a; }
+  .media-tip .mt-latest { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .media-tip .mt-li { display: flex; gap: 7px; align-items: center; min-width: 0; }
+  .media-tip .mt-li img { width: 56px; height: 32px; border-radius: 4px; object-fit: cover; flex: 0 0 auto; background: #10141a; }
+  .media-tip .mt-li span { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+  .media-tip .mt-li b { font-weight: 500; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .media-tip .mt-li em { font-style: normal; font-size: 11px; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .media-tip .mt-liverow { border: 1px solid rgba(255,61,61,.45); background: rgba(255,61,61,.08); }
+  .media-tip .mt-liverow:hover { background: rgba(255,61,61,.16); }
+  /* Latest-upload rows are interactive. Plain video cards stay click-through
+     so hover never sticks; cards with rows go solid so crossing them can't
+     hover the chips underneath (that swapped the card mid-travel). */
+  .media-tip .mt-latest { pointer-events: auto; }
+  /* Cards that contain rows are solid: crossing them must not hover whatever
+     chips lie underneath (that swapped the card mid-travel). */
+  .deck-float-tip.has-rows { pointer-events: auto; }
+  .media-tip .mt-li { pointer-events: auto; cursor: pointer; border-radius: 6px; padding: 2px 3px; margin: 0 -3px; }
+  .media-tip .mt-li:hover { background: color-mix(in srgb, var(--focus) 12%, transparent); }
+  /* Draggable cards read as draggable */
+  [data-drag-url] { cursor: grab; }
+  [data-drag-url]:active { cursor: grabbing; }
+  #queuePanel.drag-over { outline: 2px dashed var(--focus); outline-offset: -4px; }
+
+  /* ——— Live viewers in the dashboard ——— */
+  .dash-viewers { font-family: var(--font-ui); font-size: 11px; color: var(--tally); white-space: nowrap; }

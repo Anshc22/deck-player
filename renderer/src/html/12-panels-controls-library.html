@@ -1,0 +1,101 @@
+  <div class="live-dash" id="liveDash"></div>
+
+  <div class="sp-bar" id="spBar" style="display:none" aria-hidden="true">
+    <!-- Retired toolbar: hidden permanently (see 02-spotify-remote-browser.js).
+         Transport + browse live on in-slot embeds and the palette entries below. -->
+    <img id="spArt" alt="">
+    <div class="sp-meta"><div id="spTitle">Spotify remote</div><div id="spArtist"></div></div>
+    <button type="button" id="spPrev" title="Previous">⏮</button>
+    <button type="button" id="spPlay" title="Play/Pause">▶</button>
+    <button type="button" id="spNext" title="Next">⏭</button>
+    <div class="sp-seek" id="spSeek" title="Seek"><div id="spSeekFill"></div></div>
+    <span id="spTime"></span>
+    <button type="button" id="spDevices" title="Choose device">🔈</button>
+    <button type="button" id="spBrowserBtn" title="Browse library & playlists">Browse</button>
+    <button type="button" id="spQueueBtn" title="Queue a Spotify track link on Spotify (paste link first)">+Q Spotify</button>
+    <button type="button" id="spToDeckBtn" title="Add the current Spotify track to Deck's media queue">+ Deck</button>
+    <button type="button" id="spBarClose" title="Hide this bar">×</button>
+    <span id="spPlan"></span>
+  </div>
+  <div class="sp-devices" id="spDevicesMenu" style="display:none"></div>
+
+  <form class="deck-controls" id="loadForm">
+    <select class="slot-picker" id="slotPicker">
+      <option value="0">Slot 1</option><option value="1">Slot 2</option><option value="2">Slot 3</option><option value="3">Slot 4</option><option value="4">Slot 5</option><option value="5">Slot 6</option><option value="6">Slot 7</option><option value="7">Slot 8</option><option value="8">Slot 9</option>
+    </select>
+    <div class="input-slot">
+      <input type="text" id="urlInput" inputmode="url" autocomplete="off" spellcheck="false"
+        placeholder="Paste link to play…" aria-autocomplete="list" aria-controls="urlSuggest"
+        title="YouTube · Twitch · Kick · Rumble · Trovo · Facebook Gaming · Spotify links">
+      <div class="url-suggest" id="urlSuggest" hidden></div>
+      <datalist id="urlHistory"></datalist>
+    </div>
+    <button type="button" class="paste" id="pasteBtn">Paste</button>
+    <button type="button" class="paste" id="openFileBtn" title="Open local audio/video">File</button>
+    <input type="file" id="fileInput" accept="audio/*,video/*,.mp3,.mp4,.webm,.ogg,.wav,.m4a,.mkv" multiple style="display:none">
+    <button type="button" class="fav-add" id="favAddBtn" title="Add to favorites" aria-label="Add to favorites"></button>
+    <button type="submit" class="load">Play</button>
+    <button type="button" class="stop" id="stopBtn" disabled>Stop all</button>
+    <button type="button" class="paste" id="undoCloseBtn" title="Undo last close" style="display:none">Undo</button>
+  </form>
+  <div class="error-line" id="errorLine"></div>
+
+  <div class="mixer-panel mix-pop" id="mixerPanel" style="display:none">
+    <div class="q-head">
+      <span>AUDIO MIXER</span>
+      <span class="mixer-hint">volumes scale truly (gain) on native players; YouTube uses its volume API; live embeds are mute-only</span>
+      <button type="button" class="library-toggle" id="mixerReset" data-tip="Reset every slot (volume 100, centered, EQ flat, no delay) + master 100 with limiter on" data-tip-pos="below">Reset</button>
+      <button type="button" class="library-toggle" id="mixerClose" style="margin-left:0">Close</button>
+    </div>
+    <div class="mix-row mix-master" id="mixMasterRow" data-tip="Master bus: scales every native slot through a shared clip-guard limiter (YouTube/embeds use their own volume)" data-tip-pos="below">
+      <span class="mix-label">MASTER · LIMIT</span>
+      <input type="range" class="mix-vol" id="mixMaster" min="0" max="150" step="1" value="100">
+      <span class="mix-val" id="mixMasterVal">100</span>
+      <button type="button" class="mix-mono on" id="mixLimiter" data-tip="Brick-wall limiter on the master bus (-1.5 dB, 20:1)" data-tip-pos="below">LIMIT</button>
+    </div>
+    <div class="mixer-list" id="mixerList"></div>
+  </div>
+  <div class="library" id="library">
+    <div class="library-head">
+      <span class="lib-title">LIBRARY</span>
+      <button type="button" class="library-toggle" id="libraryToggle" title="Collapse library">Collapse</button>
+      <button type="button" class="library-toggle" id="presetsBtn" title="Layout presets">Presets</button>
+      <button type="button" class="library-toggle" id="syncAllBtn" title="Import Twitch follows + YouTube subs + refresh LIVE badges">Sync all</button>
+      <div class="library-search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" opacity="0.5"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3-3"/></svg>
+        <input type="search" id="librarySearch" placeholder="Search… try live:live game:chess" title="Filter syntax: live:live · game:chess · dur:>10m · date:2026-09" autocomplete="off">
+      </div>
+    </div>
+    <div class="library-body" id="libraryBody">
+    <div class="reel" id="continueReel" style="display:none">
+      <div class="reel-label"><span class="reel-title">Continue watching</span><button type="button" class="library-toggle" id="continueResumeAll" title="Resume everything into free slots" style="margin-left:auto">Resume all</button><button type="button" class="library-toggle" id="continueClear" title="Clear all resume positions">Clear</button></div>
+      <div class="continue-list" id="continueList"></div>
+    </div>
+    <div class="reel" id="wlReel" style="display:none">
+      <div class="reel-label"><span class="reel-title">Watch later</span><span class="reel-hint">✓ checks off</span><button type="button" class="library-toggle" id="wlClearDone" title="Remove watched items" style="margin-left:auto">Clear done</button></div>
+      <div class="continue-list" id="wlList"></div>
+    </div>
+    <div class="reel" id="plReel">
+      <div class="reel-label"><span class="reel-title">Playlists</span><span class="reel-hint">Right-click anything → Add to playlist, or drop items on one</span><button type="button" class="library-toggle" id="plNewBtn" title="Create an empty playlist" style="margin-left:auto">+ New playlist</button></div>
+      <div class="continue-list pl-list" id="plList"></div>
+    </div>    <div class="preset-row" id="presetRow" style="display:none"></div>
+    <div class="reel" id="favReel">
+      <div class="reel-label"><span class="reel-title">Favorites</span><span class="reel-hint">Drag onto a slot · ★ to pin</span><span id="favLiveCount"></span><select id="favSort" title="Sort favorites" style="margin-left:6px;max-width:110px"><option value="az">A–Z</option><option value="live">Live first</option><option value="views">Most views</option></select><select id="favTagFilter" title="Filter favorites by tag (Alt+click a chip, add #tags in the note)" style="margin-left:6px;max-width:130px"><option value="">All tags</option></select><label class="live-only" title="Show only live favorites"><input type="checkbox" id="favLiveOnly"> Live only</label></div>
+      <div class="chips" id="favChips"></div>
+      <div class="empty-hint" id="favEmpty">No favorites yet — play a stream and press ★</div>
+    </div>
+    <div class="reel" id="reel">
+      <div class="reel-label"><span class="reel-title">Recent</span><span class="reel-hint">Keys 1–6</span></div>
+      <div class="chips" id="chips"></div>
+      <div class="empty-hint" id="recentEmpty">No recent streams yet</div>
+    </div>
+    <div class="reel" id="historyReel" style="display:none">
+      <div class="reel-label"><span class="reel-title">History matches</span></div>
+      <div class="chips" id="historyChips"></div>
+    </div>
+    </div>
+  </div>
+  <footer>Ctrl+K palette · Alt+1–9 focus · Ctrl+W close · Esc close/stop all · Space sync · M mute · Shift+M all · S solo · F focus · T theater · [ ] vol · J/L seek · K play · ,/. speed · Alt+click favorite = note · ★ pin</footer>
+</div>
+
+

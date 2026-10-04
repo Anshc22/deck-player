@@ -1,0 +1,224 @@
+// Subtitle helpers for the main process: sidecar discovery/ranking, subtitle
+// file reads, and embedded MKV subtitle listing/extraction via ffprobe+ffmpeg
+// (both optional: when missing on PATH the handlers report 'no-ffmpeg' and the
+// renderer shows an install hint instead of failing silently).
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const child_process = require('child_process');
+const util = require('util');
+
+const execFile = util.promisify(child_process.execFile);
+const SUB_EXT = ['.srt', '.vtt'];
+const MAX_SUB_BYTES = 4 * 1024 * 1024;
+
+// Resolve whatever the renderer hands us (file:// URL, raw absolute path, or
+// the local http://127.0.0.1:<port>/__media/<token>/… URL local files play
+// through) back to an absolute video path. pathForToken comes from
+// main-modules/media-sources (token -> absolute path map).
+function resolveVideoPath(input, pathForToken) {
+  try {
+    const raw = String(input || '').trim();
+    if (!raw) return null;
+    // Served-over-local-HTTP form: /__media/<token>/<name>
+    let m = raw.match(/^https?:\/\/127\.0\.0\.1(?::\d+)?\/__media\/([^/?#]+)/i) ||
+      raw.match(/^https?:\/\/localhost(?::\d+)?\/__media\/([^/?#]+)/i);
+    if (m) {
+      try {
+        const p = pathForToken && pathForToken(decodeURIComponent(m[1]));
+        return (p && String(p)) || null;
+      } catch (_) { return null; }
+    }
+    if (/^file:/i.test(raw)) {
+      const U = new URL(raw);
+      let fp = decodeURIComponent(U.pathname);
+      if (process.platform === 'win32') {
+        if (U.host && U.host !== '') return '\\\\' + U.host + fp.replace(/\//g, '\\');
+        fp = fp.replace(/^\/([A-Za-z]:)/, '$1').replace(/\//g, '\\');
+      }
+      return fp;
+    }
+    // Raw path (parsed.file for local-direct slots, subs-pick results).
+    if (/^[A-Za-z]:[\\/]/.test(raw) || raw.startsWith('\\\\') || raw.startsWith('/')) return raw;
+    return null;
+  } catch (_) { return null; }
+}
+
+function epTag(name) {
+  const m = String(name || '').match(/S(\d{1,2})E(\d{1,3})/i) || String(name || '').match(/(\d{1,2})x(\d{1,3})/);
+  return m ? ('s' + String(m[1]).padStart(2, '0') + 'e' + String(m[2]).padStart(2, '0')) : null;
+}
+
+// Ranked sidecar pick: exact basename prefix first, then same episode tag
+// (covers Show.S01E01.srt next to Show.S01E01.1080p.x265-Elite….mkv), then any
+// other .srt/.vtt in the folder. Returns absolute paths, best first.
+function rankSiblings(dirFiles, videoBase) {
+  const base = String(videoBase || '').toLowerCase();
+  const tag = epTag(base);
+  const scored = [];
+  for (const f of dirFiles) {
+    if (!/\.(srt|vtt)$/i.test(f)) continue;
+    const low = f.toLowerCase();
+    let score = 1;
+    if (base && low.startsWith(base)) score = 3;
+    else if (tag && epTag(low) === tag) score = 2;
+    scored.push({ f, score });
+  }
+  scored.sort((a, b) => (b.score - a.score) || a.f.localeCompare(b.f, undefined, { numeric: true, sensitivity: 'base' }));
+  return scored;
+}
+
+function siblingSubs(videoPath) {
+  const dir = path.dirname(videoPath);
+  const base = path.basename(videoPath).replace(/\.[^.]+$/, '').toLowerCase();
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e).slice(0, 100) };
+  }
+  const ranked = rankSiblings(names, base);
+  // Auto-attach only confident matches (exact prefix or same episode tag);
+  // unrelated same-folder files are reported via total for messaging, never
+  // silently attached.
+  const matched = ranked.filter(r => r.score >= 2).slice(0, 4).map(r => path.join(dir, r.f));
+  return { ok: true, files: matched, total: ranked.length };
+}
+
+function readSubFile(absPath) {
+  try {
+    const p = String(absPath || '');
+    const ext = path.extname(p).toLowerCase();
+    if (!SUB_EXT.includes(ext)) return { ok: false, error: 'not a subtitle file' };
+    let st;
+    try {
+      st = fs.statSync(p);
+    } catch (_) {
+      return { ok: false, error: 'unreadable' };
+    }
+    if (!st.isFile()) return { ok: false, error: 'not a file' };
+    if (st.size > MAX_SUB_BYTES) return { ok: false, error: 'subtitle file is larger than 4 MB' };
+    let buf;
+    try {
+      buf = fs.readFileSync(p);
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e).slice(0, 100) };
+    }
+    let text = buf.toString('utf8');
+    if (!text || !text.trim()) {
+      try {
+        text = buf.toString('latin1');
+      } catch (_) {}
+    }
+    if (!text || !text.trim()) return { ok: false, error: 'subtitle file is empty' };
+    return { ok: true, text: text.slice(0, MAX_SUB_BYTES), ext };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e).slice(0, 100) };
+  }
+}
+
+const TEXT_SUB_CODECS = new Set(['subrip', 'ass', 'ssa', 'mov_text', 'webvtt', 'srt', 'text', 'utf8']);
+const IMAGE_SUB_CODECS = new Set(['hdmv_pgs_subtitle', 'dvd_subtitle', 'dvb_subtitle', 'xsub', 'dvd_sub']);
+
+async function probeSubStreams(videoPath) {
+  try {
+    await execFile('ffprobe', ['-version'], { timeout: 8000 });
+  } catch (e) {
+    return { ok: false, error: 'no-ffmpeg' };
+  }
+  let out;
+  try {
+    const r = await execFile('ffprobe', [
+      '-v', 'error',
+      '-select_streams', 's',
+      '-show_entries', 'stream=index,codec_name:stream_tags=language,title',
+      '-of', 'json',
+      videoPath
+    ], { timeout: 30000, maxBuffer: 2 * 1024 * 1024 });
+    out = r.stdout;
+  } catch (e) {
+    return { ok: false, error: 'probe failed: ' + String((e && e.message) || e).slice(0, 100) };
+  }
+  let streams = [];
+  try {
+    const j = JSON.parse(out);
+    streams = (j && j.streams) || [];
+  } catch (_) {
+    return { ok: false, error: 'probe failed: bad output' };
+  }
+  streams = streams.map((s, n) => ({
+    mapIndex: n,
+    codec: String((s && s.codec_name) || ''),
+    lang: String((s && s.tags && (s.tags.language || s.tags.Language)) || ''),
+    title: String((s && s.tags && (s.tags.title || s.tags.Title)) || '')
+  }));
+  return { ok: true, streams };
+}
+
+function pickTextStream(streams) {
+  const text = streams.filter(s => TEXT_SUB_CODECS.has(s.codec));
+  if (!text.length) return null;
+  const eng = text.find(s => /^eng?$/i.test(s.lang));
+  return eng || text[0];
+}
+
+// Extract one embedded subtitle stream to SRT text (temp file, removed after
+// read). Returns { ok, text, lang, codec, count } or { ok:false, error } with
+// error in: no-ffmpeg | none | image-subs | extract-failed | too-big.
+async function extractSubStream(videoPath, mapIndex) {
+  try {
+    await execFile('ffmpeg', ['-version'], { timeout: 8000 });
+  } catch (e) {
+    return { ok: false, error: 'no-ffmpeg' };
+  }
+  const tmp = path.join(os.tmpdir(), 'deck-sub-' + process.pid + '-' + Date.now() + '-' + (mapIndex | 0) + '.srt');
+  try {
+    await execFile('ffmpeg', [
+      '-v', 'error', '-y',
+      '-i', videoPath,
+      '-map', '0:s:' + (mapIndex | 0),
+      '-c:s', 'srt',
+      tmp
+    ], { timeout: 60000, maxBuffer: 2 * 1024 * 1024 });
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch (_) {}
+    return { ok: false, error: 'extract-failed: ' + String((e && e.message) || e).slice(0, 100) };
+  }
+  let st;
+  try {
+    st = fs.statSync(tmp);
+  } catch (_) {
+    return { ok: false, error: 'extract-failed: no output' };
+  }
+  if (!st.isFile() || st.size === 0) {
+    try { fs.unlinkSync(tmp); } catch (_) {}
+    return { ok: false, error: 'extract-failed: empty output' };
+  }
+  if (st.size > MAX_SUB_BYTES) {
+    try { fs.unlinkSync(tmp); } catch (_) {}
+    return { ok: false, error: 'too-big' };
+  }
+  let text;
+  try {
+    text = fs.readFileSync(tmp, 'utf8');
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch (_) {}
+    return { ok: false, error: String((e && e.message) || e).slice(0, 100) };
+  }
+  try { fs.unlinkSync(tmp); } catch (_) {}
+  if (!text || !text.trim()) return { ok: false, error: 'extract-failed: empty output' };
+  return { ok: true, text };
+}
+
+module.exports = {
+  resolveVideoPath,
+  rankSiblings,
+  siblingSubs,
+  readSubFile,
+  probeSubStreams,
+  pickTextStream,
+  extractSubStream,
+  TEXT_SUB_CODECS,
+  IMAGE_SUB_CODECS
+};

@@ -1,0 +1,63 @@
+  /* ——— Copied-link chip (above the URL bar) ——— */
+  .dk-clip { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 6px 8px 6px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--focus) 45%, var(--line)); background: color-mix(in srgb, var(--focus) 8%, var(--bg-raised)); color: var(--text); font-size: 13px; animation: dk-clip-in .18s ease; }
+  @keyframes dk-clip-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .dk-clip > .dk-ic { color: var(--focus); flex-shrink: 0; }
+  .dk-clip .dk-plat { width: 14px; height: 14px; }
+  .dk-clip-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); }
+  .dk-clip-t b { color: var(--text); font-weight: 600; }
+  .dk-clip button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--bg-inset); color: var(--text); border-radius: 8px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+  .dk-clip button:hover { border-color: var(--focus); color: var(--focus); }
+  .dk-clip .dk-clip-play { background: var(--focus); color: var(--on-accent, #111); border-color: var(--focus); font-weight: 600; }
+  .dk-clip .dk-clip-play:hover { filter: brightness(1.08); color: var(--on-accent, #111); }
+  .dk-clip .dk-clip-x { padding: 4px 6px; }
+
+  /* ——— Empty slot actions ——— */
+  .dk-empty { cursor: pointer; }
+  .dk-empty > p:first-child { font-size: 14px; }
+  .dk-empty-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 12px 16px 10px; max-width: 460px; }
+  .dk-empty-acts button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg-raised); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+  .dk-empty-acts button:hover { border-color: var(--focus); color: var(--focus); }
+  .dk-empty-acts .dk-ic { width: 14px; height: 14px; }
+  .players.layout-9 .dk-empty-acts button, .players.layout-6 .dk-empty-acts button { padding: 5px 8px; font-size: 12px; }
+  .players.layout-9 .dk-empty .hint { display: none; }
+  .dk-empty-menu { max-height: 60vh; overflow: auto; min-width: 240px; max-width: 360px; }
+
+  /* ——— Chat filters behind a button ——— */
+  .dk-filters-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg-inset); color: var(--text-dim); font: inherit; font-size: 12px; cursor: pointer; flex-shrink: 0; }
+  .dk-filters-btn .dk-ic { width: 12px; height: 12px; }
+  .dk-filters-btn.on { color: var(--focus); border-color: color-mix(in srgb, var(--focus) 55%, var(--line)); }
+  .dk-filters-btn em { font-style: normal; font-size: 11px; padding: 0 5px; border-radius: 999px; background: var(--focus); color: var(--on-accent, #111); }
+  body:not(.chat-filters-open) #chatFilterRow, body:not(.chat-filters-open) .cf-ping, body:not(.chat-filters-open) #chatRateGraph { display: none !important; }
+
+  /* ——— Slot settings: quick speeds ——— */
+  .dk-speeds-row { margin-top: -4px; }
+  .dk-speeds button { min-width: 44px; }
+
+  /* ——— Slot bar: legible over any video ——— */
+  .slot-controls { padding: 3px; border-radius: 10px; background: color-mix(in srgb, var(--bg) 78%, transparent); border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); backdrop-filter: blur(6px); }
+  .slot-controls button { width: 28px; height: 28px; font-size: 13px; background: var(--bg-raised); color: var(--text); }
+
+  /* ——— Media queue rail while empty ——— */
+  .q-rail { display: none; }
+  body.queue-rail:not(.queue-drag) #queuePanel { flex-basis: 46px; width: 46px; max-width: 46px; padding-left: 6px; padding-right: 6px; overflow: hidden; }
+  body.queue-rail:not(.queue-drag) #queuePanel > :not(.q-rail):not(.q-head) { display: none !important; }
+  body.queue-rail:not(.queue-drag) #queuePanel .q-head { flex-direction: column; align-items: center; gap: 6px; }
+  body.queue-rail:not(.queue-drag) #queuePanel .q-head > :not(#queueAddBtn) { display: none !important; }
+  body.queue-rail:not(.queue-drag) #queueAddBtn { font-size: 0; width: 32px; height: 32px; padding: 0; justify-content: center; }
+  body.queue-rail:not(.queue-drag) #queueAddBtn .dk-ic { font-size: 13px; width: 15px; height: 15px; }
+  body.queue-rail:not(.queue-drag) .q-rail { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 32px; margin: 2px auto 8px; padding: 10px 0; border-radius: 9px; border: 1px dashed var(--line); background: transparent; color: var(--text-dim); cursor: pointer; font: inherit; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+  body.queue-rail:not(.queue-drag) .q-rail span { writing-mode: vertical-rl; transform: rotate(180deg); }
+  body.queue-rail:not(.queue-drag) .q-rail:hover { color: var(--focus); border-color: var(--focus); }
+
+  /* ——— Live viewer counts: a soft pulse when the number changes ——— */
+  @keyframes vv-tick { from { color: var(--focus); } to { color: inherit; } }
+  .vv-tick { animation: vv-tick 1.2s ease-out; }
+
+  /* ——— Media queue rows: everything stays on one line ——— */
+  #queueList .queue-item { flex-wrap: nowrap; align-items: center; row-gap: 0; overflow: hidden; }
+  #queueList .queue-item::after, #queueList .queue-item:has(> .watched-badge)::after { content: none !important; display: none !important; }
+  #queueList .queue-item > .q-label { flex: 1 1 auto; min-width: 0; }
+  #queueList .queue-item > .q-viewers, #queueList .queue-item > .q-meta, #queueList .queue-item > .watched-badge { order: 2; flex: 0 1 auto; min-width: 0; margin: 0 0 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #queueList .queue-item > .q-viewers + .watched-badge, #queueList .queue-item > .q-meta + .watched-badge { margin-left: 8px; }
+  #queueList .queue-item > button { order: 3; flex-shrink: 0; min-width: 22px; min-height: 22px; padding: 0 2px; }
+  #queueList .queue-item > button:first-of-type { margin-left: 4px; }

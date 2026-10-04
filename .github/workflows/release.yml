@@ -1,0 +1,35 @@
+name: Release
+
+# Publishes installers to GitHub Releases on version tags:
+#   npm version minor   # or: bump "version" in package.json yourself
+#   git push --follow-tags
+# Prerequisites (one-time):
+#   1. Push this folder to a GitHub repo.
+#   2. Set build.publish owner/repo in package.json to that repo.
+# Installed apps then auto-update from those releases (More -> Check for updates).
+# Windows-only by default; add macos-latest / ubuntu-latest to the matrix to
+# ship those (macOS signing needs CSC_* secrets — see electron-builder docs).
+
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  release:
+    strategy:
+      matrix:
+        os: [windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      # renderer/index.html is assembled from renderer/src/ — fail the release if it is stale.
+      - run: node scripts/build-renderer.js --check
+      - run: npx electron-builder --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

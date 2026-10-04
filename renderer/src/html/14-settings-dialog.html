@@ -1,0 +1,410 @@
+<div class="modal-backdrop" id="settingsModal">
+  <div class="modal">
+    <h2>Settings</h2>
+    <div class="settings-search-wrap">
+      <input type="search" id="settingsSearch" placeholder="Filter settings… (e.g. spotify, speed, shortcut)" autocomplete="off">
+    </div>
+    <div id="settingsNoMatch" class="hint" style="display:none">No settings match.</div>
+    <div class="settings-section">General</div>
+    <div class="row"><label for="setAutoResume">Auto-resume last URL on launch</label><input type="checkbox" id="setAutoResume"></div>
+    <div class="row"><label for="setStartMin">Start minimized to tray</label><input type="checkbox" id="setStartMin"></div>
+    <div class="row"><label for="setStartBoot">Start on system login / boot</label><input type="checkbox" id="setStartBoot"></div>
+    <div class="row"><label for="setRestoreLayout">Restore last multi-slot layout on launch</label><input type="checkbox" id="setRestoreLayout"></div>
+    <div class="row"><label for="setAutoLive">Auto-start only if a favorite is live (needs API keys)</label><input type="checkbox" id="setAutoLive"></div>
+    <div class="row"><label for="setMinLivePop">Start minimized, then pop up only when a favorite goes live</label><input type="checkbox" id="setMinLivePop"></div>
+    <div class="row"><label for="setMeteredPreload">Pause pre-buffering on metered connections</label><input type="checkbox" id="setMeteredPreload" checked></div>
+    <div class="row"><label for="setNotifyLive">Notify when favorites go live</label><input type="checkbox" id="setNotifyLive"></div>
+    <div class="row"><label for="setLivePoll">Live check interval, seconds (20–900; favorites, Twitch/Kick/YouTube)</label><input type="number" id="setLivePoll" min="20" max="900" value="60" style="width:80px"></div>
+    <div class="row"><label for="setViewersEvery" title="Slots, chat, queue, Up Next, favorites, live dashboard, VOD browser">Refresh live viewer counts</label><select id="setViewersEvery" style="width:auto;flex:0 0 auto"><option value="15">Every 15 s</option><option value="30">Every 30 s</option><option value="60">Every minute</option><option value="0">Off</option></select></div>
+    <div class="row"><label for="setReadOnly">Read-only chat mode (banner)</label><input type="checkbox" id="setReadOnly"></div>
+    <div class="row"><label for="setEscStops">Escape stops every stream when nothing is open (Stop all + Undo)</label><input type="checkbox" id="setEscStops"></div>
+    <div class="row"><label for="setClipChip">Offer to play a stream link you just copied</label><input type="checkbox" id="setClipChip" checked></div>
+    <div class="row"><label for="setQueueRail">Shrink the Media queue to a slim rail while it is empty</label><input type="checkbox" id="setQueueRail" checked></div>
+    <div class="row"><label for="setContrast">High contrast</label><input type="checkbox" id="setContrast"></div>
+    <div class="row"><label for="setSeekBack">Seek back for J shortcut (seconds)</label><input type="number" id="setSeekBack" min="1" max="120" value="10" style="width:80px"></div>
+    <div class="row"><label for="setSeekFwd">Seek forward for L shortcut (seconds)</label><input type="number" id="setSeekFwd" min="1" max="120" value="10" style="width:80px"></div>
+    <label for="setLayout">Default layout</label>
+    <select id="setLayout"><option value="1">1 stream</option><option value="2">2 streams</option><option value="4">4 streams</option><option value="6">6 streams</option><option value="9">9 streams</option></select>
+    <label for="setMax">Bandwidth guard — max concurrent streams</label>
+    <input type="number" id="setMax" min="1" max="9" value="4">
+    <div class="row"><label for="setAutoQuality">Auto quality — cap background slots at 480p first, drop to 480p on stutter</label><input type="checkbox" id="setAutoQuality" checked></div>
+    <label for="setBgMode">When window hidden</label>
+    <select id="setBgMode"><option value="pause-all">Pause all (resume on return)</option><option value="pause-bg">Pause background slots only</option><option value="always">Keep playing</option></select>
+    <div class="row"><label for="setChatAutopause">Auto-pause native slots whose chat tab isn't selected</label><input type="checkbox" id="setChatAutopause"></div>
+    <label for="setScale">UI scale</label>
+    <select id="setScale"><option value="0.9">90%</option><option value="1">100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option></select>
+    <label for="setTwitch">Twitch Client-ID (for LIVE badges only — chat does not need this)</label>
+    <input type="text" id="setTwitch" placeholder="from dev.twitch.tv/console" autocomplete="off">
+    <p class="hint">Create an app at <strong>https://dev.twitch.tv/console</strong> → Client ID. Used only for “Who is live?” / LIVE badges on favorites. <strong>Stream chat does not need an API key</strong> — it uses Twitch’s embed (parent=localhost).</p>
+    <label for="setYoutube">YouTube Data API key (optional — LIVE badges only)</label>
+    <input type="password" id="setYoutube" placeholder="from Google Cloud Console" autocomplete="off">
+    <p class="hint">API key is only for public LIVE checks, not for importing subscriptions.</p>
+
+    
+    <div class="settings-section">Notifications</div>
+    <div class="row"><label for="setNotifQuiet">Quiet hours: no live / mention toasts between</label><input type="checkbox" id="setNotifQuiet"></div>
+    <div class="row" style="flex-wrap:wrap;gap:6px">
+      <label for="setQuietFrom" style="flex:0 0 auto">Quiet hours from</label><input type="time" id="setQuietFrom" value="23:00" style="width:100px">
+      <label for="setQuietTo" style="flex:0 0 auto">to</label><input type="time" id="setQuietTo" value="07:00" style="width:100px">
+      <button type="button" class="pin-btn" id="notifMutedBtn">Muted channels…</button>
+    </div>
+    <p class="hint">Live toasts have <strong>Watch now / Queue</strong> buttons. Per-channel overrides always win over quiet hours.</p>
+
+    <div class="settings-section">Updates &amp; diagnostics</div>
+    <label for="setUpdateChannel">Update channel</label>
+    <select id="setUpdateChannel"><option value="stable">Stable</option><option value="beta">Beta (pre-releases)</option></select>
+    <label for="setUpdateRepo">Update feed repo (owner/repo, optional)</label>
+    <input type="text" id="setUpdateRepo" placeholder="e.g. you/deck" autocomplete="off">
+    <p class="hint">Beta includes pre-releases. The repo powers the update feed + changelog when the build isn't already pointed at one.</p>
+    <div class="row" style="flex-wrap:wrap">
+      <button type="button" class="pin-btn" id="changelogBtn">Changelog</button>
+      <button type="button" class="pin-btn" id="logViewerBtn">View logs</button>
+      <button type="button" class="pin-btn" id="cheatBtn">Keyboard cheat sheet</button>
+    </div>
+
+    <div class="settings-section">Screenshots &amp; recordings</div>
+    <div class="row"><label for="setAskSave" title="Shows the Windows Save dialog for every screenshot, recording and clip. Off: they save straight into the folder below.">Ask where to save each screenshot / recording</label><input type="checkbox" id="setAskSave" checked></div>
+    <div class="row" style="flex-wrap:wrap;gap:6px">
+      <input type="text" id="setMediaDir" readonly placeholder="Default folder (Downloads/Deck Recordings)" title="Where files go when Deck doesn’t ask (and where the Save dialog starts the first time)" style="flex:1;min-width:180px" autocomplete="off">
+      <button type="button" class="pin-btn" id="mediaDirBtn">Choose folder…</button>
+    </div>
+    <p class="hint">With asking on, the Save dialog opens in the last folder you picked. With it off, screenshots (PNG) and recordings save straight into this folder. Recordings capture the stream window only.</p>
+    <div class="row"><label for="setRecCodec">Recording codec (H.264 uses the GPU encoder on Windows when available)</label><select id="setRecCodec" style="max-width:220px"><option value="auto">Auto (prefer H.264)</option><option value="h264">H.264 / MP4 only</option><option value="vp9">VP9 / WebM only</option><option value="vp8">VP8 / WebM only</option></select></div>
+
+    <div class="settings-section">Offline library</div>
+    <div class="row"><label for="setOfflineAuto">Auto-delete a download when you finish watching it (unless Kept)</label><input type="checkbox" id="setOfflineAuto"></div>
+    <div class="row"><span class="hint" style="margin:0;flex:1">Finished VODs and audio on this machine — play without a connection. More ▸ Offline library manages files.</span><button type="button" class="pin-btn" id="offlineOpenBtn">Open library…</button></div>
+
+    <div class="settings-section">Automation rules</div>
+    <p class="hint">If a channel goes live — and its game and viewer count match — open it in a slot and show a toast. Leave the channel empty to watch every favorite on that platform (e.g. <i>game=Chess and viewers&gt;5000 → slot 2</i>). Checked about once a minute.</p>
+    <div id="rulesList"></div>
+    <div class="row" style="flex-wrap:wrap;gap:6px">
+      <select id="rulePlatform" style="max-width:110px"><option value="any">Any platform</option><option value="kick">Kick</option><option value="twitch" selected>Twitch</option><option value="youtube">YouTube</option></select>
+      <input type="text" id="ruleChannel" placeholder="channel (empty = any)" title="Channel name or link — leave empty to match any favorite on that platform. YouTube rules need the channel link." style="flex:1;min-width:170px" autocomplete="off">
+      <input type="text" id="ruleGame" placeholder="game contains…" title="Optional — only fires when the game / category contains this text" style="flex:1;min-width:120px" autocomplete="off">
+      <input type="number" id="ruleViewers" placeholder="viewers ≥" min="0" step="100" title="Optional — only fires above this many viewers" style="max-width:100px">
+      <select id="ruleSlot" style="max-width:90px"><option value="1">Slot 1</option><option value="2">Slot 2</option><option value="3">Slot 3</option><option value="4">Slot 4</option><option value="5">Slot 5</option><option value="6">Slot 6</option><option value="7">Slot 7</option><option value="8">Slot 8</option><option value="9">Slot 9</option></select>
+      <label style="display:flex;align-items:center;gap:4px;font-size:12px"><input type="checkbox" id="ruleOverwrite"> Overwrite</label>
+      <button type="button" class="pin-btn" id="ruleAddBtn">Add rule</button>
+    </div>
+    <div class="row" style="flex-wrap:wrap">
+      <button type="button" class="pin-btn" id="rulesRunBtn">Run rules now</button>
+      <span class="hint" id="rulesStatus" style="margin:0"></span>
+    </div>
+
+    <div class="settings-section">Automation</div>
+    <div class="row"><label for="setAdMute">Mute ads in the Twitch and YouTube players (sound comes back when the ad ends)</label><input type="checkbox" id="setAdMute" checked></div>
+    <div class="row"><label for="setAdBgMute">Keep background slots muted when their ad ends (the active slot is never touched)</label><input type="checkbox" id="setAdBgMute"></div>
+    <label for="setAdTwitch">Twitch ad detection</label>
+    <select id="setAdTwitch"><option value="off">Off for Twitch</option><option value="normal" selected>Normal (ad label / countdown)</option><option value="sensitive">Sensitive (+ overlays and banners)</option><option value="aggressive">Aggressive (+ “commercial break” text)</option></select>
+    <label for="setAdYoutube">YouTube ad detection</label>
+    <select id="setAdYoutube"><option value="off">Off for YouTube</option><option value="normal" selected>Normal (player ad state)</option><option value="sensitive">Sensitive (+ ad overlays, skip button)</option><option value="aggressive">Aggressive (+ ad API and ad container)</option></select>
+    <label for="setAdDelay">Sound returns after the ad ends</label>
+    <select id="setAdDelay"><option value="0">right away</option><option value="500" selected>after 0.5 s</option><option value="1500">after 1.5 s (ad pods)</option><option value="3000">after 3 s</option></select>
+    <div class="row"><span class="hint" style="margin:0;flex:1">Muted ads show an AD badge on the slot. More sensitive levels catch more ads but can mute a moment too long.</span><button type="button" class="pin-btn" id="adHistoryBtn">Ad history…</button></div>
+    <div class="row"><label for="setMutedSegs">Muted parts of Twitch VODs (copyright-muted audio)</label><select id="setMutedSegs" style="max-width:220px"><option value="skip">Skip past them</option><option value="mark">Tell me, keep playing</option><option value="off">Do nothing</option></select></div>
+    <div class="row"><label for="setEndAction">When a video, VOD or stream ends</label><select id="setEndAction" style="max-width:260px"><option value="default">Next in queue, else next in the series</option><option value="next">Play next in the Media queue only</option><option value="close">Close the slot</option><option value="loop">Loop it (videos and VODs)</option><option value="nothing">Do nothing</option></select></div>
+    <div class="row"><label for="setAutoTheater">Theater mode when exactly one favorite is live (and nothing else is playing)</label><input type="checkbox" id="setAutoTheater"></div>
+    <div class="row"><label for="setBinge">Binge mode: after two videos / VODs in a row from one channel, queue its next one</label><input type="checkbox" id="setBinge" checked></div>
+    <div class="row"><label for="setBinge2">Binge v2: when a video ends, auto-play the next unwatched one from the same channel</label><input type="checkbox" id="setBinge2" checked></div>
+    <div class="row"><label for="setHighlights">Auto-highlights: when chat spikes, save the moment (needs the clip buffer armed on that slot)</label><input type="checkbox" id="setHighlights"></div>
+    <div class="row"><label for="setBtPause">Pause VODs when headphones unplug or the screen locks (live keeps playing)</label><input type="checkbox" id="setBtPause" checked></div>
+    <div class="row"><label for="setSkipIntro">Skip the intro / recap ranges saved for a series (Ctrl+K → “Skip intro for this series…”)</label><input type="checkbox" id="setSkipIntro" checked></div>
+    <div class="row"><label for="setIdleMin">Pause VODs and local files after this long without input (live keeps playing)</label><select id="setIdleMin" style="max-width:160px"><option value="0">Never</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select></div>
+    <div class="row"><label for="setSlotSleep">Put paused videos to sleep to free memory (the slot shows a poster; one click resumes where you were)</label><select id="setSlotSleep" style="max-width:190px"><option value="0">Never</option><option value="10">After 10 minutes</option><option value="20">After 20 minutes</option><option value="60">After 1 hour</option></select></div>
+    <p class="hint">Per video / VOD: right-click it ▸ <i>Finish threshold…</i> to set when it counts as watched (overrides the Library setting).</p>
+
+    <div class="settings-section">Playback speed (where supported)</div>
+    <div class="row"><label for="setItemMem">Remember speed, volume, mute, quality, captions, theater and zoom for each video, VOD and stream (the defaults below apply to everything else)</label><input type="checkbox" id="setItemMem" checked></div>
+    <div class="row"><span class="hint" id="itemMemCount" style="margin:0;flex:1"></span><button type="button" class="pin-btn" id="itemMemClear">Forget all</button></div>
+    <label for="setSpeedYoutube">YouTube default speed</label>
+    <select id="setSpeedYoutube">
+      <option value="0.5">0.5×</option><option value="0.75">0.75×</option>
+      <option value="1" selected>1×</option><option value="1.25">1.25×</option>
+      <option value="1.5">1.5×</option><option value="1.75">1.75×</option>
+      <option value="2">2×</option>
+    </select>
+    <label for="setSpeedLocal">Local files default speed</label>
+    <select id="setSpeedLocal">
+      <option value="0.5">0.5×</option><option value="0.75">0.75×</option>
+      <option value="1" selected>1×</option><option value="1.25">1.25×</option>
+      <option value="1.5">1.5×</option><option value="1.75">1.75×</option>
+      <option value="2">2×</option>
+    </select>
+    <p class="hint">Twitch / Kick / Spotify embeds do not expose a reliable speed API — speed applies to YouTube + local media. Per-slot override: Ctrl+K → set speed.</p>
+    <p class="hint">Which speed a video opens at: the speed you gave that video › its channel’s default (slot ⚙ ▸ Default) › its platform’s default (below) › the defaults above.</p>
+    <label for="pbPlatSpeed-youtube">YouTube videos</label>
+    <select id="pbPlatSpeed-youtube"><option value="">Use the default above</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select>
+    <label for="pbPlatSpeed-twitch">Twitch VODs</label>
+    <select id="pbPlatSpeed-twitch"><option value="">Use the default above</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select>
+    <label for="pbPlatSpeed-kick">Kick VODs</label>
+    <select id="pbPlatSpeed-kick"><option value="">Use the default above</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select>
+    <label for="pbPlatSpeed-local">Local files</label>
+    <select id="pbPlatSpeed-local"><option value="">Use the default above</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select>
+    <div class="row"><span class="hint" id="pbChanSpeedCount" style="margin:0;flex:1"></span><button type="button" class="pin-btn" id="pbChanSpeedClear">Forget channel speeds</button></div>
+    <label for="pbWheelStep">Shift+wheel over a slot changes its speed by</label>
+    <select id="pbWheelStep"><option value="0.01">0.01×</option><option value="0.05">0.05×</option><option value="0.1">0.1×</option><option value="0.25">0.25×</option></select>
+
+    <div class="settings-section">Playback extras</div>
+    <label for="pbYtNative">YouTube player</label>
+    <select id="pbYtNative">
+      <option value="off">YouTube’s embed (default)</option>
+      <option value="live">Deck’s native player for live streams</option>
+      <option value="all">Deck’s native player whenever YouTube offers a stream</option>
+    </select>
+    <p class="hint">The native player plays YouTube’s HLS stream directly: real speed (up to 4×), mixer volume, EQ, seek preview, frame step, skip silence. YouTube doesn’t offer it for every video — those stay on the embed automatically. Per slot: ⚙ ▸ Player.</p>
+    <div class="row"><label for="pbSilence">Skip silence: speed through quiet parts of native players (local files, Kick / Twitch VODs, native YouTube)</label><input type="checkbox" id="pbSilence"></div>
+    <label for="pbSilenceDb">Skip silence: counts as silence below</label>
+    <select id="pbSilenceDb"><option value="-60">−60 dB (only true silence)</option><option value="-50">−50 dB</option><option value="-45">−45 dB</option><option value="-40">−40 dB (quiet talk too)</option></select>
+    <label for="pbSilenceMs">Skip silence: quiet for at least</label>
+    <select id="pbSilenceMs"><option value="400">0.4 s</option><option value="700">0.7 s</option><option value="1200">1.2 s</option><option value="2000">2 s</option></select>
+    <label for="pbSilenceRate">Skip silence: speed through at</label>
+    <select id="pbSilenceRate"><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option></select>
+    <div class="row"><label for="pbSbOn">SponsorBlock on YouTube videos (only a 4-character hash of the video id is sent to sponsor.ajay.app)</label><input type="checkbox" id="pbSbOn"></div>
+    <div id="pbSbCats"></div>
+    <label for="pbSbMode">SponsorBlock segments</label>
+    <select id="pbSbMode"><option value="auto">Skip automatically (with Undo)</option><option value="manual">Show a “Skip” button</option></select>
+    <div class="row"><label for="pbLadderDefault">Quality ladder for every slot: start at 1080p, step to 720 / 480 under bandwidth pressure or stalls, back up when there is room (per slot: ⚙ ▸ Quality ▸ 1080›720›480)</label><input type="checkbox" id="pbLadderDefault"></div>
+    <div class="row"><label for="pbPreload">Pre-buffer the next queue item (muted) so it starts instantly</label><input type="checkbox" id="pbPreload" checked></div>
+    <label for="pbPreloadLead">Start pre-buffering before the end</label>
+    <select id="pbPreloadLead"><option value="15">15 s</option><option value="30">30 s</option><option value="60">60 s</option><option value="120">2 min</option></select>
+    <label for="pbXfade">Crossfade between queue items</label>
+    <select id="pbXfade"><option value="0">Off (gapless)</option><option value="0.5">0.5 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option></select>
+    <p class="hint">A-B loop: I sets the start, O the end (it loops), Shift+O clears — remembered per video / VOD. Frame step: , / . on a paused native player, Shift+, / Shift+. on any video. Alt+I shows playback stats on every slot.</p>
+    <div class="row"><label for="setSleepFade">Sleep timer fade-out (volume ramps down first)</label><input type="number" id="setSleepFade" min="0" max="120" step="1" value="8" style="width:72px"><span class="hint" style="margin-left:6px">seconds (0 = cut)</span></div>
+    <div class="row"><label for="setSleepSndVol">Sleep sounds volume (rain / brown noise)</label><input type="number" id="setSleepSndVol" min="0" max="100" step="1" value="25" style="width:72px"></div>
+    <div class="row"><label for="setPersonalEQ">Personal EQ from the hearing test (lifts quiet bands on every slot)</label><input type="checkbox" id="setPersonalEQ"></div>
+    <div class="row"><label for="setAutoDuck">Auto-duck other slots when the active slot has speech</label><input type="checkbox" id="setAutoDuck"></div>
+    <div class="row"><label for="setLevelSlots">Level all slots to one loudness (ReplayGain-style)</label><input type="checkbox" id="setLevelSlots"></div>
+    <div class="row"><label for="setDvrRate">Live DVR catch-up speed</label><select id="setDvrRate" style="max-width:120px"><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2x</option></select></div>
+    <div class="row"><label for="setSubsKey">OpenSubtitles API key (subtitle search; sidecar .srt/.vtt + file picker need no key)</label><input type="password" id="setSubsKey" placeholder="optional" autocomplete="off" style="flex:1;min-width:160px"></div>
+
+    <div class="settings-section">Direct streams &amp; media sources</div>
+    <p class="hint">Paste any <code>.m3u8</code> / <code>.mpd</code> / <code>.mp4</code> / <code>.mkv</code> / <code>.webm</code> / <code>.mp3</code> link (or a <code>file://</code> path) and it plays in Deck’s native player. Sites that check the Referer / User-Agent need a rule — one per line: <code>host | Header: value | Header: value</code> (e.g. <code>*.example.com | Referer: https://example.com/</code>; <code>*</code> = every host). A Kodi-style suffix works too: <code>https://…/live.m3u8|Referer=https://example.com/&amp;User-Agent=Foo</code>.</p>
+    <textarea id="dirHeaderRules" rows="4" spellcheck="false" placeholder="*.example.com | Referer: https://example.com/ | User-Agent: Mozilla/5.0 …" style="width:100%;font-family:var(--font-mono);font-size:13px"></textarea>
+    <div class="row"><span class="hint" style="margin:0;flex:1">Applies instantly. Folders, network shares, DLNA and podcasts: More ▸ Media sources / Podcasts.</span><button type="button" class="pin-btn" id="dirHeaderTest">Test a URL…</button></div>
+
+    <div class="settings-section">Live &amp; channels</div>
+    <div class="row"><label for="setLiveWall">At launch, tile every live followed channel in a grid (busiest first)</label><input type="checkbox" id="setLiveWall"></div>
+    <div class="row"><label for="setChanPreview">Hovering a favorite shows a channel card (banner, subscribers, latest uploads, live status)</label><input type="checkbox" id="setChanPreview" checked></div>
+    <div class="row"><label for="setKickNative">Kick live chat: native pane (Deck’s emotes, filters and search) instead of Kick’s page</label><input type="checkbox" id="setKickNative" checked></div>
+
+    <div class="settings-section">Connect accounts (OAuth)</div>
+
+    <label for="setTwitchSecret">Twitch Client Secret (optional with PKCE)</label>
+    <input type="password" id="setTwitchSecret" placeholder="optional" autocomplete="off">
+    <div class="row" style="flex-wrap:wrap">
+      <button type="button" class="pin-btn" id="btnTwitchConnect">Connect Twitch</button>
+      <button type="button" class="pin-btn" id="btnTwitchImport">Import follows</button>
+      <button type="button" class="pin-btn" id="btnTwitchDisconnect">Disconnect</button>
+      <span id="twitchOAuthStatus" style="font-size:12px;color:var(--text-dim)"></span>
+    </div>
+    <p class="hint">No redirect URL needed. Create app with <strong>any</strong> placeholder redirect if required (e.g. <code>https://localhost</code>), Client Type <strong>Confidential</strong> or Public. <span id="twitchRedirectHint" style="display:none"></span>Deck uses <strong>device code</strong> login — you enter a code at twitch.tv/activate. Chat send needs the <code>user:write:chat</code> scope: if you connected before this update, Disconnect then Connect again.</p>
+
+    <label for="setYtClientId">YouTube OAuth Client-ID</label>
+    <input type="text" id="setYtClientId" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
+    <label for="setYtClientSecret">YouTube OAuth Client Secret</label>
+    <input type="password" id="setYtClientSecret" placeholder="usually required" autocomplete="off">
+    <div class="row" style="flex-wrap:wrap">
+      <button type="button" class="pin-btn" id="btnYtConnect">Connect YouTube</button>
+      <button type="button" class="pin-btn" id="btnYtImport">Import subscriptions</button>
+      <button type="button" class="pin-btn" id="btnYtDisconnect">Disconnect</button>
+      <span id="ytOAuthStatus" style="font-size:12px;color:var(--text-dim)"></span>
+    </div>
+    <p class="hint">Create OAuth client (Desktop app) · redirect <code id="ytRedirectHint">http://localhost:19234/oauth/youtube/callback</code> · enable YouTube Data API v3.
+    <strong>If you see “Access blocked / not completed verification”</strong>: Google Cloud → OAuth consent screen → <strong>Test users</strong> → add your Gmail (e.g. the account you sign in with). Publishing the app is optional for personal use. Chat send needs the <code>youtube.force-ssl</code> scope: if you connected before this update, Disconnect then Connect again.</p>
+
+    <label for="setSpotifyId">Spotify Client-ID (Web API remote)</label>
+    <input type="text" id="setSpotifyId" placeholder="from developer.spotify.com" autocomplete="off">
+    <label for="setSpotifySecret">Spotify Client Secret (optional with PKCE)</label>
+    <input type="password" id="setSpotifySecret" placeholder="usually not required" autocomplete="off">
+    <div class="row" style="flex-wrap:wrap">
+      <button type="button" class="pin-btn" id="btnSpConnect">Connect Spotify</button>
+      <button type="button" class="pin-btn" id="btnSpDisconnect">Disconnect</button>
+      <span id="spOAuthStatus" style="font-size:12px;color:var(--text-dim)"></span>
+    </div>
+    <p class="hint">Spotify Dashboard → Create app → redirect <code id="spRedirectHint">http://127.0.0.1:19234/oauth/spotify/callback</code> (loopback ports are flexible). Connect once: Deck becomes a <strong>remote for Spotify on your phone / desktop / web player</strong> — native transport, real now-playing, playlist import. Full-track API control needs <strong>Premium</strong> (Deck reads your plan and says so).</p>
+    <div class="row"><label for="setSpotifyAudioOnly">Spotify audio-only (compact height, good as background)</label><input type="checkbox" id="setSpotifyAudioOnly"></div>
+    <p class="hint">Spotify embeds play <strong>full tracks only when logged into Spotify inside the embed</strong> (click the Spotify logo / login in the player). Client ID/Secret do not unlock full tracks by themselves.
+    Use a second slot for Spotify audio while video plays in slot 1 — or enable <strong>Audio-only Spotify</strong> below to shrink the player.</p>
+
+
+    <div class="settings-section">Integrations</div>
+    <div class="row" style="flex-wrap:wrap;gap:6px">
+      <button type="button" class="pin-btn" id="obsOpenBtn">OBS WebSocket…</button>
+      <button type="button" class="pin-btn" id="engOpenBtn">Search engines…</button>
+      <button type="button" class="pin-btn" id="prfOpenBtn">Time / location profiles…</button>
+    </div>
+    <p class="hint">OBS: scenes follow the active slot. Search engines add rows to Ctrl+K. Profiles switch walls by time or network.</p>
+
+    <div class="settings-section">AI (recaps, mood, picks, quiz)</div>
+    <div class="row" style="flex-wrap:wrap;gap:6px">
+      <button type="button" class="pin-btn" id="aiPresetGo">OpenCode Go</button>
+      <button type="button" class="pin-btn" id="aiPresetOpenAI">OpenAI</button>
+      <button type="button" class="pin-btn" id="aiPresetLocal">Ollama (local)</button>
+      <button type="button" class="pin-btn" id="aiImportCli">Import from OpenCode CLI</button>
+      <span class="hint" id="aiCliStatus" style="margin-left:8px"></span>
+    </div>
+    <div class="row"><label for="aiKey">API key (stored only on this machine)</label><input type="password" id="aiKey" placeholder="paste key" autocomplete="off" style="flex:1;min-width:160px"></div>
+    <div class="row"><label for="aiBase">Endpoint base URL</label><input type="text" id="aiBase" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false" style="flex:1;min-width:160px"></div>
+    <div class="row"><label for="aiModel">Model</label><select id="aiModel" style="flex:1;min-width:160px;max-width:280px"></select><button type="button" class="pin-btn" id="aiModelsRefresh">Load models</button><button type="button" class="pin-btn" id="aiTest">Test</button><span class="hint" id="aiTestStatus" style="margin-left:8px"></span></div>
+    <div class="row"><label for="setAiAutoChap">Auto-create AI chapters when YouTube has none (needs key + model above)</label><input type="checkbox" id="setAiAutoChap"></div>
+    <p class="hint">OpenCode Go fills the endpoint for you - just add the key (or import it from the CLI) and Load models. Usage bills to your provider account.</p>
+
+    <div class="settings-section">Layout &amp; behavior</div>
+    <label for="setLayoutStyle">Layout style</label>
+    <select id="setLayoutStyle">
+      <option value="default">Default</option>
+      <option value="compact">Compact broadcast desk</option>
+    </select>
+    <label for="setChatSnap">Chat position snap</label>
+    <select id="setChatSnap">
+      <option value="right">Right</option>
+      <option value="left">Left</option>
+      <option value="bottom">Bottom</option>
+    </select>
+    <div class="row"><label for="setSlotArrange">Slot arrangement (portrait monitors: vertical stack or sidebar)</label><select id="setSlotArrange" style="max-width:220px"><option value="grid">Grid</option><option value="stack">Vertical stack</option><option value="sidebar">Sidebar (one big + the rest)</option></select></div>
+    <div class="row"><label for="setTouchMode">Touch mode (bigger buttons and targets for tablets / touch screens)</label><select id="setTouchMode" style="max-width:220px"><option value="auto">Auto (touch screens)</option><option value="on">On</option><option value="off">Off</option></select></div>
+    <div class="row"><label for="setSlotTpl">New slots inherit the saved slot template (speed / volume / zoom)</label><input type="checkbox" id="setSlotTpl" checked></div>
+    <div class="row"><label for="setAudioFocus">Audio focus rule (applies when switching slots)</label><select id="setAudioFocus" style="max-width:220px"><option value="off">Off</option><option value="solo">Solo active slot (mute the rest)</option><option value="duck">Duck other slots to 30%</option></select></div>
+    <div class="row"><label for="setUpNextDef">Up-next autoplay default (slots set to Auto follow this)</label><select id="setUpNextDef" style="max-width:120px"><option value="on">On</option><option value="off">Off</option></select></div>
+    <div class="row"><label for="setUpNextYoutube">Up-next: YouTube</label><select class="upnext-plat" id="setUpNextYoutube" data-plat="youtube" style="max-width:160px"><option value="">Follow global</option><option value="on">On</option><option value="off">Off</option></select></div>
+    <div class="row"><label for="setUpNextTwitch">Up-next: Twitch</label><select class="upnext-plat" id="setUpNextTwitch" data-plat="twitch" style="max-width:160px"><option value="">Follow global</option><option value="on">On</option><option value="off">Off</option></select></div>
+    <div class="row"><label for="setUpNextKick">Up-next: Kick</label><select class="upnext-plat" id="setUpNextKick" data-plat="kick" style="max-width:160px"><option value="">Follow global</option><option value="on">On</option><option value="off">Off</option></select></div>
+    <div class="row"><label for="setUpNextLocal">Up-next: Local files</label><select class="upnext-plat" id="setUpNextLocal" data-plat="local" style="max-width:160px"><option value="">Follow global</option><option value="on">On</option><option value="off">Off</option></select></div>
+    <div class="row"><label for="setMidi">MIDI controller for slot mute/solo (notes → mute 1–9, +16 → solo)</label><input type="checkbox" id="setMidi"></div>
+    <div class="row"><label for="setMidiBase">MIDI base note (default 36 = C2)</label><input type="number" id="setMidiBase" min="0" max="100" value="36" style="width:80px"><span class="hint" id="midiStatus" style="margin-left:8px"></span></div>
+    <div class="row"><label for="setLowLatency">Prefer low-latency (Twitch)</label><input type="checkbox" id="setLowLatency"></div>
+
+    <div class="settings-section">Library &amp; recommendations</div>
+    <div class="row"><label for="setWatchedPct">Count a video as fully watched at</label><input type="number" id="setWatchedPct" min="50" max="100" step="1" value="95" style="width:72px"><span class="hint" style="margin-left:6px">% (50–100)</span></div>
+    <div class="row"><label for="setHideWatched">Hide fully watched videos from Up Next and the VOD browser</label><input type="checkbox" id="setHideWatched" checked></div>
+    <div class="row"><label for="setQueueAutoRm">Remove a video from the Media queue once it is fully watched</label><input type="checkbox" id="setQueueAutoRm" checked></div>
+    <div class="row"><label for="setShowShorts">Show YouTube Shorts (Up Next, new-video badges, VOD browser)</label><input type="checkbox" id="setShowShorts"></div>
+    <div class="row"><label for="setRememberChannels">Remember channels I watch and suggest their videos in Up Next</label><input type="checkbox" id="setRememberChannels" checked></div>
+    <div class="row"><button type="button" class="pin-btn" id="setForgetChannels">Forget remembered channels</button><span class="hint" id="setChannelsInfo" style="margin-left:8px"></span></div>
+    <div class="row"><label for="setSmartFill">Smart queue fill: when the queue runs dry, add fresh videos from your most-watched channels (infinite radio)</label><input type="checkbox" id="setSmartFill" checked></div>
+    <div class="row"><label for="setAutoQueueUploads">Auto-add new uploads from favorite channels to the Media queue (YouTube uploads only — no livestreams)</label><input type="checkbox" id="setAutoQueueUploads"></div>
+    <div class="row"><label for="setArrivals">File watched-folder newcomers into the "New arrivals" playlist too (not just the queue)</label><input type="checkbox" id="setArrivals" checked></div>
+    <div class="row"><label for="setRatings">Show YouTube like / dislike ratings on thumbnails (Return YouTube Dislike data)</label><input type="checkbox" id="setRatings" checked></div>
+
+    <div class="settings-section">Video filters</div>
+    <p class="hint">Blocked channels and words never appear in Up Next, the VOD browser, the live dashboard or suggestions. Your queue, history and explicit search results are untouched.</p>
+    <label for="setBlockChannels">Blocked channels (one per line — channel link, @handle, id or name)</label>
+    <textarea id="setBlockChannels" rows="3" spellcheck="false" placeholder="e.g. https://www.youtube.com/@SomeChannel&#10;@somehandle" style="width:100%;font-family:var(--font-mono);font-size:13px"></textarea>
+    <label for="setBlockKeywords">Blocked words (comma-separated — matched against video titles)</label>
+    <input type="text" id="setBlockKeywords" placeholder="e.g. crypto, prank, giveaway" autocomplete="off">
+
+    <div class="settings-section">Appearance</div>
+    <label for="setTheme">Theme</label>
+    <select id="setTheme">
+      <option value="default">Default</option>
+      <option value="midnight">Midnight</option>
+      <option value="ember">Ember</option>
+      <option value="forest">Forest</option>
+      <option value="mono">Mono</option>
+      <option value="slate">Slate</option>
+      <option value="sunset">Sunset</option>
+      <option value="ocean">Ocean</option>
+      <option value="rose">Rose</option>
+      <option value="day">Day (light)</option>
+      <option value="paper">Paper (light)</option>
+    </select>
+    <label for="setThemeAuto">Auto day / night theme</label>
+    <select id="setThemeAuto">
+      <option value="off">Off — use the theme above</option>
+      <option value="time">By time of day (07:00 → 19:00)</option>
+      <option value="system">Follow system light/dark</option>
+    </select>
+    <label for="setThemeDay">Day theme</label>
+    <select id="setThemeDay">
+      <option value="day">Day (light)</option>
+      <option value="paper">Paper (light)</option>
+      <option value="default">Default</option>
+      <option value="mono">Mono</option>
+    </select>
+    <label for="setThemeNight">Night theme</label>
+    <select id="setThemeNight">
+      <option value="default">Default</option>
+      <option value="midnight">Midnight</option>
+      <option value="ember">Ember</option>
+      <option value="forest">Forest</option>
+      <option value="mono">Mono</option>
+      <option value="slate">Slate</option>
+      <option value="sunset">Sunset</option>
+      <option value="ocean">Ocean</option>
+      <option value="rose">Rose</option>
+    </select>
+    <label for="setListDensity">List density (library, queue, history)</label>
+    <select id="setListDensity">
+      <option value="comfortable">Comfortable</option>
+      <option value="compact">Compact</option>
+    </select>
+    <label for="setDensity">Density (small windows)</label>
+    <select id="setDensity">
+      <option value="comfortable">Comfortable</option>
+      <option value="compact">Compact</option>
+      <option value="ultra">Ultra compact</option>
+      <option value="auto">Auto (compact under 1000px)</option>
+    </select>
+    <label for="setFontScale">Font size (independent of UI scale)</label>
+    <select id="setFontScale">
+      <option value="0.85">85%</option>
+      <option value="0.92">92%</option>
+      <option value="1">100%</option>
+      <option value="1.1">110%</option>
+      <option value="1.2">120%</option>
+      <option value="1.35">135%</option>
+    </select>
+    <div class="row"><label for="setAccent">Accent colour</label>
+      <input type="color" id="setAccent" value="#ffb64a">
+      <button type="button" class="pin-btn" id="setAccentReset">Reset</button>
+      <button type="button" class="pin-btn" id="themeGalleryBtn" title="Preview every theme, then save">Theme gallery…</button>
+    </div>
+    <p class="hint">Accent tints focus rings, active slots, sliders and the tally glow. Each theme brings a matching accent — preview in the gallery, save to keep.</p>
+
+    <div class="settings-section">Reliability</div>
+    <div class="row"><label for="setWatchdog">Health watchdog — detect blocked/404 slots</label><input type="checkbox" id="setWatchdog" checked></div>
+    <div class="row"><label for="setWatchdogReload">Watchdog auto-reloads a dead slot (with backoff)</label><input type="checkbox" id="setWatchdogReload" checked></div>
+    <p class="hint">Twitch embed blocks, deleted videos and offline channels show a per-slot error card with <strong>Retry</strong>. Auto-reload tries at most 3 times, then waits for you.</p>
+    <div class="row"><label for="setDecWatch">Decoder watchdog: sustained dropped frames step a slot down in quality instead of freezing</label><input type="checkbox" id="setDecWatch" checked></div>
+    <div class="row"><label for="setDecAudio">…down to audio-only as a last resort (HLS only)</label><input type="checkbox" id="setDecAudio"></div>
+    <div class="row"><span class="hint" id="quarCount" style="margin:0;flex:1"></span><button type="button" class="pin-btn" id="quarOpenBtn">Quarantined URLs…</button></div>
+
+    <div class="settings-section">Hotkeys &amp; windows</div>
+    <div class="row"><label for="setGlobalHotkeys">Global media keys (work while gaming / Deck unfocused)</label><input type="checkbox" id="setGlobalHotkeys"></div>
+    <div class="row"><label for="setGestures">Mouse gestures (right-drag on a slot) and touch gestures</label><input type="checkbox" id="setGestures" checked></div>
+    <div class="row"><label for="setRememberBounds">Remember window position &amp; size per layout preset</label><input type="checkbox" id="setRememberBounds" checked></div>
+    <div class="row" style="flex-wrap:wrap;gap:6px">
+      <button type="button" class="pin-btn" id="setSnapLeft">Snap left</button>
+      <button type="button" class="pin-btn" id="setSnapRight">Snap right</button>
+      <button type="button" class="pin-btn" id="setSnapCenter">Center 80%</button>
+      <button type="button" class="pin-btn" id="setSnapRemember">Restore saved</button>
+      <button type="button" class="pin-btn" id="setSnapSave">Remember this position</button>
+    </div>
+    <label for="setChatMode">Chat panel placement</label>
+    <select id="setChatMode">
+      <option value="side">Side panel</option>
+      <option value="overlay">Overlay on video</option>
+    </select>
+    <div class="settings-section">Backups</div>
+    <div class="row" style="flex-wrap:wrap;gap:6px">
+      <button type="button" class="pin-btn" id="backupExportBtn">Export backup (JSON)</button>
+      <button type="button" class="pin-btn" id="backupImportBtn">Import backup…</button>
+      <input type="file" id="backupFileInput" accept="application/json,.json" style="display:none">
+    </div>
+    <p class="hint">Backups hold favorites, presets, queue, notes, resume positions and shortcuts.</p>
+    <div class="settings-section">Shortcuts</div>
+    <div id="shortcutList"></div>
+    <div class="row" style="flex-wrap:wrap;gap:6px">
+      <button type="button" class="pin-btn" id="shortcutsReset">Reset all shortcuts</button>
+      <span class="hint" id="shortcutHint" style="margin:0">Click a binding, then press the new key combo. Esc cancels.</span>
+    </div>
+
+    <div class="actions">
+      <button type="button" id="settingsCancel">Cancel</button>
+      <button type="button" class="primary" id="settingsSave">Save</button>
+    </div>
+  </div>
+</div>
+

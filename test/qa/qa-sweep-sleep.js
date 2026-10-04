@@ -1,0 +1,28 @@
+const { _electron: electron } = require('playwright-core');
+const path = require('path'); const fs = require('fs');
+const PROJECT = path.resolve(__dirname, '..', '..');
+const PROFILE = path.join(__dirname, '.tmp-sweepsleep'); fs.rmSync(PROFILE, { recursive: true, force: true }); fs.mkdirSync(PROFILE, { recursive: true });
+const tot = (app) => app.evaluate(({ app }) => app.getAppMetrics().reduce((a, p) => a + Math.round((p.memory.privateBytes || 0) / 1024), 0));
+(async () => {
+  delete process.env.ELECTRON_RUN_AS_NODE; process.env.DECK_SKIP_UPDATE = '1';
+  const app = await electron.launch({ executablePath: path.join(PROJECT, 'node_modules/electron/dist/electron.exe'), args: ['--user-data-dir=' + PROFILE, '.'], cwd: PROJECT });
+  const page = await app.firstWindow(); await page.waitForSelector('#pinToggle'); await page.setViewportSize({ width: 1600, height: 950 }); await page.waitForTimeout(2500);
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await page.evaluate(() => window.__deck25.qaLoad('https://www.youtube.com/watch?v=aqz-KE-bpKQ', 0));
+  await page.waitForTimeout(15000);
+  console.log('playing: private MB', await tot(app));
+  await page.evaluate(() => { const f = document.querySelector('.screen iframe, #players iframe'); if (f) f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'seekTo', args: [95, true] }), '*'); });
+  await page.waitForTimeout(3000);
+  await page.evaluate(() => { const f = document.querySelector('#players iframe'); if (f) f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }), '*'); });
+  await page.waitForTimeout(3000);
+  await page.evaluate(() => window.__deck25.slotSleep(0));
+  await page.waitForTimeout(8000);
+  console.log('asleep: private MB', await tot(app), 'asleep=', await page.evaluate(() => window.__deck25.slotAsleep()));
+  await page.screenshot({ path: path.join(PROJECT, 'test/output/sweep/sleep.png') });
+  await page.click('.slot-sleep-btn');
+  await page.waitForTimeout(10000);
+  const st = await page.evaluate(() => ({ asleep: window.__deck25.slotAsleep(), src: (document.querySelector('#players iframe') || {}).src || null, msg: document.getElementById('errorLine').textContent }));
+  console.log('woke', JSON.stringify(st).slice(0, 400));
+  console.log('errs', errs.slice(0, 5));
+  await app.close(); process.exit(0);
+})().catch(e => { console.error('CRASH', e); process.exit(2); });
