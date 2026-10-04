@@ -982,8 +982,12 @@
         .sort((a, b) => (b.r.ts || 0) - (a.r.ts || 0))
         .slice(0, 12);
       list.innerHTML = '';
+      // Local files live in their own row under the online rail.
+      const localWrap = document.getElementById('continueLocalWrap');
+      const localList = document.getElementById('continueLocalList');
+      if (localList) localList.innerHTML = '';
       reel.style.display = items.length ? 'block' : 'none';
-      let rendered = 0, localLabelShown = false;
+      let rendered = 0, localShown = 0;
       const isLocalUrl = (u) => {
         try {
           if (/^(file|blob):/i.test(u || '')) return true;
@@ -991,14 +995,26 @@
           return !!lp && (((lp.kind || '').indexOf('local') === 0) || lp.kind === 'direct');
         } catch (e) { return false; }
       };
-      items.forEach(({ url, r }) => {
+      // Online videos first, then local files as their own group: the two
+      // never interleave (each keeps its own most-recent-first order).
+      const playUrlOf = ({ url, r }) => r.u || (/^yt:[A-Za-z0-9_-]{6,}$/.test(url) ? 'https://www.youtube.com/watch?v=' + url.slice(3) : url);
+      const online = [], local = [];
+      items.forEach((it) => {
+        const pu = playUrlOf(it);
+        if (pu && /^https?:/i.test(pu) && !isLocalUrl(pu)) online.push(it);
+        // Only files Deck knows the real path of can be reopened.
+        else if (pu && typeof deckLocalReal === 'function' && deckLocalReal(pu)) local.push(it);
+      });
+      online.concat(local).forEach(({ url, r }) => {
         // One corrupt entry must never blank the whole rail.
         try {
         // Entries are keyed per video ('yt:<id>') but must still load a URL.
-        const playUrl = r.u || (/^yt:[A-Za-z0-9_-]{6,}$/.test(url) ? 'https://www.youtube.com/watch?v=' + url.slice(3) : url);
-        if (!playUrl || !/^https?:/i.test(playUrl)) return;
+        const playUrl = playUrlOf({ url, r });
+        const isLocal = local.some(x => x.url === url);
         const card = document.createElement('div');
-        card.className = 'continue-card';
+        card.className = 'continue-card' + (isLocal ? ' cc-local' : '');
+        // Later decorators (✓ done, screenshot thumbs) find their entry by key.
+        card.dataset.ckey = url;
         // Duration can also come from enriched metadata (YouTube Data API)
         // when the player never reported one.
         let dur = r.dur;
@@ -1012,9 +1028,11 @@
           if (/^yt:[A-Za-z0-9_-]{6,}$/.test(url)) vid = url.slice(3);
           else { const m = String(playUrl || '').match(/[?&]v=([A-Za-z0-9_-]{11})/); if (m) vid = m[1]; }
           if (vid) ytThumb = '<img class="cc-thumb" loading="lazy" alt="" src="https://i.ytimg.com/vi/' + vid + '/mqdefault.jpg" onerror="this.remove()">';
+          else if (isLocal) ytThumb = deckLocalThumbHtml(playUrl, 'cc-thumb');
         } catch (e) {}
         card.innerHTML = ytThumb + '<button type="button" class="cc-x" title="Remove">×</button>' +
-          '<div class="cc-head">' + deckAvatarTag(playUrl, 18) + '<div class="cc-label"></div></div><div class="cc-sub"></div>' +
+          (isLocal ? '<button type="button" class="cc-reveal" title="Show in folder">' + deckLocalFolderSvg() + '</button>' : '') +
+          '<div class="cc-head">' + (isLocal ? '' : deckAvatarTag(playUrl, 18)) + '<div class="cc-label"></div></div><div class="cc-sub"></div>' +
           (pct != null ? '<div class="cc-bar"><div class="cc-fill" style="width:' + pct.toFixed(1) + '%"></div></div>' : '');
         const shown = continueLabelFor(playUrl, r.label);
         card.querySelector('.cc-label').textContent = shown;
@@ -1036,31 +1054,25 @@
         card.dataset.dragUrl = playUrl;
         card.dataset.tipHint = r.t < 10 ? 'Click to play · drag to a slot or the queue' : 'Click to resume from ' + fmtTime(r.t) + ' · drag to a slot or the queue';
         card.addEventListener('click', (e) => {
-          if (e.target.classList.contains('cc-x')) return;
+          if (e.target.closest('.cc-x, .cc-reveal, .cc-done')) return;
           input.value = playUrl;
           loadUrl(playUrl, activeSlot);
         });
         card.querySelector('.cc-x').addEventListener('click', (e) => {
           e.stopPropagation();
+          clearResume(url);
           clearResume(playUrl);
           scheduleContinue();
         });
-        // Local files get their own labeled group instead of mixing with streams.
-        try {
-          if (isLocalUrl(playUrl) && !localLabelShown) {
-            localLabelShown = true;
-            const lab = document.createElement('div');
-            lab.className = 'continue-local-label';
-            lab.textContent = 'LOCAL FILES';
-            list.appendChild(lab);
-          }
-        } catch (e) {}
-        list.appendChild(card);
+        if (isLocal) card.querySelector('.cc-reveal').addEventListener('click', (e) => { e.stopPropagation(); deckLocalReveal(playUrl); });
+        if (isLocal && localList) { localList.appendChild(card); localShown++; }
+        else list.appendChild(card);
         rendered++;
         } catch (err) {
           try { if (window.deck && window.deck.sendLog) window.deck.sendLog({ lvl: 'warn', msg: 'continue card skipped: ' + String((err && err.message) || err).slice(0, 120) }); } catch (e) {}
         }
       });
+      if (localWrap) localWrap.style.display = localShown ? '' : 'none';
       if (!rendered) { reel.style.display = 'none'; }
     } catch (e) {}
   }

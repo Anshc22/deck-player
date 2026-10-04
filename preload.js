@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('deck', {
   toggleAlwaysOnTop: () => ipcRenderer.invoke('toggle-always-on-top'),
@@ -89,7 +89,17 @@ contextBridge.exposeInMainWorld('deck', {
   subsSiblings: (file, altPath) => ipcRenderer.invoke('subs-siblings', file, altPath || null),
   subsPick: () => ipcRenderer.invoke('subs-pick'),
   subsRead: (file) => ipcRenderer.invoke('subs-read', file),
-  subsEmbedded: (file, altPath) => ipcRenderer.invoke('subs-embedded', file, altPath || null),
+  subsEmbedded: (file, altPath, streamIndex) => ipcRenderer.invoke('subs-embedded', file, altPath || null, streamIndex == null ? null : streamIndex),
+  subsEmbeddedList: (file, altPath) => ipcRenderer.invoke('subs-embedded-list', file, altPath || null),
+  subsOsDownload: (p) => ipcRenderer.invoke('subs-os-download', p || null),
+  // Real path of a File from <input type=file> / drag-and-drop ('' when it
+  // has none), so local files can be reopened after a restart.
+  pathForFile: (f) => { try { return (webUtils && webUtils.getPathForFile(f)) || ''; } catch (_) { return ''; } },
+  mediaPick: () => ipcRenderer.invoke('media-pick'),
+  localThumb: (target) => ipcRenderer.invoke('local-thumb', target),
+  localReveal: (target) => ipcRenderer.invoke('local-reveal', target),
+  localOpen: (target) => ipcRenderer.invoke('local-open', target),
+  localExists: (target) => ipcRenderer.invoke('local-exists', target),
   gsYtSearch: (p) => ipcRenderer.invoke('gs-yt-search', p || null),
   twBrowse: (p) => ipcRenderer.invoke('tw-browse', p || null),
   twClips: (p) => ipcRenderer.invoke('tw-clips', p || null),

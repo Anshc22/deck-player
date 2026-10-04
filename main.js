@@ -1560,7 +1560,32 @@ ipcMain.handle('subs-read', (_e, file) => {
     return deckSubs.readSubFile(vp);
   } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 100) }; }
 });
-ipcMain.handle('subs-embedded', async (_e, file, altPath) => {
+// Any renderer-side reference to a local file (file:// URL, /__media/ URL or
+// raw path) → absolute path.
+function deckLocalPath(target, altPath) {
+  let vp = null;
+  try { vp = deckSubs.resolveVideoPath(target, (t) => { try { return mediaSources.pathForToken(t); } catch (_) { return null; } }); } catch (_) {}
+  if (!vp && altPath) {
+    const ap = String(altPath);
+    if (/^[A-Za-z]:[\\/]/.test(ap) || ap.startsWith('\\\\') || ap.startsWith('/')) vp = ap;
+  }
+  return vp || null;
+}
+require('./main-modules/local-media').register(ipcMain, require('electron'), {
+  resolve: (t) => deckLocalPath(t, t),
+  getWin: () => mainWindow
+});
+// Embedded subtitle streams of a local file (for the track picker).
+ipcMain.handle('subs-embedded-list', async (_e, file, altPath) => {
+  try {
+    const vp = deckLocalPath(file, altPath);
+    if (!vp) return { ok: false, error: 'no-path' };
+    const probe = await deckSubs.probeSubStreams(vp);
+    if (!probe.ok) return probe;
+    return { ok: true, streams: probe.streams.map(s => Object.assign({}, s, { text: deckSubs.TEXT_SUB_CODECS.has(s.codec) })) };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 120) }; }
+});
+ipcMain.handle('subs-embedded', async (_e, file, altPath, streamIndex) => {
   try {
     let vp = deckSubs.resolveVideoPath(file, (t) => { try { return mediaSources.pathForToken(t); } catch (_) { return null; } });
     if (!vp && altPath) {
@@ -1573,14 +1598,15 @@ ipcMain.handle('subs-embedded', async (_e, file, altPath) => {
     const probe = await deckSubs.probeSubStreams(vp);
     if (!probe.ok) return probe;
     if (!probe.streams.length) return { ok: false, error: 'none', count: 0 };
-    const pick = deckSubs.pickTextStream(probe.streams);
+    const want = (streamIndex != null && isFinite(+streamIndex)) ? probe.streams.find(s => s.mapIndex === +streamIndex && deckSubs.TEXT_SUB_CODECS.has(s.codec)) : null;
+    const pick = want || deckSubs.pickTextStream(probe.streams);
     if (!pick) {
       const codecs = probe.streams.map(s => s.codec).filter(Boolean).join(',');
       return { ok: false, error: 'image-subs', count: probe.streams.length, codecs };
     }
     const ex = await deckSubs.extractSubStream(vp, pick.mapIndex);
     if (!ex.ok) return ex;
-    return { ok: true, text: ex.text, lang: pick.lang || 'en', codec: pick.codec, count: probe.streams.length, title: pick.title || '' };
+    return { ok: true, text: ex.text, lang: pick.lang || 'en', codec: pick.codec, count: probe.streams.length, title: pick.title || '', mapIndex: pick.mapIndex };
   } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 120) }; }
 });
 ipcMain.handle('subs-pick', async () => {

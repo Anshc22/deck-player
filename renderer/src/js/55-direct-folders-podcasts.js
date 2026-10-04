@@ -277,7 +277,15 @@
     if (parsed.file) {
       if (window.deck && window.deck.mediaRegister) {
         window.deck.mediaRegister(parsed.file).then((r) => {
-          if (!r || !r.ok) { errorLine.textContent = 'Cannot open ' + baseName(parsed.file) + ': ' + ((r && r.error) || 'unreadable') + (/^\\\\/.test(parsed.file) ? ' (is the network share reachable?)' : ''); return; }
+          if (!r || !r.ok) {
+            const gone = /ENOENT|no such file|not a file/i.test(String((r && r.error) || ''));
+            const msg = gone
+              ? baseName(parsed.file) + ' is no longer where Deck last saw it — it was moved, renamed or deleted.'
+              : 'Cannot open ' + baseName(parsed.file) + ': ' + ((r && r.error) || 'unreadable') + (/^\\\\/.test(parsed.file) ? ' (is the network share reachable?)' : '');
+            errorLine.textContent = msg;
+            try { wrap.classList.add('nv-failed'); const k = dmSlotOf(v); if (k >= 0) wdMarkProblem(k, 'media', msg); } catch (e) {}
+            return;
+          }
           if (!v.isConnected) return;
           v.src = r.url;
           if (pv) pv.src = r.url;
