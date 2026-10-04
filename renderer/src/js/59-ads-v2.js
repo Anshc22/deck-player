@@ -198,12 +198,12 @@
     const sum = (f) => h.filter(f).reduce((a, x) => a + x.dur, 0);
     const today = sum(x => x.ts >= day.getTime()), tw = sum(x => x.platform === 'twitch'), yt = sum(x => x.platform === 'youtube');
     const bd = msModal('adModal', '<h2>Ad history</h2><p class="hint">Every ad Deck muted in the Twitch and YouTube players. Only the sound is affected — nothing is skipped or blocked.</p>' +
-      '<div class="ad-sum"><span><b>' + h.length + '</b> ads</span><span><b>' + fmtTime(Math.round(today)) + '</b> today</span><span><b>' + fmtTime(Math.round(tw)) + '</b> Twitch</span><span><b>' + fmtTime(Math.round(yt)) + '</b> YouTube</span></div>' +
+      '<div class="ad-sum"><span><b>' + h.length + '</b> ' + (h.length === 1 ? 'ad' : 'ads') + ' muted</span><span>Muted today <b>' + fmtTime(Math.round(today)) + '</b></span><span>Twitch <b>' + fmtTime(Math.round(tw)) + '</b></span><span>YouTube <b>' + fmtTime(Math.round(yt)) + '</b></span></div>' +
       '<div class="ev-list">' + (h.length ? h.slice(0, 120).map(x => '<div class="ev-row"><span class="ev-ph">' + (x.platform === 'twitch' ? 'TV' : '▶') + '</span><div class="ev-m"><b></b><span>' + new Date(x.ts).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' · ' + escHtml(x.level || 'normal') + '</span></div><div class="ev-cd">' + x.dur + ' s</div></div>').join('') : '<div class="ms-empty">No ads muted yet.</div>') + '</div>' +
-      '<div class="actions"><button type="button" id="adClear">Clear history</button><button type="button" class="primary" id="adClose">Close</button></div>', 'ms-modal');
+      '<div class="actions"><button type="button" class="danger" id="adClear"' + (h.length ? '' : ' disabled') + '>Clear history…</button><button type="button" id="adClose">Close</button></div>', 'ms-modal');
     bd.querySelectorAll('.ev-row b').forEach((b, j) => { b.textContent = h[j].label || h[j].platform; });
     bd.querySelector('#adClose').addEventListener('click', () => bd.remove());
-    bd.querySelector('#adClear').addEventListener('click', () => { try { localStorage.removeItem(ADH_KEY); } catch (e) {} bd.remove(); adOpenHistory(); });
+    bd.querySelector('#adClear').addEventListener('click', () => { deckConfirm('Clear ad history?', 'The list of ads Deck has seen is deleted.', 'Clear').then((ok) => { if (!ok) return; try { localStorage.removeItem(ADH_KEY); } catch (e) {} bd.remove(); adOpenHistory(); }); });
     return bd;
   }
   // Settings.

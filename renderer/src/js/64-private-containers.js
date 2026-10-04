@@ -131,18 +131,18 @@
       body.innerHTML = '';
       for (const p of plats) {
         const sec = document.createElement('div');
-        sec.innerHTML = '<div class="menu-group-label">' + ({ twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick' }[p] || p) + '</div><div class="ev-list"></div><div class="row" style="gap:6px;margin-top:4px"><input type="text" placeholder="new container name…" autocomplete="off" style="flex:1"><button type="button">Add</button></div>';
+        sec.innerHTML = '<div class="menu-group-label">' + ({ twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick' }[p] || p) + '</div><div class="ev-list"></div><div class="row" style="gap:6px;margin-top:4px"><input type="text" placeholder="New container name" autocomplete="off" style="flex:1"><button type="button">Add</button></div>';
         const list = sec.querySelector('.ev-list');
         for (const n of lfContNames(p)) {
           const row = document.createElement('div');
           row.className = 'nch-row';
           row.dataset.p = p; row.dataset.n = n;
           row.innerHTML = '<b></b><em class="lp-s">…</em><span class="tg-sp"></span>' +
-            (n === 'main' ? '<span class="hint">the session embeds play in</span>' :
+            (n === 'main' ? '' :
               '<button type="button" data-a="login">Sign in</button><button type="button" data-a="use">Use in players</button><button type="button" data-a="save">Save here</button><button type="button" data-a="clear">Clear</button><button type="button" data-a="del">×</button>');
-          row.querySelector('b').textContent = (n === 'main' ? 'main session' : n);
+          row.querySelector('b').textContent = (n === 'main' ? 'Main session' : n);
           list.appendChild(row);
-          lfContCount(p, n).then(c => { try { row.querySelector('em').textContent = c == null ? '' : c + ' cookies'; } catch (e) {} });
+          lfContCount(p, n).then(c => { try { row.querySelector('em').textContent = (c == null ? '' : (n === 'main' ? '— ' : '') + c + ' cookie' + (c === 1 ? '' : 's')) + (n === 'main' ? (c == null ? '' : ' · ') + 'used by embedded players' : ''); } catch (e) {} });
         }
         const inp = sec.querySelector('input');
         sec.querySelector('button').addEventListener('click', () => {
@@ -213,7 +213,7 @@
     try {
       const menu = document.getElementById('moreMenu');
       if (menu && !menu.querySelector('#lfPrivBtn')) {
-        [['lfPrivBtn', 'Private slot: on / off…', () => { lfPrivateSet(activeSlot, !(slots[activeSlot] && slots[activeSlot].private)); errorLine.textContent = slots[activeSlot] && slots[activeSlot].private ? 'Slot ' + (activeSlot + 1) + ' is private — no history, resume, stats or chat logs.' : 'Slot ' + (activeSlot + 1) + ' is no longer private.'; }],
+        [['lfPrivBtn', 'Private slot: on / off', () => { lfPrivateSet(activeSlot, !(slots[activeSlot] && slots[activeSlot].private)); errorLine.textContent = slots[activeSlot] && slots[activeSlot].private ? 'Slot ' + (activeSlot + 1) + ' is private — no history, resume, stats or chat logs.' : 'Slot ' + (activeSlot + 1) + ' is no longer private.'; }],
          ['lfContBtn', 'Cookie containers: separate sign-ins…', () => lfContOpen()]].forEach(([id, t, fn]) => {
           const b = document.createElement('button'); b.type = 'button'; b.id = id; b.setAttribute('data-dm', '1'); b.textContent = t; b.addEventListener('click', fn); menu.appendChild(b);
         });

@@ -195,40 +195,44 @@
     try { if (deckHelpPanelEl) deckHelpPanelEl.remove(); } catch (e) {}
     deckHelpPanelEl = null;
   }
+  // One row per command: [syntax, what it does].
+  const DECK_CMD_ROWS = [
+    ['/mute N', 'Mute slot N'], ['/unmute N', 'Unmute slot N'],
+    ['/mute-all · /unmute-all', 'Mute or unmute every slot'],
+    ['/solo N · /solo off', 'Hear only slot N'],
+    ['/focus N · /focus off', 'Make slot N big'],
+    ['/theater [N] · /theater off', 'Theater mode for a slot'],
+    ['/layout 4', 'Set the number of slots'],
+    ['/grid reset|handles', 'Reset the grid or show resize handles'],
+    ['/swap A B · /move A B', 'Swap or move streams between slots'],
+    ['/retry N', 'Reload slot N'], ['/undo', 'Reopen the last closed stream'],
+    ['/clear', 'Stop every slot'], ['/mini', 'Toggle the mini player'],
+    ['/pip [N] [chat]', 'Picture-in-picture for slot N (or its chat)'],
+    ['/pip-follow on|off|auto', 'PiP follows the active (or loudest) slot'],
+    ['/pip-close', 'Close every PiP window'],
+    ['/syncseek 120', 'Seek every slot to 120 s'],
+    ['/dvr pause|resume|live', 'Pause, resume or jump to live'],
+    ['/theme next|<name>', 'Change the theme'],
+    ['/density compact|auto', 'Interface density'],
+    ['/font 110', 'Interface text size in %'],
+    ['/accent #ff8844|reset', 'Accent color'],
+    ['/sleep 30 · /sleep off', 'Sleep timer in minutes'],
+    ['/preset save NAME · /preset NAME', 'Save or load a slot preset'],
+    ['/wall · /control', 'Video wall or control window'],
+    ['/window left|right|center', 'Snap the window'],
+    ['/window maximize|restore', 'Maximize or restore the window'],
+    ['/shortcuts · /help', 'Shortcuts page or this list'],
+    ['/private [N|off]', 'No history, resume or stats for that slot']
+  ];
   function deckShowHelpPanel() {
     deckCloseHelpPanel();
-    const box = document.createElement('div');
-    box.className = 'slot-popup';
-    box.id = 'deckHelpPanel';
-    box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:520;' +
-      'width:min(560px,92vw);max-height:min(72vh,600px);overflow:auto';
-    const title = document.createElement('div');
-    title.className = 'slot-popup-title';
-    title.textContent = 'URL-bar commands';
-    const body = document.createElement('div');
-    body.style.cssText = 'font:12px/1.9 var(--font-mono);color:var(--text-dim);white-space:pre-wrap';
-    body.textContent = deckCommandHelp();
-    const hint = document.createElement('div');
-    hint.className = 'slot-popup-note';
-    hint.textContent = 'Type any of these in the URL bar (or Ctrl+K) and press Play. Alt+= opens the shortcuts page.';
-    const row = document.createElement('div');
-    row.className = 'slot-popup-row';
-    row.style.marginTop = '10px';
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.textContent = 'Close';
-    close.className = 'pin-btn';
-    close.addEventListener('click', deckCloseHelpPanel);
-    row.appendChild(close);
-    box.appendChild(title);
-    box.appendChild(body);
-    box.appendChild(hint);
-    box.appendChild(row);
-    box.addEventListener('mousedown', (e) => e.stopPropagation());
-    box.addEventListener('click', (e) => e.stopPropagation());
-    document.body.appendChild(box);
-    deckHelpPanelEl = box;
-    return box;
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const bd = msModal('deckHelpPanel', '<h2>URL-bar commands</h2><p class="hint">Type any of these in the URL bar (or Ctrl+K) and press Play. Alt+= opens the shortcuts page.</p>' +
+      '<div class="cmd-list">' + DECK_CMD_ROWS.map(([c, d]) => '<code>' + esc(c) + '</code><span>' + esc(d) + '</span>').join('') + '</div>' +
+      '<div class="actions"><button type="button" id="deckHelpClose">Close</button></div>', 'ms-modal cmd-modal');
+    bd.querySelector('#deckHelpClose').addEventListener('click', deckCloseHelpPanel);
+    deckHelpPanelEl = bd;
+    return bd;
   }
   function deckRunCommand(raw) {
     const line = String(raw || '').trim();

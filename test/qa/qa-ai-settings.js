@@ -124,7 +124,7 @@ const results = []; const check = (n, ok, d) => { results.push(!!ok); console.lo
   // Settings search sees the AI section.
   await D(() => { document.getElementById('settingsBtn').click(); });
   await page.waitForTimeout(500);
-  check('AI section in dialog', await D(() => { const secs = Array.from(document.querySelectorAll('#settingsModal .settings-section')); return secs.some(s => /AI \(/.test(s.textContent)); }));
+  check('AI section in dialog', await D(() => { const secs = Array.from(document.querySelectorAll('#settingsModal .settings-section')); return secs.some(s => /^AI\b/.test((s.textContent || '').trim())); }));
 
   check('No page errors', errs.length === 0, errs.slice(0, 3).join(' // '));
   const failed = results.filter(r => !r).length;

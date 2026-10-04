@@ -903,7 +903,7 @@
   const PL = { rec: null };
   const XF = { on: null };
   const plHolder = document.createElement('div');
-  plHolder.id = 'pbPreload';
+  plHolder.id = 'pbPreloadHolder';
   plHolder.setAttribute('aria-hidden', 'true');
   document.body.appendChild(plHolder);
   function plOn() { return pbGet('deck_preload_next', '1') === '1'; }

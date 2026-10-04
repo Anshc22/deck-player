@@ -215,6 +215,8 @@
     const lb = bar.querySelector('#cpLogBtn');
     lb.classList.toggle('on', cpLogOn());
     lb.title = cpLogOn() ? 'Logging live chats to disk — click to stop (' + CP.logCount + ' lines this session)' : 'Log the live chats to disk (day-logs)';
+    // Icon-only tools (including ones other packs add) need an accessible name.
+    bar.querySelectorAll('.cp-tools button').forEach((b) => { const t = (b.title || '').split(/ — |:/)[0].trim(); if (t && b.getAttribute('aria-label') !== t) b.setAttribute('aria-label', t); });
   }
   setInterval(cpPaintBar, 1500);
   try { cpBarEnsure(); cpPaintBar(); } catch (e) {}
@@ -225,10 +227,10 @@
     const favOpts = '<option value="all">All chats</option>' + favorites.map((f) => { const k = cpScopeKey(f.url); if (!k) return ''; let opt = String(f.label || f.url).replace(/^(YouTube|Twitch|Kick)\s*·\s*/, '').slice(0, 30); try { if (typeof deckFriendlyLabel === 'function') opt = deckFriendlyLabel(f.url, opt); } catch (e) {} return '<option value="' + escHtml(k) + '">' + escHtml(opt) + '</option>'; }).join('');
     const bd = msModal('mnModal', '<h2>Mentions &amp; keywords</h2><p class="hint">Messages that match are highlighted, and can pop a toast, ping and be <b>read aloud</b>. Rules can be plain text or regular expressions, for every chat or for one favorite’s chat only. (The “highlight words” box under the chat still works too.)</p>' +
       '<label>Your names (mentions of these — with or without @ — always count)</label><input type="text" id="mnNames" placeholder="e.g. mynick, my_other_nick" autocomplete="off" style="width:100%">' +
-      '<div class="mn-rules" id="mnRules"></div><div class="mn-add"><input type="text" id="mnPat" placeholder="pattern — e.g. giveaway   or   /\\b(drop|code)s?\\b/" autocomplete="off"><select id="mnScope">' + favOpts + '</select><button type="button" id="mnAdd" class="primary">Add rule</button></div>' +
-      '<div class="settings-section">Read aloud</div><div class="row"><label for="mnVoice">Voice</label><select id="mnVoice"><option value="">System default</option></select><label for="mnRate">Speed</label><input type="range" id="mnRate" min="0.6" max="2" step="0.1" style="max-width:120px"><span id="mnRateV"></span><label class="mp-t"><input type="checkbox" id="mnSpeakNames"> say who wrote it</label></div>' +
+      '<div class="mn-rules" id="mnRules"></div><div class="mn-add"><input type="text" id="mnPat" placeholder="Word or /regex/" autocomplete="off"><select id="mnScope">' + favOpts + '</select><button type="button" id="mnAdd" class="primary">Add rule</button></div>' +
+      '<div class="settings-section">Read aloud</div><div class="row"><label for="mnVoice">Voice</label><select id="mnVoice"><option value="">System default</option></select><label for="mnRate">Speed</label><input type="range" id="mnRate" min="0.6" max="2" step="0.1" style="max-width:120px"><span id="mnRateV"></span><label class="mp-t"><input type="checkbox" id="mnSpeakNames"> Say who wrote it</label></div>' +
       '<div class="row"><input type="text" id="mnTest" placeholder="Test a message against the rules…" autocomplete="off" style="flex:1"><button type="button" id="mnTestBtn">Test</button><button type="button" id="mnSpeakTest">Speak sample</button></div><div class="hint" id="mnTestOut"></div>' +
-      '<div class="actions"><button type="button" class="primary" id="mnClose">Done</button></div>', 'ms-modal');
+      '<div class="actions"><button type="button" id="mnClose">Done</button></div>', 'ms-modal');
     const $ = (id) => bd.querySelector('#' + id);
     $('mnNames').value = (o.names || []).join(', ');
     const voices = () => { try { return speechSynthesis.getVoices(); } catch (e) { return []; } };
@@ -243,6 +245,7 @@
     };
     paint();
     const persist = () => { o.names = $('mnNames').value.split(',').map(s => s.trim()).filter(Boolean); o.tts = { voice: $('mnVoice').value, rate: +$('mnRate').value, max: 140, speakNames: $('mnSpeakNames').checked }; mnSave(o); };
+    $('mnRate').addEventListener('input', () => { $('mnRateV').textContent = $('mnRate').value + '×'; });
     ['mnNames', 'mnVoice', 'mnRate', 'mnSpeakNames'].forEach(id => $(id).addEventListener('change', () => { $('mnRateV').textContent = $('mnRate').value + '×'; persist(); }));
     $('mnRules').addEventListener('click', (e) => { const row = e.target.closest('.mn-row'); if (!row) return; const j = +row.dataset.j; if (e.target.closest('[data-del]')) o.rules.splice(j, 1); else if (e.target.dataset.f) o.rules[j][e.target.dataset.f] = e.target.checked; persist(); paint(); });
     const add = () => {
@@ -456,11 +459,11 @@
   setTimeout(() => { try { if (window.deck && window.deck.chatLogPrune) window.deck.chatLogPrune(parseInt(cpGet('deck_chatlog_keep', '60'), 10) || 60); } catch (e) {} }, 20000);
   async function lgOpen() {
     const bd = msModal('lgModal', '<h2>Chat logs</h2><p class="hint">Live chats Deck read while logging was on — one file per day. Search a day, or every day at once. Regex works: <code>/pattern/</code>.</p>' +
-      '<div class="lg-top"><input type="search" id="lgQ" placeholder="Search text, user or channel…" autocomplete="off"><select id="lgPlat"><option value="">All platforms</option><option value="twitch">Twitch</option><option value="youtube">YouTube</option><option value="kick">Kick</option></select><select id="lgCh"><option value="">All channels</option></select><label class="mp-t"><input type="checkbox" id="lgAll"> all days</label></div>' +
+      '<div class="lg-top"><input type="search" id="lgQ" placeholder="Search text, user or channel…" autocomplete="off"><select id="lgPlat"><option value="">All platforms</option><option value="twitch">Twitch</option><option value="youtube">YouTube</option><option value="kick">Kick</option></select><select id="lgCh"><option value="">All channels</option></select><label class="mp-t"><input type="checkbox" id="lgAll"> All days</label></div>' +
       '<div class="lg-body"><div class="lg-days" id="lgDays"></div><div class="lg-rows" id="lgRows"></div></div>' +
-      '<div class="row"><span class="hint" id="lgInfo" style="margin:0;flex:1"></span><label for="lgKeep">Keep</label><select id="lgKeep"><option value="7">7 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="365">1 year</option></select>' +
-      '<label class="mp-t"><input type="checkbox" id="lgOn"> log live chats</label></div>' +
-      '<div class="actions"><button type="button" id="lgReveal">Show file</button><button type="button" id="lgDel">Delete this day</button><button type="button" class="primary" id="lgClose">Close</button></div>', 'ms-modal lg-modal');
+      '<div class="row lg-opts"><span class="hint" id="lgInfo" style="margin:0;flex:1"></span><label for="lgKeep">Keep</label><select id="lgKeep"><option value="7">7 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="365">1 year</option></select>' +
+      '<label class="mp-t"><input type="checkbox" id="lgOn"> Log live chats</label></div>' +
+      '<div class="actions"><button type="button" id="lgReveal">Show file</button><button type="button" class="danger" id="lgDel">Delete this day</button><button type="button" id="lgClose">Close</button></div>', 'ms-modal lg-modal');
     const $ = (id) => bd.querySelector('#' + id);
     let day = null;
     $('lgKeep').value = cpGet('deck_chatlog_keep', '60'); $('lgKeep').addEventListener('change', () => cpPut('deck_chatlog_keep', $('lgKeep').value));
@@ -471,13 +474,14 @@
     // Nothing logged yet: one centred empty state with the switch right in it.
     if (!days.length) {
       bd.querySelector('.lg-body').innerHTML = '<div class="lg-empty"><b>No chat logs yet</b><span>Deck saves live chats to disk while logging is on — one file per day, searchable here.</span><button type="button" class="primary" id="lgStart">Start logging live chats</button></div>';
-      ['lgQ', 'lgPlat', 'lgCh', 'lgAll', 'lgReveal', 'lgDel'].forEach(id => { const el = $(id); if (el) el.disabled = true; });
+      // Nothing to search or keep yet: hide the filter and retention rows instead of greying them out.
+      ['.lg-top', '.lg-opts', '#lgReveal', '#lgDel'].forEach(sel => { const el = bd.querySelector(sel); if (el) el.hidden = true; });
       const st = bd.querySelector('#lgStart');
       if (st) { if (cpLogOn()) { st.textContent = 'Logging is on — chats appear here as they arrive'; st.disabled = true; } st.addEventListener('click', () => { cpLogToggle(true); $('lgOn').checked = true; st.textContent = 'Logging is on — chats appear here as they arrive'; st.disabled = true; }); }
       try { $('lgClose').addEventListener('click', () => bd.remove()); } catch (e) {}
       return;
     }
-    $('lgDays').innerHTML = days.length ? days.map(x => '<button type="button" class="ms-src" data-d="' + x.day + '"><span>' + x.day + '</span><em>' + (x.size > 1048576 ? (x.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(x.size / 1024)) + ' KB') + '</em></button>').join('') : '<div class="ms-empty">No logs yet. Turn on “log live chats” (or ● Log in the chat header) while a live chat is loaded.</div>';
+    $('lgDays').innerHTML = days.length ? days.map(x => '<button type="button" class="ms-src" data-d="' + x.day + '"><span>' + x.day + '</span><em>' + (x.size > 1048576 ? (x.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(x.size / 1024)) + ' KB') + '</em></button>').join('') : '<div class="ms-empty">No logs yet. Turn on “Log live chats” (or ● Log in the chat header) while a live chat is loaded.</div>';
     const esc = (s) => escHtml(String(s));
     const run = async () => {
       const q = $('lgQ').value.trim();
@@ -497,7 +501,7 @@
     $('lgQ').addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 250); });
     ['lgPlat', 'lgCh', 'lgAll'].forEach(id => $(id).addEventListener('change', run));
     $('lgReveal').addEventListener('click', () => window.deck.chatLogReveal(day));
-    $('lgDel').addEventListener('click', async () => { if (!day || !window.confirm('Delete the chat log of ' + day + '?')) return; await window.deck.chatLogDelete(day); bd.remove(); lgOpen(); });
+    $('lgDel').addEventListener('click', async () => { if (!day || !(await deckConfirm('Delete the chat log of ' + day + '?', 'Every line Deck saved for that day is removed from disk.', 'Delete'))) return; await window.deck.chatLogDelete(day); bd.remove(); lgOpen(); });
     $('lgClose').addEventListener('click', () => bd.remove());
     if (days[0]) { day = days[0].day; const b = $('lgDays').querySelector('[data-d]'); if (b) b.classList.add('on'); run(); }
     return bd;

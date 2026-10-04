@@ -23,7 +23,7 @@ const results = []; const check = (n, ok, d) => { results.push(!!ok); console.lo
   await page.waitForFunction(() => { const x = __deck25.plInfo(0); return x && x.bridge && x.t > 1; }, null, { timeout: 25000 }).catch(() => {});
 
   // 1. AUD → audio menu.
-  await page.evaluate(() => { const b = Array.from(document.querySelectorAll('.nv-bar button')).find(x => x.textContent === 'AUD'); b.click(); });
+  await page.evaluate(() => { const b = Array.from(document.querySelectorAll('.nv-bar button')).find(x => x.classList.contains('nv-aud')); b.click(); });
   await page.waitForTimeout(400);
   const aud = await page.evaluate(() => { const m = document.querySelector('.px-aud'); return m ? { tracks: Array.from(m.querySelectorAll('.px-trk')).map(b => b.textContent), note: (m.querySelector('.px-note') || {}).textContent || '' } : null; });
   check('AUD opens the audio menu (one AC-3 track, says why ffmpeg)', aud && aud.tracks.length === 1 && /AC-3/.test(aud.tracks[0]) && /ffmpeg/.test(aud.note), JSON.stringify(aud));
@@ -31,7 +31,7 @@ const results = []; const check = (n, ok, d) => { results.push(!!ok); console.lo
   await page.evaluate(() => { const r = document.querySelector('.px-aud [data-px="vol"]'); r.value = 150; r.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.px-aud [data-ad="50"]').click(); document.querySelector('.px-aud [data-ad="50"]').click(); });
   const vs = await page.evaluate(() => ({ v: __deck25.plVolState(0), d: document.querySelector('.px-aud .pl-m-step b').textContent }));
   check('Menu volume goes past 100 % and audio delay steps', Math.abs(vs.v.boost - 1.5) < 0.01 && /100 ms/.test(vs.d), JSON.stringify(vs));
-  await page.evaluate(() => { const b = Array.from(document.querySelectorAll('.nv-bar button')).find(x => x.textContent === 'AUD'); b.click(); });
+  await page.evaluate(() => { const b = Array.from(document.querySelectorAll('.nv-bar button')).find(x => x.classList.contains('nv-aud')); b.click(); });
   check('AUD again closes the menu', await page.evaluate(() => !document.querySelector('.px-aud')));
 
   // 2. Subtitle style.

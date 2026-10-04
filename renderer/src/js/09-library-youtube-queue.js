@@ -785,6 +785,23 @@
     document.body.classList.toggle('queue-hidden');
     renderQueue();
   });
+  // Hidden, the queue folds to a thin "Queue ›" handle, so it can come back
+  // from where it was (not only from More ▸ Media queue).
+  try {
+    const qp = document.getElementById('queuePanel');
+    if (qp && !qp.querySelector('.q-hidden-handle')) {
+      const h = document.createElement('button');
+      h.type = 'button';
+      h.className = 'q-hidden-handle';
+      h.title = 'Show the media queue';
+      h.setAttribute('aria-label', 'Show the media queue');
+      h.innerHTML = '<span>Queue</span><b aria-hidden="true">›</b>';
+      // Icons are defined in a later part: add it once boot has run.
+      setTimeout(() => { try { h.insertAdjacentHTML('afterbegin', deckIcon('queue')); } catch (e) {} }, 0);
+      h.addEventListener('click', (e) => { e.stopPropagation(); document.body.classList.remove('queue-hidden'); renderQueue(); });
+      qp.insertBefore(h, qp.firstChild);
+    }
+  } catch (e) {}
   // Queue tools ⋯ popup: the q-tools row donates its buttons at startup
   // (handlers ride along — nodes are moved, not rebuilt).
   function deckCloseQueueTools() {

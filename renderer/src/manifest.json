@@ -28,6 +28,10 @@
     "css/23-player-extras.css",
     "css/24-player-chrome.css",
     "css/25-round6.css",
+    "css/26-ui-audit.css",
+    "css/27-audit-settings.css",
+    "css/28-audit-dialogs.css",
+    "css/29-audit-player.css",
     "html/10-body-header-menu.html",
     "html/11-stage-queue-slots-chat.html",
     "html/12-panels-controls-library.html",
@@ -154,6 +158,7 @@
     "js/111-player-chrome.js",
     "js/112-round6.js",
     "js/113-upnext-ranker.js",
+    "js/114-ui-audit.js",
     "js/99-iife-close.js",
     "html/99-end.html"
   ]

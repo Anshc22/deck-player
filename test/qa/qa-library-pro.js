@@ -95,7 +95,8 @@ const results = []; const check = (n, ok, d) => { results.push(!!ok); console.lo
   await page.waitForTimeout(500);
   const afterDup = await D(() => window.__deck25.listsSummary());
   check('“Remove duplicates” drops the second copy', afterDup.fav === before.fav - 1, JSON.stringify(before) + ' → ' + JSON.stringify(afterDup));
-  await page.click('#hlSel');
+  // Prune is disabled until something is selected (offline, the scan finds nothing).
+  if (!(await page.$eval('#hlSel', b => b.disabled))) await page.click('#hlSel');
   await page.waitForTimeout(600);
   const after = await D(() => window.__deck25.listsSummary());
   const urls = await D(() => window.__deck25.libCollect().map(e => e.url));

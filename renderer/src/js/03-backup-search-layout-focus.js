@@ -402,23 +402,23 @@
     pop.className = 'slot-popup layout-popup';
     try {
       const r = layoutToggle.getBoundingClientRect();
-      pop.style.width = '210px';
+      pop.style.width = '260px';
       if (r.width > 0 && r.height > 0) {
-        pop.style.left = Math.max(8, Math.min(window.innerWidth - 222, r.left)) + 'px';
+        pop.style.left = Math.max(8, Math.min(window.innerWidth - 272, r.left)) + 'px';
         pop.style.top = (r.bottom + 6) + 'px';
       } else {
         // Header hidden (mini player): open above the mini transport bar.
         const bar = document.querySelector('.mini-transport');
         const br = bar ? bar.getBoundingClientRect() : null;
-        pop.style.left = Math.max(8, Math.round(window.innerWidth / 2 - 105)) + 'px';
+        pop.style.left = Math.max(8, Math.round(window.innerWidth / 2 - 130)) + 'px';
         pop.style.top = Math.max(8, (br && br.height ? br.top : window.innerHeight) - 130) + 'px';
       }
     } catch (err) {}
-    let html = '<div class="slot-popup-title">Slots</div><div class="slot-popup-opts">';
+    let html = '<div class="slot-popup-title">Streams</div><div class="slot-popup-opts">';
     [1, 2, 4, 6, 9].forEach(n => {
       html += '<button type="button" data-n="' + n + '"' + (n === layoutCount ? ' class="on"' : '') + '>' + n + '</button>';
     });
-    html += '</div><div class="slot-popup-note">Manual choice ends auto-fit.</div>';
+    html += '</div><div class="slot-popup-note">Picking a number turns off automatic slot count.</div>';
     pop.innerHTML = html;
     pop.querySelectorAll('button[data-n]').forEach(b => b.addEventListener('click', (ev) => {
       try { ev.stopPropagation(); } catch (err) {}

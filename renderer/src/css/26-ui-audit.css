@@ -1,0 +1,44 @@
+  /* ═══ UI audit (114): shared dialog, toast and overlay fixes ═══ */
+  /* Every dialog gets a close × in its top-right corner. */
+  .modal { position: relative; }
+  .modal > .modal-x { position: absolute; top: 12px; right: 12px; z-index: 6; width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text-dim); font-size: 20px; line-height: 1; cursor: pointer; }
+  .modal:has(> .modal-x) > h2, .modal:has(> .modal-x) > :is(.hs-head, .vb-head):first-of-type { padding-right: 36px; }
+  .modal > .modal-x:hover { color: var(--text); border-color: var(--line); background: var(--bg-inset); }
+  .modal > .modal-x:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  #settingsModal .set-shell > .modal-x { position: absolute; top: 12px; right: 14px; z-index: 8; width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text-dim); font-size: 20px; line-height: 1; cursor: pointer; }
+  #settingsModal .set-shell > .modal-x:hover { color: var(--text); border-color: var(--line); background: var(--bg-inset); }
+  #settingsModal .set-shell { position: relative; }
+  #settingsModal .settings-search-wrap { padding-right: 56px; }
+  /* Main action is orange wherever it sits in a dialog; destructive is red. */
+  .modal button.primary { background: var(--tally); color: #1a0d08; border: 0; font-weight: 600; }
+  .modal button.primary:disabled { opacity: .45; cursor: default; }
+  .modal button.danger, .fx-modal-btn.danger { color: #ff7b72; border-color: color-mix(in srgb, #ff7b72 45%, var(--line)); }
+  .modal button.danger:hover:not(:disabled), .fx-modal-btn.danger:hover { background: color-mix(in srgb, #ff7b72 14%, var(--bg-inset)); border-color: #ff7b72; color: #ff9b94; }
+  .modal button:disabled, .modal .actions button:disabled { opacity: .45 !important; cursor: default; }
+  /* Inline form rows: labels hug their text so fields line up (Settings keeps its own layout). */
+  .modal-backdrop:not(#settingsModal) .modal .row { flex-wrap: wrap; }
+  .modal-backdrop:not(#settingsModal) .modal .row > label { flex: 0 0 auto; }
+  .modal-backdrop:not(#settingsModal) .modal .row > label:only-child, .modal-backdrop:not(#settingsModal) .modal .row > label:has(> input[type=checkbox]) { flex: 1 1 auto; }
+
+  /* Toasts: bottom-right, clear of the header, More menu and chat controls. */
+  #deckToasts { top: auto !important; bottom: 16px; right: 16px; }
+  #deckToasts .deck-toast { background: var(--bg-raised); }
+  #deckToasts.ghost .deck-toast.in { opacity: .3; }
+
+  /* Header bandwidth pill: neutral; amber only when a stream's bandwidth is low. */
+  #netPill[hidden] { display: none !important; }
+  #netPill.net-low { color: #e3b341; border-color: color-mix(in srgb, #e3b341 55%, var(--line)); }
+
+  /* PRIVATE badge sat on the player bar's buttons: top centre instead. */
+  .priv-pill { top: 10px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); }
+  /* Level meter sat on the bar's ⏮ button: lift it above the bar. */
+  .screen-frame.has-nvbar .slot-meter { bottom: 64px; }
+
+  /* Audio-only: an error card fits the slim strip instead of spilling over it. */
+  .slot-offline { overflow: auto; }
+  .players.audio-only .slot-offline { flex-direction: row; gap: 10px; padding: 4px 10px; inset: 4px; overflow: hidden; }
+  .players.audio-only .slot-offline :is(.so-msg, .so-hints) { display: none; }
+  /* …and the empty stage below the strips says what's going on. */
+  .players.audio-only::after { content: 'Audio-only mode: videos are hidden. Turn it off in More ▾ › Audio-only.'; grid-column: 1 / -1; justify-self: center; margin-top: 18px; font-size: 12.5px; color: var(--text-faint); }
+  /* Toasts step aside while the More menu is open (it reaches the corner). */
+  body:has(#moreMenu.open) #deckToasts { opacity: 0; }

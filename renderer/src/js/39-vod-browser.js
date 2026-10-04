@@ -833,12 +833,13 @@
     const selN = vbSelList().length;
     $('.vb-status').innerHTML = deckVB.err ? '<span class="vb-err">' + escHtml(deckVB.err) + '</span>' :
       escHtml(vis.length + (deckVB.done ? '' : '+') + ' video' + (vis.length === 1 ? '' : 's') + ' · ' + rangeTxt + (deckVB.sort === 'random' ? ' · random order' : '')) +
-      (newCount ? ' · <b class="vb-newcount">' + newCount + ' new</b>' : '') + (deckVB.platform === 'all' ? ' · from ' + (selN ? selN + ' selected channel' + (selN === 1 ? '' : 's') : vbAllChannels().length + ' channels') + (deckVB.allErr ? ' · <span class="vb-err">' + escHtml(deckVB.allErr) + '</span>' : '') : '') + (deckVB.loading ? ' · loading…' : '');
+      (newCount ? ' · <b class="vb-newcount">' + newCount + ' new</b>' : '') + (deckVB.platform === 'all' ? ' · from ' + (selN ? selN + ' selected channel' + (selN === 1 ? '' : 's') : vbAllChannels().length + ' channel' + (vbAllChannels().length === 1 ? '' : 's')) + (deckVB.allErr ? ' · <span class="vb-err">' + escHtml(deckVB.allErr) + '</span>' : '') : '') + (deckVB.loading ? ' · loading…' : '');
     if (deckVB.sort === 'random' && deckVB.loading && !deckVB.done) {
       grid.innerHTML = '<p class="vb-hint vb-randload">' + deckIcon('shuffle') + ' Loading every video in ' + rangeTxt + ' to pick from… (' + deckVB.items.length + ' so far)</p>';
       return;
     }
     vis.slice(deckVB.page * VB_PAGE, (deckVB.page + 1) * VB_PAGE).forEach(v => grid.appendChild(vbCard(v)));
+    if (!vis.length && !deckVB.loading && !deckVB.err && deckVB.platform === 'all' && !vbAllChannels().length) { $('.vb-status').textContent = ''; grid.innerHTML = '<p class="vb-hint">You don\u2019t follow any channels yet — ★ a channel, or search / paste one above.</p>'; return; }
     if (!vis.length && !deckVB.loading && !deckVB.err) grid.innerHTML = '<p class="vb-hint">Nothing in ' + rangeTxt + (deckVB.onlyNew ? ' that is new' : '') + (vbHideWatched() ? ' (watched videos hidden)' : '') + '.</p>';
     if (vis.length > VB_PAGE || !deckVB.done) {
       const mk = (label, page, dis) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'vb-pg' + (page === deckVB.page ? ' on' : ''); b.textContent = label; b.disabled = !!dis; b.addEventListener('click', () => { deckVB.page = page; vbRender(); vbEnsure(); try { grid.scrollTop = 0; } catch (e) {} }); return b; };

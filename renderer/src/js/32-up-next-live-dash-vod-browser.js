@@ -169,6 +169,20 @@
   }
   renderLiveDash = function() {
     liveDash.innerHTML = '';
+    // Heading + × so the panel says what it is and can be closed where it is.
+    var head = document.createElement('div');
+    head.className = 'dash-head';
+    head.innerHTML = '<b>Who is live?</b><button type="button" class="dash-x" title="Close" aria-label="Close Who is live?">×</button>';
+    head.querySelector('.dash-x').addEventListener('click', function() { liveDash.classList.remove('open'); try { liveDashBtn.classList.remove('active'); } catch (e) {} });
+    liveDash.appendChild(head);
+    if (!favorites.length) {
+      var empty = document.createElement('div');
+      empty.className = 'dash-empty';
+      empty.innerHTML = '<span>No favorites yet — ★ a channel to see it here and get a toast when it goes live.</span><button type="button" class="pin-btn">Browse live categories…</button>';
+      empty.querySelector('button').addEventListener('click', function() { try { catOpen(); } catch (e) {} });
+      liveDash.appendChild(empty);
+      return;
+    }
     var bar = document.createElement('div');
     bar.className = 'dash-toolbar';
     bar.innerHTML = '<input type="search" id="dashFilterInput" placeholder="Filter name / game…">' +
@@ -187,10 +201,6 @@
     var itemsEl = document.createElement('div');
     itemsEl.id = 'dashItems';
     liveDash.appendChild(itemsEl);
-    if (!favorites.length) {
-      itemsEl.innerHTML = '<div class="item">No favorites yet — ★ a channel to see it here (and get live toasts).</div>';
-      return;
-    }
     deckDashRenderItems();
   };
 

@@ -1,8 +1,8 @@
   /* ——— Playback pack ——— */
   /* Queue pre-buffer: in the viewport (so Chromium does not throttle it) but
      invisible and click-through. */
-  #pbPreload { position: fixed; left: 0; bottom: 0; width: 960px; height: 540px; opacity: 0; pointer-events: none; z-index: -1; overflow: hidden; }
-  #pbPreload iframe, #pbPreload video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  #pbPreloadHolder { position: fixed; left: 0; bottom: 0; width: 960px; height: 540px; opacity: 0; pointer-events: none; z-index: -1; overflow: hidden; }
+  #pbPreloadHolder iframe, #pbPreloadHolder video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 
   /* Shift+wheel speed: catches the wheel over embeds while Shift is held. */
   .pb-wheel { position: absolute; z-index: 7; display: none; cursor: ns-resize; border-radius: 6px; }

@@ -126,7 +126,7 @@
       row.innerHTML = [['grid', 'grid', 'Grid'], ['stack', 'text', 'Stack'], ['sidebar', 'layout', 'Sidebar']].map(([k, ic, lab]) =>
         '<button type="button" data-arr="' + k + '"' + (k === cur ? ' class="on"' : '') + ' title="' + { grid: 'Even grid', stack: 'All slots in one column (portrait monitors)', sidebar: 'Active slot big, the rest beside it' }[k] + '">' + deckIcon(ic) + ' ' + lab + '</button>').join('');
       const title = document.createElement('div');
-      title.className = 'slot-popup-title';
+      title.className = 'slot-popup-title lay-arrange-title';
       title.textContent = 'Arrangement';
       const note = n.querySelector('.slot-popup-note');
       n.insertBefore(title, note);

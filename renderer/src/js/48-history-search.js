@@ -122,7 +122,7 @@
     const all = deckHistItems();
     const list = deckHistFilter(all);
     const box = bd.querySelector('.hs-list');
-    bd.querySelector('.hs-count').textContent = list.length + ' of ' + all.length;
+    bd.querySelector('.hs-count').textContent = list.length + ' of ' + all.length + ' shown';
     box.innerHTML = '';
     if (!list.length) {
       box.innerHTML = '<p class="hint hs-empty">' + (all.length ? 'Nothing matches these filters.' : 'Nothing watched yet — videos, VODs and streams you play show up here.') + '</p>';

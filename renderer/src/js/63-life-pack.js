@@ -588,14 +588,14 @@
     const r = __deckHistOpenLf.apply(this, arguments);
     try {
       const bd = document.getElementById('histSearchModal');
-      const bar = bd && bd.querySelector('.hs-head');
-      if (bar && !bar.querySelector('#hsChat')) { // header, not the filter row: never wraps the filters
+      const bar = bd && bd.querySelector('.hs-filters');
+      if (bar && !bar.querySelector('#hsChat')) { // last item of the filter row, next to the other filters
         const lab = document.createElement('label');
         lab.className = 'hs-chat';
         lab.title = 'Also search chat day-logs for the same text';
         lab.style.cssText = 'display:flex;align-items:center;gap:4px;font-size:12px;color:var(--text-dim);white-space:nowrap;cursor:pointer;';
-        lab.innerHTML = '<input type=\"checkbox\" id=\"hsChat\"> chat';
-        var hclose = bar.querySelector('.hs-close'); bar.insertBefore(lab, hclose || null);
+        lab.innerHTML = '<input type=\"checkbox\" id=\"hsChat\"> Include chat logs';
+        bar.appendChild(lab);
         lab.querySelector('input').checked = lfBool('deck_hist_chat', false);
         lab.querySelector('input').addEventListener('change', (e) => { lfPut('deck_hist_chat', e.target.checked ? '1' : '0'); deckHistRender(); });
       }

@@ -354,8 +354,11 @@
       }
       const btn = document.getElementById('audioOnlyToggle');
       if (btn) {
-        btn.textContent = audioOnly ? 'Audio-only: ON' : 'Audio-only: off';
+        const ic = btn.querySelector(':scope > .dk-ic');
+        btn.textContent = 'Audio-only';
+        if (ic) btn.insertBefore(ic, btn.firstChild);
         btn.classList.toggle('active', audioOnly);
+        btn.setAttribute('aria-pressed', audioOnly ? 'true' : 'false');
       }
     } catch (e) {}
   }

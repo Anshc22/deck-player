@@ -502,7 +502,15 @@
     chatVisible = !!v;
     if (typeof stage !== 'undefined' && stage) stage.classList.toggle('chat-hidden', !chatVisible);
     const btn = document.getElementById('chatToggle');
-    if (btn) btn.textContent = chatVisible ? 'Hide chat' : 'Show chat';
+    // One label; the state is the pressed look (aria-pressed / .active).
+    if (btn) {
+      const ic = btn.querySelector(':scope > .dk-ic');
+      btn.textContent = 'Chat';
+      if (ic) btn.insertBefore(ic, btn.firstChild);
+      btn.classList.toggle('active', chatVisible);
+      btn.setAttribute('aria-pressed', chatVisible ? 'true' : 'false');
+      btn.title = chatVisible ? 'Chat is showing — click to hide it' : 'Chat is hidden — click to show it';
+    }
     try { localStorage.setItem('deck_chat_visible', chatVisible ? '1' : '0'); } catch (e) {}
   }
   function applyChatVisibility() { setChatVisible(chatVisible); }

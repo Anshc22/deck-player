@@ -42,16 +42,16 @@
 
   <div class="mixer-panel mix-pop" id="mixerPanel" style="display:none">
     <div class="q-head">
-      <span>AUDIO MIXER</span>
-      <span class="mixer-hint">volumes scale truly (gain) on native players; YouTube uses its volume API; live embeds are mute-only</span>
+      <span class="mix-title">Audio mixer</span>
+      <span class="mixer-hint">Volume works on local and direct videos; YouTube uses its own volume; live embeds can only be muted.</span>
       <button type="button" class="library-toggle" id="mixerReset" data-tip="Reset every slot (volume 100, centered, EQ flat, no delay) + master 100 with limiter on" data-tip-pos="below">Reset</button>
-      <button type="button" class="library-toggle" id="mixerClose" style="margin-left:0">Close</button>
+      <button type="button" class="mix-x" id="mixerClose" title="Close mixer" aria-label="Close mixer">×</button>
     </div>
     <div class="mix-row mix-master" id="mixMasterRow" data-tip="Master bus: scales every native slot through a shared clip-guard limiter (YouTube/embeds use their own volume)" data-tip-pos="below">
-      <span class="mix-label">MASTER · LIMIT</span>
+      <span class="mix-label">Master</span>
       <input type="range" class="mix-vol" id="mixMaster" min="0" max="150" step="1" value="100">
       <span class="mix-val" id="mixMasterVal">100</span>
-      <button type="button" class="mix-mono on" id="mixLimiter" data-tip="Brick-wall limiter on the master bus (-1.5 dB, 20:1)" data-tip-pos="below">LIMIT</button>
+      <button type="button" class="mix-mono on" id="mixLimiter" data-tip="Brick-wall limiter on the master bus (-1.5 dB, 20:1)" data-tip-pos="below">Limiter</button>
     </div>
     <div class="mixer-list" id="mixerList"></div>
   </div>
@@ -60,7 +60,7 @@
       <span class="lib-title">LIBRARY</span>
       <button type="button" class="library-toggle" id="libraryToggle" title="Collapse library">Collapse</button>
       <button type="button" class="library-toggle" id="presetsBtn" title="Layout presets">Presets</button>
-      <button type="button" class="library-toggle" id="syncAllBtn" title="Import Twitch follows + YouTube subs + refresh LIVE badges">Sync all</button>
+      <button type="button" class="library-toggle" id="syncAllBtn" title="Import Twitch follows and YouTube subscriptions, then refresh live badges">Sync library</button>
       <div class="library-search">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" opacity="0.5"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3-3"/></svg>
         <input type="search" id="librarySearch" placeholder="Search… try live:live game:chess" title="Filter syntax: live:live · game:chess · dur:>10m · date:2026-09" autocomplete="off">

@@ -86,9 +86,9 @@
         if (!pill) {
           const host = document.querySelector('.header-actions');
           if (!host) return;
-          pill = document.createElement('span');
-          pill.id = 'netPill'; pill.className = 'pin-btn';
-          pill.style.cursor = 'pointer';
+          pill = document.createElement('button');
+          pill.type = 'button';
+          pill.id = 'netPill'; pill.className = 'pin-btn net-pill';
           // Below the pill: beside it there's no room and the bubble clips.
           pill.setAttribute('data-tip-pos', 'below');
           pill.title = 'Measured download bandwidth — click to measure now';
@@ -101,7 +101,12 @@
         }
         const e = p4Est();
         pill.textContent = (e.bps != null && e.bps < 2e6 ? '▼ ' : '▲ ') + pfNetFmt(e.bps);
-        pill.classList.toggle('active', e.bps != null && e.bps < 2e6);
+        // Bandwidth only matters for network streams: hidden with none loaded,
+        // amber (not the orange "on" state) only when it is actually low.
+        let net = false;
+        try { net = slots.some(s => s && s.url && !(typeof deckLocalReal === 'function' && deckLocalReal(s.url)) && !/^file:/i.test(s.url)); } catch (err) {}
+        pill.hidden = !net;
+        pill.classList.toggle('net-low', net && e.bps != null && e.bps < 2e6);
         pill.title = e.src === 'hls' ? 'Measured download bandwidth (hls.js estimate, live)'
           : e.src === 'probe' ? 'Measured download bandwidth (probed ' + e.age + 's ago — click to measure now)'
           : 'Measured download bandwidth (connection downlink — click to measure now)';

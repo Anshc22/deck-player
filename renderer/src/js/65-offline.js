@@ -76,10 +76,10 @@
     let bd = document.getElementById('lfOffModal');
     if (!bd) {
       bd = msModal('lfOffModal', '<h2>Offline library</h2><p class="hint">Finished VODs and audio on this machine. Play works without a connection. <b>Auto-delete watched</b> removes a file when you finish it (unless Kept).</p>' +
-        '<div class="row" style="gap:6px"><input type="text" id="lfOffUrl" placeholder="Paste a VOD / video / .m3u8 link…" autocomplete="off" style="flex:1"><button type="button" class="primary" id="lfOffDl">Download</button><button type="button" id="lfOffSlot">This slot</button></div>' +
-        '<div class="row"><label class="mp-t"><input type="checkbox" id="lfOffAuto"> auto-delete watched</label><span class="hint" id="lfOffInfo" style="margin:0 0 0 auto"></span></div>' +
+        '<div class="row" style="gap:6px"><input type="text" id="lfOffUrl" placeholder="Paste a VOD / video / .m3u8 link…" autocomplete="off" style="flex:1"><button type="button" class="primary" id="lfOffDl">Download</button><button type="button" id="lfOffSlot">Download active slot</button></div>' +
+        '<div class="row"><label class="mp-t"><input type="checkbox" id="lfOffAuto"> Auto-delete watched</label><span class="hint" id="lfOffInfo" style="margin:0 0 0 auto"></span></div>' +
         '<div class="ev-list" id="lfOffJobs"></div><div class="ev-list" id="lfOffList"></div>' +
-        '<div class="actions"><button type="button" id="lfOffReveal">Open folder</button><button type="button" class="primary" id="lfOffClose">Close</button></div>', 'ms-modal');
+        '<div class="actions"><button type="button" id="lfOffReveal">Open folder</button><button type="button" id="lfOffClose">Close</button></div>', 'ms-modal');
       bd.querySelector('#lfOffClose').addEventListener('click', () => bd.remove());
       bd.querySelector('#lfOffReveal').addEventListener('click', () => window.deck.dlReveal(null));
       bd.querySelector('#lfOffAuto').addEventListener('change', (e) => { try { localStorage.setItem('deck_offline_autodel', e.target.checked ? '1' : '0'); } catch (err) {} });

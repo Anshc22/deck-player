@@ -213,6 +213,31 @@
   window.addEventListener('beforeunload', () => { for (let i = 0; i < MAX_SLOTS; i++) saveResumeForSlot(i, true); });
 
   // ——— OAuth UI ———
+  // Status pill + buttons that only make sense once connected (Import,
+  // Disconnect) are disabled until then; Connect turns into Reconnect….
+  function deckOAuthPaint(st) {
+    try {
+      st = st || {};
+      deckOAuthConnected = { twitch: !!st.twitch, youtube: !!st.youtube, spotify: !!st.spotify };
+      [
+        ['twitch', 'Twitch', 'twitchOAuthStatus', 'btnTwitchConnect', ['btnTwitchImport', 'btnTwitchDisconnect']],
+        ['youtube', 'YouTube', 'ytOAuthStatus', 'btnYtConnect', ['btnYtImport', 'btnYtDisconnect']],
+        ['spotify', 'Spotify', 'spOAuthStatus', 'btnSpConnect', ['btnSpDisconnect']]
+      ].forEach(([k, name, sid, cid, deps]) => {
+        const on = !!st[k];
+        const pill = document.getElementById(sid);
+        if (pill) { pill.textContent = on ? 'Connected' : 'Not connected'; pill.style.color = ''; pill.classList.add('oauth-pill'); pill.classList.toggle('on', on); }
+        const c = document.getElementById(cid);
+        if (c) { c.textContent = (on ? 'Reconnect ' : 'Connect ') + name + (on ? '…' : ''); c.classList.toggle('primary', !on); }
+        deps.forEach((id) => {
+          const b = document.getElementById(id);
+          if (!b) return;
+          b.disabled = !on;
+          b.title = on ? '' : 'Connect ' + name + ' first';
+        });
+      });
+    } catch (e) {}
+  }
   async function refreshOAuthStatus() {
     if (!window.deck || !window.deck.getOAuthStatus) return;
     try {
@@ -220,14 +245,7 @@
       const ts = document.getElementById('twitchOAuthStatus');
       const ys = document.getElementById('ytOAuthStatus');
       const ss = document.getElementById('spOAuthStatus');
-      if (ts) ts.textContent = st.twitch ? 'Connected' : 'Not connected';
-      if (ys) ys.textContent = st.youtube ? 'Connected' : 'Not connected';
-      if (ss) ss.textContent = st.spotify ? 'Connected' : 'Not connected';
-      deckOAuthConnected = { twitch: !!st.twitch, youtube: !!st.youtube, spotify: !!st.spotify };
-      const lab = (id, on, name) => { const b = document.getElementById(id); if (b) b.textContent = (on ? 'Reconnect ' : 'Connect ') + name + (on ? '…' : ''); };
-      lab('btnTwitchConnect', st.twitch, 'Twitch');
-      lab('btnYtConnect', st.youtube, 'YouTube');
-      lab('btnSpConnect', st.spotify, 'Spotify');
+      deckOAuthPaint(st);
     } catch (e) {}
     try { if (typeof refreshSpotifyPanel === 'function') refreshSpotifyPanel(); } catch (e) {}
   }

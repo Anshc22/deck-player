@@ -29,7 +29,7 @@
       const em = (function() { try { return !!effectiveMuted(i); } catch (e) { return !!s.muted; } })();
       b.textContent = em ? '🔇' : '🔊';
       b.classList.toggle('muted', em);
-      b.title = em ? (s.muted ? 'Unmute (M)' : 'Audible via Solo only — click to mute fully') : 'Mute (M) · volume and tracks are in AUD';
+      b.title = em ? (s.muted ? 'Unmute (M)' : 'Audible via Solo only — click to mute fully') : 'Mute (M) · volume and tracks are in Audio';
     });
   }
   function pcMark() {
@@ -38,7 +38,7 @@
         const on = !!(slots[i] && pcBar(i));
         f.classList.toggle('has-nvbar', on);
         const g = f.querySelector('.slot-settings-btn');
-        if (g && on) g.title = 'Slot settings: sleep, name, colour, window, audio routing (playback is on the player bar)';
+        if (g && on) g.title = 'Slot settings: sleep, name, color, window, audio routing (playback is on the player bar)';
       });
     } catch (e) {}
     pcMutePaint();
@@ -54,7 +54,7 @@
           b.type = 'button'; b.className = 'nv-mute'; b.textContent = '🔊'; b.title = 'Mute (M)';
           b.addEventListener('click', (e) => { e.stopPropagation(); const i = pcSlotOfEl(b); if (i >= 0) toggleMute(i); });
           // Before CC (the first of the audio / subtitle group), else before ⛶.
-          const cc = [...bar.querySelectorAll('button')].find(x => x.textContent === 'CC');
+          const cc = bar.querySelector('.nv-cc') || [...bar.querySelectorAll('button')].find(x => x.textContent === 'CC');
           bar.insertBefore(b, cc || bar.querySelector('button[title="Fullscreen"]') || null);
         }
       } catch (e) {}
@@ -128,6 +128,16 @@
     };
     // Swap / move: that is the ⇄ button in the slot toolbar.
     drop(pop.querySelector('[data-open-menu]') && pop.querySelector('[data-open-menu]').closest('.slot-popup-row'));
+    // A–B loop buttons say what they do; the keys go in the tooltip.
+    try {
+      const abRow = rowOf('Loop');
+      if (abRow) abRow.querySelectorAll('.slot-popup-opts > button').forEach((b) => {
+        const t = b.textContent;
+        if (/^A \(I\)/.test(t)) { b.textContent = t.replace(/^A \(I\)/, 'Set A'); b.title = 'Loop start at the current position (I)'; }
+        else if (/^B \(O\)/.test(t)) { b.textContent = t.replace(/^B \(O\)/, 'Set B'); b.title = 'Loop end at the current position — starts looping (O)'; }
+        else if (t === '×') { b.textContent = 'Clear'; }
+      });
+    } catch (e) {}
     const bar = pcBar(i);
     if (!bar) return;
     const q = rowOf('Quality');
@@ -143,7 +153,7 @@
       drop(rowOf('Up-next'));                          // ⚙ ▸ Play the next file
       drop(rowOf('Zoom')); drop(rowOf('Pan'));         // ⚙ ▸ Aspect / Crop / Zoom
       const ab = rowOf('Loop');                        // A–B points, not ⚙ ▸ Loop
-      if (ab && /A \(I\)/.test(ab.textContent)) ab.firstElementChild.textContent = 'A–B repeat';
+      if (ab && /Set A|A \(I\)/.test(ab.textContent)) ab.firstElementChild.textContent = 'A–B repeat';
     }
     pop.classList.add('pc-trim');
   }
@@ -199,6 +209,72 @@
     };
   } catch (e) {}
 
+  // ——— bar menus float against the window, not inside the (maybe short) player ———
+  // A slot can be a 96px audio-only card or a small grid tile: a menu kept
+  // inside it showed only its header. Outside fullscreen, bar menus move to
+  // <body> (the slot's .screen is a size container, so position:fixed inside
+  // it would still be clipped) and sit above their button, or below it when
+  // there is no room above, always inside the window.
+  function pcMenuWrap(m) { return m && (m._nvWrap || (m.closest && m.closest('.nv-wrap'))); }
+  function pcPlaceMenu(m) {
+    try {
+      const a = m._flAnchor;
+      if (!m.isConnected || !m.classList.contains('pl-float')) return;
+      if (!a || !a.isConnected) { m.remove(); return; }
+      const r = a.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, g = 6, edge = 8;
+      if (!r.width && !r.height) { m.remove(); return; }
+      const cap = Math.min(H * 0.7, 520);
+      const up = r.top - g - edge, down = H - r.bottom - g - edge;
+      m.style.maxHeight = cap + 'px';
+      const natural = Math.min(cap, m.scrollHeight + 2);
+      let top;
+      if (natural <= up) top = r.top - g - natural;
+      else if (natural <= down) top = r.bottom + g;
+      else if (up >= down) { m.style.maxHeight = Math.max(80, up) + 'px'; top = edge; }
+      else { m.style.maxHeight = Math.max(80, down) + 'px'; top = r.bottom + g; }
+      const w = m.offsetWidth;
+      const left = Math.max(edge, Math.min(W - w - edge, r.right - w));
+      m.style.top = Math.round(top) + 'px';
+      m.style.left = Math.round(left) + 'px';
+    } catch (e) {}
+  }
+  function pcFloat(m, anchor) {
+    try {
+      if (!m || !m.isConnected) return m;
+      const wrap = pcMenuWrap(m);
+      m._nvWrap = wrap;
+      // Not _pcAnchor: the speed slider steps on a second click instead of closing.
+      m._flAnchor = anchor || m._pcAnchor;
+      if (!m._flAnchor) return m;   // opened by script / key, no icon: stays in the player
+      // Fullscreen shows only the fullscreen element: keep the menu inside it.
+      const fs = document.fullscreenElement;
+      if (fs && wrap && (fs === wrap || fs.contains(wrap))) return m;
+      if (m.parentElement !== document.body) document.body.appendChild(m);
+      m.classList.add('pl-float');
+      pcPlaceMenu(m);
+      if (!m._pcRO) {
+        const again = () => { if (!m.isConnected) { cleanup(); return; } pcPlaceMenu(m); };
+        const onScroll = (e) => { if (!m.contains(e.target)) again(); };
+        const gone = new MutationObserver(() => { if (!m.isConnected) cleanup(); });
+        const cleanup = () => { try { m._pcRO.disconnect(); gone.disconnect(); } catch (e) {} window.removeEventListener('resize', again); window.removeEventListener('scroll', onScroll, true); };
+        m._pcRO = new ResizeObserver(again);
+        m._pcRO.observe(m);
+        window.addEventListener('resize', again);
+        window.addEventListener('scroll', onScroll, true);
+        gone.observe(document.body, { childList: true });
+      }
+    } catch (e) {}
+    return m;
+  }
+  // The bar stays up while one of its menus is open, wherever the menu sits.
+  try {
+    const __holdPc = nvBarHold;
+    nvBarHold = function(nv) {
+      if (__holdPc.apply(this, arguments)) return true;
+      try { return [...document.querySelectorAll('body > .pl-menu')].some(m => m._nvWrap === nv); } catch (e) { return false; }
+    };
+  } catch (e) {}
+
   // ——— bar ⚙ and AUD: no repeats, remember the icon that opened them ———
   try {
     const __plMenuPc = plMenu;
@@ -206,7 +282,8 @@
       const m = __plMenuPc.apply(this, arguments);
       try {
         m._pcAnchor = anchor;
-        const bar = v.closest('.nv-wrap').querySelector('.nv-bar');
+        pcFloat(m, anchor);
+        const bar = (v.closest('.nv-wrap') || m._nvWrap).querySelector('.nv-bar');
         const r = (sel) => { const x = m.querySelector(sel); return x ? x.closest('.pl-m-r') : null; };
         if (bar && bar.querySelector('.pl-speed')) { const x = r('select[data-k="speed"]'); if (x) x.remove(); }   // speed button
         { const x = r('[data-ad]'); if (x) x.remove(); }          // AUD ▸ Audio delay
@@ -227,6 +304,7 @@
           const strip = () => { const b = m.querySelector('.pl-m-btns'); if (b) b.remove(); };
           strip();
           new MutationObserver(strip).observe(m, { childList: true });
+          pcFloat(m, anchor);
         }
       } catch (e) {}
       return m;
@@ -242,7 +320,7 @@
         const bar = pcBar(activeSlot);
         if (bd && bar) {
           const aud = bd.querySelector('#subAud');
-          const hasAud = [...bar.querySelectorAll('button')].some(x => x.textContent === 'AUD');
+          const hasAud = !!bar.querySelector('.nv-aud') || [...bar.querySelectorAll('button')].some(x => x.textContent === 'AUD');
           if (aud && hasAud) { aud.closest('.sub-sec').hidden = true; const h = bd.querySelector('.sub-head h2'); if (h) h.textContent = 'Subtitles'; }
         }
         const bg = bd && bd.querySelector('#subBg');

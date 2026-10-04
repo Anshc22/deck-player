@@ -69,9 +69,9 @@ async function launch() {
     const m = document.getElementById('moreMenu');
     const vis = [...m.querySelectorAll('button')].filter(b => getComputedStyle(b).display !== 'none');
     const texts = vis.map(b => b.textContent.trim());
-    const cr = [...m.querySelectorAll('.menu-col')].map(c => c.getBoundingClientRect()); return { sections: m.querySelectorAll('.menu-section').length, groups: [...m.querySelectorAll('.menu-group-label')].map(g => g.textContent), visible: vis.length, dupes: texts.filter((t, i) => texts.indexOf(t) !== i), cols: String(cr.length === 2 && cr[1].left > cr[0].right - 1 && cr[1].right <= m.getBoundingClientRect().right + 1 ? 2 : 0), hScroll: m.scrollWidth - m.clientWidth, snapsHidden: ['snapLeftBtn', 'snapRightBtn', 'snapCenterBtn', 'rememberWindowBtn'].every(id => getComputedStyle(document.getElementById(id)).display === 'none'), scrollH: m.scrollHeight, h: m.clientHeight };
+    const cr = [...m.querySelectorAll('.menu-col')].map(c => c.getBoundingClientRect()); return { sections: m.querySelectorAll('.menu-section').length, groups: [...m.querySelectorAll('.menu-group-label')].map(g => g.textContent), visible: vis.length, dupes: texts.filter((t, i) => texts.indexOf(t) !== i), cols: String(cr.length >= 2 && cr.every((c, k) => !k || c.left > cr[k - 1].right - 1) && cr[cr.length - 1].right <= m.getBoundingClientRect().right + 1 ? cr.length : 0), hScroll: m.scrollWidth - m.clientWidth, snapsHidden: ['snapLeftBtn', 'snapRightBtn', 'snapCenterBtn', 'rememberWindowBtn'].every(id => getComputedStyle(document.getElementById(id)).display === 'none'), scrollH: m.scrollHeight, h: m.clientHeight };
   });
-  check('More menu grouped (8 sections), no duplicates, 2 columns', mm.sections >= 8 && !mm.dupes.length && mm.cols === '2' && mm.snapsHidden, JSON.stringify(mm));
+  check('More menu grouped (8 sections), no duplicates, 3 side-by-side columns', mm.sections >= 8 && !mm.dupes.length && mm.cols === '3' && mm.snapsHidden, JSON.stringify(mm));
   await page.screenshot({ path: path.join(SHOTS, 'more-menu.png') }).catch(() => {});
   await page.keyboard.press('Escape'); await page.waitForTimeout(200);
   check('Escape closes More menu', !(await page.evaluate(() => document.getElementById('moreMenu').classList.contains('open'))));

@@ -100,7 +100,7 @@
   }
   setTimeout(toastWatch, 1500);
   // Toasts never block what is under them: they are click-through and fade
-  // almost out while the pointer is over (or right next to) the stack.
+  // out while the pointer is over the stack (bottom-right, see css/26).
   (function() {
     let raf = 0, lx = -1, ly = -1;
     const check = () => {
@@ -109,7 +109,7 @@
         const box = document.getElementById('deckToasts');
         if (!box || !box.firstChild) return;
         const r = box.getBoundingClientRect();
-        const near = lx >= r.left - 24 && lx <= r.right + 24 && ly >= r.top - 24 && ly <= r.bottom + 24;
+        const near = lx >= r.left && lx <= r.right && ly >= r.top && ly <= r.bottom;
         box.classList.toggle('ghost', near);
       } catch (e) {}
     };

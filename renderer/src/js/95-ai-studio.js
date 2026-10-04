@@ -268,9 +268,9 @@
   }
   async function aiSmartSearch(q) {
     try {
+      if (!aiKey()) return aiNeedKey(); // before asking: don't make people type a query that can't run
       if (q == null) q = await askText('Describe what you want to watch', '', 'e.g. "rainy 20-min essays" — AI ranks your library.');
       if (q == null || !String(q).trim()) return false;
-      if (!aiKey()) return aiNeedKey();
       const cands = aiLibCandidates(q, 40);
       if (!cands.length) { errorLine.textContent = 'Nothing unwatched to rank.'; return false; }
       errorLine.textContent = 'AI search: ranking ' + cands.length + ' videos…';

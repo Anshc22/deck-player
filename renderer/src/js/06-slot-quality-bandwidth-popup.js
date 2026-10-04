@@ -502,8 +502,8 @@
       (s.customLabel ? '<button type="button" data-v="clearname">×</button>' : '') + '</span></div>';
     html += '<div class="slot-popup-row"><span>Color</span><span class="slot-popup-opts" data-k="color">' +
       ['#ff5a36', '#ffb64a', '#53fc18', '#4fc3ff', '#9147ff', '#ff6ad5'].map(c =>
-        '<button type="button" data-v="' + c + '" title="' + c + '" style="min-width:22px;background:' + c + '33;border-color:' + c + '"' + (s.color === c ? ' class="on"' : '') + '>●</button>').join('') +
-      '<button type="button" data-v="">×</button></span></div>';
+        '<button type="button" class="sw' + (s.color === c ? ' on' : '') + '" data-v="' + c + '" title="' + c + '" aria-label="Color ' + c + '" style="background:' + c + '33;border-color:' + c + '">●</button>').join('') +
+      '<button type="button" class="sw sw-none' + (!s.color ? ' on' : '') + '" data-v="" title="No color" aria-label="No color"></button></span></div>';
     try {
       const loaded = [];
       for (let k = 0; k < MAX_SLOTS; k++) {
@@ -511,11 +511,11 @@
       }
       html += '<div class="slot-popup-row"><span>Note</span><input type="text" class="note-input" id="slotNoteInp" placeholder="Note for this slot…" autocomplete="off" value="' + escHtml(s.note || '') + '"></div>';
     html += '<div class="slot-popup-row"><span>Tags</span><input type="text" class="note-input" id="slotTagsInp" placeholder="tag1, tag2…" autocomplete="off" value="' + escHtml(s.tags || '') + '"></div>';
-    html += '<div class="slot-popup-row"><span>Duck</span><span class="slot-popup-opts" data-k="duck">' +
+    html += '<div class="slot-popup-row" title="Volume this slot drops to when another slot becomes active (audio focus: duck others). Auto uses the global amount."><span>Duck to</span><span class="slot-popup-opts" data-k="duck">' +
       '<button type="button" data-v="auto" class="' + (s.duckLevel == null ? 'on' : '') + '">Auto</button>' +
       [0.1, 0.2, 0.3, 0.5].map(v => '<button type="button" data-v="' + v + '" class="' + (s.duckLevel === v ? 'on' : '') + '">' + Math.round(v * 100) + '%</button>').join('') + '</span></div>';
-    html += '<div class="slot-popup-row"><span>Hear</span><span class="slot-popup-opts" data-k="audiofrom">' +
-        '<button type="button" data-v="-1" class="' + (deckAudioFrom(i) < 0 ? 'on' : '') + '">Own</button>' + loaded.join('') + '</span></div>';
+    html += '<div class="slot-popup-row" title="Play this slot\'s picture with the sound of another slot"><span>Audio from</span><span class="slot-popup-opts" data-k="audiofrom">' +
+        '<button type="button" data-v="-1" class="' + (deckAudioFrom(i) < 0 ? 'on' : '') + '">This slot</button>' + loaded.join('') + '</span></div>';
     } catch (e) {}
     pop.innerHTML = html;
     document.body.appendChild(pop);

@@ -37,7 +37,9 @@ function loadParts() {
   return manifest.parts.map((rel) => {
     const file = path.join(SRC, rel);
     if (!fs.existsSync(file)) throw new Error('missing part: renderer/src/' + rel);
-    return { rel, bytes: fs.readFileSync(file) };
+    const raw = fs.readFileSync(file);
+    // A UTF-8 BOM mid-stylesheet breaks the next selector: drop it.
+    return { rel, bytes: (raw[0] === 0xEF && raw[1] === 0xBB && raw[2] === 0xBF) ? raw.subarray(3) : raw };
   });
 }
 

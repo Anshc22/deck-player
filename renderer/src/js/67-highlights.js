@@ -113,7 +113,7 @@
   }, 15000);
   function hlHiOpen() {
     const rows = hlList().slice().reverse();
-    const bd = msModal('hlHiModal', '<h2>Highlights</h2><p class="hint">Chat-spike moments, clipped automatically while Highlights is on (needs the clip buffer armed on that slot for a file).</p><div class="ev-list" id="hlHiList"></div><div class="actions"><button type="button" id="hlHiClear">Forget all</button><button type="button" class="primary" id="hlHiClose">Close</button></div>', 'ms-modal');
+    const bd = msModal('hlHiModal', '<h2>Highlights</h2><p class="hint">Chat-spike moments, clipped automatically while Highlights is on (needs the clip buffer armed on that slot for a file).</p><div class="ev-list" id="hlHiList"></div><div class="actions"><button type="button" class="danger" id="hlHiClear">Forget all</button><button type="button" id="hlHiClose">Close</button></div>', 'ms-modal');
     bd.querySelector('#hlHiList').innerHTML = rows.length ? rows.map((r, j) => '<div class="lp-series-row" data-j="' + j + '"><span class="lp-m"></span><span class="lp-s"></span></div>').join('') : '<div class="ms-empty">No highlights yet.</div>';
     bd.querySelectorAll('.lp-series-row').forEach((row, j) => {
       const r = rows[j];
@@ -135,7 +135,9 @@
         if (r.pos != null) setTimeout(() => { try { for (let k = 0; k < MAX_SLOTS; k++) if (slots[k] && slots[k].url === r.url) { deckSeekSlot(k, r.pos); break; } } catch (err) {} }, 2600);
       }
     });
-    bd.querySelector('#hlHiClear').addEventListener('click', () => { hlSave([]); bd.remove(); });
+    const hlClr = bd.querySelector('#hlHiClear');
+    if (!rows.length) { hlClr.disabled = true; hlClr.title = 'No highlights to forget'; }
+    hlClr.addEventListener('click', () => { deckConfirm('Forget all highlights?', 'The list of saved chat-spike moments is cleared. Clip files already saved stay on disk.', 'Forget all').then((ok) => { if (!ok) return; hlSave([]); bd.remove(); }); });
     bd.querySelector('#hlHiClose').addEventListener('click', () => bd.remove());
     return bd;
   }

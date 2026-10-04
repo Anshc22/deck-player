@@ -290,7 +290,7 @@ const want = (k) => !ONLY.length || ONLY.includes(k);
       let pre = null;
       for (let k = 0; k < 60; k++) { pre = await D(() => window.__deck25.pbPreload()); if (pre && pre.ready) break; await page.waitForTimeout(300); }
       check('YouTube queue' + (xf ? ' (crossfade 2 s)' : '') + ': next video pre-buffers in a hidden player', pre && pre.ready && pre.type === 'yt', JSON.stringify(pre));
-      await D(() => { window.__pbPreEl = document.querySelector('#pbPreload iframe'); });
+      await D(() => { window.__pbPreEl = document.querySelector('#pbPreloadHolder iframe'); });
       let sw = null, sawXf = false;
       const t0 = Date.now();
       while (Date.now() - t0 < 40000) {

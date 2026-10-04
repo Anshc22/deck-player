@@ -124,8 +124,10 @@
     const s = slots[activeSlot];
     const m = tNoteAll();
     const rows = s && s.url ? (m[tNoteKey(s.url)] || []).slice().sort((a, b) => a.t - b.t) : [];
-    const bd = msModal('tnModal', '<h2>Notes — ' + (s ? '' : '(empty slot)') + '</h2><p class="hint">' + (s ? 'Click a time to jump back. N adds one here with the current frame.' : 'Load a video first.') + '</p><div class="ev-list" id="tnList"></div><div class="actions"><button type="button" id="tnAdd">Add note (N)</button><button type="button" class="primary" id="tnClose">Done</button></div>', 'ms-modal');
-    bd.querySelector('h2').textContent = 'Notes — ' + String((s && s.label) || ('slot ' + (activeSlot + 1))).slice(0, 50);
+    const bd = msModal('tnModal', '<h2>Notes — ' + (s ? '' : '(empty slot)') + '</h2><p class="hint">' + (s ? 'Click a time to jump back. N adds one here with the current frame.' : 'Load a video first.') + '</p><div class="ev-list" id="tnList"></div><div class="actions"><button type="button" class="primary" id="tnAdd">Add note (N)</button><button type="button" id="tnClose">Done</button></div>', 'ms-modal');
+    let tnTitle = String((s && s.label) || ('Slot ' + (activeSlot + 1)));
+    try { if (s && s.url && typeof deckFriendlyLabel === 'function') tnTitle = deckFriendlyLabel(s.url, s.label || tnTitle); } catch (e) {}
+    bd.querySelector('h2').textContent = 'Notes — ' + tnTitle.slice(0, 50);
     const paint = () => {
       const list = (s && s.url ? (tNoteAll()[tNoteKey(s.url)] || []) : []).slice().sort((a, b) => a.t - b.t);
       bd.querySelector('#tnList').innerHTML = list.length ? list.map((n, j) =>
@@ -151,6 +153,7 @@
         tNoteSave(all); paint();
       }
     });
+    if (!s || !s.url) { bd.querySelector('#tnAdd').disabled = true; bd.querySelector('#tnAdd').title = 'Load a video first'; }
     bd.querySelector('#tnAdd').addEventListener('click', async () => { bd.remove(); await tNoteAdd(activeSlot); });
     bd.querySelector('#tnClose').addEventListener('click', () => bd.remove());
     return bd;

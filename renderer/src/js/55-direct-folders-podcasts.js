@@ -486,6 +486,14 @@
     const side = bd.querySelector('.ms-list'), main = bd.querySelector('.ms-main');
     side.innerHTML = st.sources.map(s => '<button type="button" class="ms-src' + (s.id === MS.sel ? ' on' : '') + '" data-id="' + s.id + '" title="' + escHtml(s.path || s.location || '') + '"><b>' + (s.type === 'dlna' ? '📡' : (/^\\\\/.test(s.path || '') ? '🖧' : '📁')) + '</b><span>' + escHtml(s.name) + '</span>' + (s.watch ? '<em>👁</em>' : '') + '</button>').join('') || '<div class="ms-empty">No sources yet — add a folder, a network path (\\\\server\\share) or discover DLNA servers.</div>';
     side.querySelectorAll('.ms-src').forEach(b => b.addEventListener('click', () => { MS.sel = b.dataset.id; MS.filter = ''; MS.dlna = { stack: [], data: null }; msRender(bd); }));
+    // No sources yet: one centred empty state across the whole body, with the add buttons in a row.
+    const body = bd.querySelector('.ms-body');
+    if (body) body.classList.toggle('ms-none', !st.sources.length);
+    if (!st.sources.length) {
+      main.innerHTML = '<div class="ms-none-box"><b>No media sources yet</b><span>Add a folder on this computer or a network share (<code>\\\\server\\share</code>), or find DLNA / UPnP servers on your network.</span><div class="ms-none-acts"><button type="button" class="primary" data-ms="msAddFolder">＋ Add folder…</button><button type="button" data-ms="msAddPath">＋ Add network path…</button><button type="button" data-ms="msDlna">＋ Find DLNA servers</button></div></div>';
+      main.querySelectorAll('[data-ms]').forEach(b => b.addEventListener('click', () => { const t = bd.querySelector('#' + b.dataset.ms); if (t) { if (b.dataset.ms === 'msDlna') { b.disabled = true; b.textContent = 'Searching…'; } t.click(); } }));
+      return;
+    }
     const src = st.sources.find(s => s.id === MS.sel) || null;
     if (!src) { main.innerHTML = '<div class="ms-empty">Pick a source on the left.</div>'; return; }
     main.innerHTML = '<div class="ms-head"><div class="ms-title"></div></div>' + msSrcBar(src) + '<input type="search" class="ms-filter" placeholder="Filter…" autocomplete="off"><div class="ms-files"><div class="ms-empty">Loading…</div></div>';
@@ -592,15 +600,15 @@
     const bd = msModal('msModal',
       '<h2>Media sources</h2><p class="hint">Folders on a disk or network share (<code>\\\\server\\share</code>, mapped drives) and DLNA / UPnP media servers. Files play in the native player: seek preview, speed, EQ, resume per file.</p>' +
       '<div class="ms-body"><div class="ms-side"><div class="ms-list"></div><div class="ms-add">' +
-      '<button type="button" id="msAddFolder">＋ Folder…</button><button type="button" id="msAddPath">＋ Network path…</button><button type="button" id="msDlna">📡 Find DLNA servers</button></div></div>' +
-      '<div class="ms-main"></div></div><div class="actions"><button type="button" class="primary" id="msClose">Close</button></div>', 'ms-modal');
+      '<button type="button" id="msAddFolder">＋ Add folder…</button><button type="button" id="msAddPath">＋ Add network path…</button><button type="button" id="msDlna">＋ Find DLNA servers</button></div></div>' +
+      '<div class="ms-main"></div></div><div class="actions"><button type="button" id="msClose">Close</button></div>', 'ms-modal ms-wide');
     bd.querySelector('#msClose').addEventListener('click', () => bd.remove());
     bd.querySelector('#msAddFolder').addEventListener('click', () => msAddFolder(bd));
     bd.querySelector('#msAddPath').addEventListener('click', () => { const p = window.prompt('Folder or network share path:', '\\\\server\\share\\videos'); if (p && p.trim()) msAddFolder(bd, p.trim()); });
     bd.querySelector('#msDlna').addEventListener('click', async (e) => {
-      const b = e.currentTarget; b.disabled = true; b.textContent = '📡 Searching…';
+      const b = e.currentTarget; b.disabled = true; b.textContent = 'Searching…';
       const r = await window.deck.dlnaDiscover();
-      b.disabled = false; b.textContent = '📡 Find DLNA servers';
+      b.disabled = false; b.textContent = '＋ Find DLNA servers';
       const st = msLoad();
       let added = 0;
       ((r && r.devices) || []).forEach((d) => { if (!st.sources.some(s => s.type === 'dlna' && s.control === d.control)) { st.sources.push({ id: msId(), type: 'dlna', name: d.name, control: d.control, location: d.location }); added++; } });
@@ -738,7 +746,7 @@
       '<h2>Podcasts &amp; audiobooks</h2>' +
       '<form class="pod-search" id="podForm"><input type="text" id="podInput" placeholder="Paste an RSS feed URL, or search for a podcast…" autocomplete="off"><button type="submit" class="primary">Go</button></form>' +
       '<div class="pod-subs" id="podSubs"></div><div class="pod-main" id="podMain"></div>' +
-      '<div class="actions"><button type="button" class="primary" id="podClose">Close</button></div>', 'pod-modal');
+      '<div class="actions"><button type="button" id="podClose">Close</button></div>', 'pod-modal');
     bd.querySelector('#podClose').addEventListener('click', () => bd.remove());
     const main = bd.querySelector('#podMain'), subs = bd.querySelector('#podSubs'), inp = bd.querySelector('#podInput');
     const paintSubs = () => {
@@ -808,7 +816,7 @@
     });
     paintSubs();
     if (preFeed) showFeed(preFeed);
-    else main.innerHTML = '<div class="ms-empty">Paste an RSS feed (or a podcast name) above. Episodes play audio-only in the active slot — speed, ±skip and chapters included. Pasting a feed URL straight into the address bar opens it here too.</div>';
+    else main.innerHTML = '<div class="ms-empty pod-intro">Paste an RSS feed (or a podcast name) above. Episodes play audio-only in the active slot — speed, ±skip and chapters included. Pasting a feed URL straight into the address bar opens it here too.</div>';
     setTimeout(() => inp.focus(), 50);
     return bd;
   }

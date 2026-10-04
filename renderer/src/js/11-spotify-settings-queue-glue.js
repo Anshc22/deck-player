@@ -91,14 +91,7 @@
         if (el) el.value = appSettings[map[id]] || '';
       });
       if (window.deck && window.deck.getOAuthStatus) {
-        window.deck.getOAuthStatus().then(st => {
-          const ts = document.getElementById('twitchOAuthStatus');
-          const ys = document.getElementById('ytOAuthStatus');
-          const ss = document.getElementById('spOAuthStatus');
-          if (ts) ts.textContent = st.twitch ? 'Connected' : 'Not connected';
-          if (ys) ys.textContent = st.youtube ? 'Connected' : 'Not connected';
-          if (ss) ss.textContent = st.spotify ? 'Connected' : 'Not connected';
-        });
+        window.deck.getOAuthStatus().then(st => deckOAuthPaint(st)).catch(() => {});
       }
     }, 100);
   });
@@ -315,6 +308,7 @@
             clearInterval(timer);
             errorLine.textContent = 'Twitch connected. You can Import follows now.';
             if (statusEl) statusEl.textContent = 'Connected';
+            try { refreshOAuthStatus(); } catch (e) {}
             return;
           }
           if (poll && poll.error && !poll.pending) {

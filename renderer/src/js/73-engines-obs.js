@@ -97,7 +97,7 @@
   function obsStatus(t) {
     try {
       const els = document.querySelectorAll('#obsStatus');
-      els.forEach(el => { el.textContent = t; });
+      els.forEach(el => { el.textContent = String(t).charAt(0).toUpperCase() + String(t).slice(1); });
     } catch (e) {}
     try { errorLine.textContent = 'OBS: ' + t; } catch (err) {}
   }
@@ -176,24 +176,30 @@
   } catch (e) {}
   function obsOpenDlg() {
     const c = obsCfg();
-    const bd = msModal('obsModal', '<h2>OBS WebSocket</h2><p class="hint">Scene follows the active slot. In OBS: Tools → WebSocket Server Settings → Enable + port 4455 (+ password). Scene names come from the template.</p>' +
-      '<div class="row"><label for="obsHost">Host</label><input type="text" id="obsHost" autocomplete="off" style="max-width:160px"><label for="obsPort">Port</label><input type="number" id="obsPort" style="max-width:90px"></div>' +
-      '<div class="row"><label for="obsPass">Password</label><input type="password" id="obsPass" autocomplete="off" style="flex:1"></div>' +
-      '<div class="row"><label for="obsTpl">Scene template</label><input type="text" id="obsTpl" autocomplete="off" placeholder="Deck S{n}" style="flex:1"></div>' +
-      '<div class="row"><span class="hint" id="obsStatus" style="margin:0;flex:1">-</span><label class="mp-t"><input type="checkbox" id="obsOn"> enabled</label></div>' +
-      '<div class="actions"><button type="button" id="obsTest">Test scene now</button><button type="button" class="primary" id="obsClose">Done</button></div>', 'ms-modal');
+    const bd = msModal('obsModal', '<h2>OBS WebSocket</h2>' +
+      '<label class="mp-t obs-on"><input type="checkbox" id="obsOn"> Switch OBS scenes with the active slot</label>' +
+      '<p class="hint">In OBS: Tools → WebSocket Server Settings → Enable, port 4455 (and a password). Scene names come from the template.</p>' +
+      '<div class="obs-grid"><label for="obsHost">Host</label><input type="text" id="obsHost" autocomplete="off">' +
+      '<label for="obsPort">Port</label><input type="number" id="obsPort">' +
+      '<label for="obsPass">Password</label><input type="password" id="obsPass" autocomplete="off">' +
+      '<label for="obsTpl">Scene template</label><input type="text" id="obsTpl" autocomplete="off" placeholder="Deck S{n}">' +
+      '<span>Status</span><span class="hint" id="obsStatus" style="margin:0"></span></div>' +
+      '<div class="actions"><button type="button" id="obsTest">Test scene now</button><button type="button" id="obsClose">Done</button></div>', 'ms-modal obs-modal');
     bd.querySelector('#obsHost').value = c.host; bd.querySelector('#obsPort').value = c.port;
     bd.querySelector('#obsPass').value = c.pass; bd.querySelector('#obsTpl').value = c.tpl;
     bd.querySelector('#obsOn').checked = !!c.on;
+    bd.querySelector('#obsStatus').textContent = (OBS.ws && OBS.ws.readyState === 1) ? 'Connected' : 'Not connected';
+    // Every edit is saved right away, so Esc / the backdrop / × never lose anything.
     const save = () => obsSaveCfg({ on: bd.querySelector('#obsOn').checked, host: bd.querySelector('#obsHost').value.trim() || '127.0.0.1', port: +bd.querySelector('#obsPort').value || 4455, pass: bd.querySelector('#obsPass').value, tpl: bd.querySelector('#obsTpl').value || 'Deck S{n}' });
-    bd.querySelector('#obsTest').addEventListener('click', () => { save(); obsConnect(true); });
-    bd.querySelector('#obsClose').addEventListener('click', () => {
+    ['obsHost', 'obsPort', 'obsPass', 'obsTpl'].forEach(id => { const el = bd.querySelector('#' + id); el.addEventListener('input', save); el.addEventListener('change', save); });
+    bd.querySelector('#obsOn').addEventListener('change', () => {
       const was = obsCfg().on;
       save();
       if (bd.querySelector('#obsOn').checked && !was) obsConnect(true);
       if (!bd.querySelector('#obsOn').checked && was) obsDisconnect(true);
-      bd.remove();
     });
+    bd.querySelector('#obsTest').addEventListener('click', () => { save(); obsConnect(true); bd.querySelector('#obsOn').checked = true; });
+    bd.querySelector('#obsClose').addEventListener('click', () => { save(); bd.remove(); });
     return bd;
   }
   (function() {
