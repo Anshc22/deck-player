@@ -19,6 +19,25 @@
       else if (x.children.length) graft(Array.from(x.children), Array.from(y.children));
     });
   }
+  function keepPictures(el, p) {
+    try {
+      const pool = {};
+      p.nodes.forEach((n) => {
+        if (n.nodeType !== 1 || n.isConnected) return;
+        n.querySelectorAll('img').forEach((im) => { const k = im.getAttribute('src'); if (k && im.complete && im.naturalWidth) (pool[k] = pool[k] || []).push(im); });
+      });
+      el.querySelectorAll('img').forEach((im) => {
+        const list = pool[im.getAttribute('src')];
+        const old = list && list.shift();
+        if (!old || old === im) return;
+        Array.from(im.attributes).forEach(a => { if (a.name !== 'src') old.setAttribute(a.name, a.value); });
+        Array.from(old.attributes).forEach(a => { if (!im.hasAttribute(a.name)) old.removeAttribute(a.name); });
+        im.replaceWith(old);
+      });
+      if (el.scrollTop !== p.top) el.scrollTop = p.top;
+      if (el.scrollLeft !== p.left) el.scrollLeft = p.left;
+    } catch (e) {}
+  }
   function deckKeepIfSame(orig, getEl, getItems) {
     if (typeof orig !== 'function') return orig;
     const pend = new WeakMap();
@@ -33,7 +52,17 @@
         if (!el.isConnected || !p.nodes.length) { pend.delete(el); return true; }
         if (p.items) {
           const now = getItems();
-          if (!now || now.length !== p.items.length || now.some((x, k) => x !== p.items[k])) { pend.delete(el); return true; }
+          if (!now || now.length !== p.items.length || now.some((x, k) => x !== p.items[k])) {
+            // The items changed (one removed, added or moved): the rows are
+            // new, but rows that show the same picture keep the picture they
+            // already painted, and the list keeps its scroll — so removing one
+            // queue item doesn't visibly reload the rest. Done just before the
+            // next paint, once the render's own decorations are in.
+            if (!final) return false;
+            pend.delete(el);
+            keepPictures(el, p);
+            return true;
+          }
         }
         const now = norm(el.innerHTML);
         if (now !== p.html) {
@@ -43,6 +72,8 @@
           // Something changed (a badge, a viewer count): keep every
           // unchanged subtree and only let the changed parts repaint.
           graft(Array.from(el.children), p.nodes.filter(n => n.nodeType === 1));
+          // Rows that moved (an item removed above them) still keep their pictures.
+          keepPictures(el, p);
           return true;
         }
         pend.delete(el);

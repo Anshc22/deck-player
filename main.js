@@ -813,6 +813,22 @@ async function createWindow() {
         }
         return;
       }
+      // Deck shortcuts with Ctrl / Alt (Settings ▸ Shortcuts) also work while an
+      // embedded player has focus, and Alt+Space reaches Deck instead of the
+      // window menu when it is bound or being recorded.
+      if (input && input.type === 'keyDown') {
+        const c = deckScComboOf(input);
+        const mod = !!(input.alt || input.control || input.meta);
+        const altSpace = !!(input.alt && input.key === ' ');
+        const want = c && mod && (deckScRecording ? (deckEmbedFocus || altSpace) : (deckScCombos.has(c) && (deckEmbedFocus || altSpace)));
+        if (want) {
+          event.preventDefault();
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('embed-key', { key: input.key, ctrl: !!input.control, meta: !!input.meta, alt: !!input.alt, shift: !!input.shift });
+          }
+          return;
+        }
+      }
       if (!deckEmbedFocus || !input) return;
       // Shift held over an embed: Deck shows its Shift+wheel speed layer.
       if (input.key === 'Shift' && (input.type === 'keyDown' || input.type === 'keyUp')) {
@@ -2957,6 +2973,26 @@ ipcMain.handle('save-recording', async (_e, payload) => {
 });
 
 let deckEmbedFocus = false;
+// Shortcut combos with Ctrl / Alt the renderer has bound, and whether a
+// shortcut is being recorded (see deckEmbedKeys).
+let deckScCombos = new Set();
+let deckScRecording = false;
+function deckScComboOf(input) {
+  const k = String((input && input.key) || '');
+  if (!k || ['Control', 'Alt', 'Shift', 'Meta', 'AltGraph', 'OS'].indexOf(k) >= 0) return null;
+  const p = [];
+  if (input.control || input.meta) p.push('ctrl');
+  if (input.alt) p.push('alt');
+  if (input.shift) p.push('shift');
+  p.push(k === ' ' ? 'space' : k.toLowerCase());
+  return p.join('+');
+}
+ipcMain.on('sc-combos', (e, list) => {
+  try { if (mainWindow && e.sender === mainWindow.webContents) deckScCombos = new Set((Array.isArray(list) ? list : []).map(String).slice(0, 500)); } catch (_) {}
+});
+ipcMain.on('sc-recording', (e, on) => {
+  try { if (mainWindow && e.sender === mainWindow.webContents) deckScRecording = !!on; } catch (_) {}
+});
 ipcMain.on('embed-focus', (e, on) => {
   try { if (mainWindow && e.sender === mainWindow.webContents) deckEmbedFocus = !!on; } catch (_) {}
 });
