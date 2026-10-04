@@ -5,7 +5,7 @@
   // tracks. CC / AUD buttons join the native bar; full dialog in the palette.
   const SUB_KEY = 'deck_subs_v1';
   function subCfg() {
-    try { return Object.assign({ auto: true, key: '', user: '', pass: '', lang: 'en', saveSidecar: true }, JSON.parse(localStorage.getItem(SUB_KEY) || '{}')); } catch (e) { return { auto: true, key: '', user: '', pass: '', lang: 'en', saveSidecar: true }; }
+    try { return Object.assign({ auto: true, key: '', user: '', pass: '', lang: 'en', saveSidecar: true, limit: 10 }, JSON.parse(localStorage.getItem(SUB_KEY) || '{}')); } catch (e) { return { auto: true, key: '', user: '', pass: '', lang: 'en', saveSidecar: true, limit: 10 }; }
   }
   function subSaveCfg(o) { try { localStorage.setItem(SUB_KEY, JSON.stringify(o)); } catch (e) {} }
   function subSlotVideo(i) {
@@ -195,13 +195,43 @@
   }
   // OpenSubtitles search URL (key in Settings; downloads use it too, plus an
   // optional login for a bigger daily quota).
-  function subSearchUrl(q, lang, season, episode) {
+  function subSearchUrl(q, lang, season, episode, page) {
     let u = 'https://api.opensubtitles.com/api/v1/subtitles?query=' + encodeURIComponent(String(q || '').slice(0, 80).toLowerCase()) +
       '&languages=' + encodeURIComponent(String(lang || 'en').toLowerCase());
     if (season != null && episode != null) u += '&season_number=' + (season | 0) + '&episode_number=' + (episode | 0);
+    if (page > 1) u += '&page=' + (page | 0);
     return u;
   }
-  async function subSearch(q, lang, season, episode) {
+  // Results to show (Settings ▸ Subtitles), 1–100, default 10.
+  function subLimit() { const n = parseInt(subCfg().limit, 10); return n >= 1 ? Math.min(100, n) : 10; }
+  // How closely a release name matches the video's file name: shared
+  // release words (resolution, codec, group, source) beyond the title.
+  function subMatchScore(release, file) {
+    const tok = (x) => String(x || '').toLowerCase().replace(/\.[a-z0-9]{2,4}$/, '').split(/[^a-z0-9]+/).filter(t => t && t.length > 1);
+    const f = new Set(tok(file));
+    if (!f.size) return 0;
+    let n = 0;
+    tok(release).forEach((t) => { if (f.has(t)) n++; });
+    return n;
+  }
+  // Every page up to the limit (60 per page), most relevant first.
+  async function subSearch(q, lang, season, episode, file) {
+    const limit = subLimit();
+    const all = [];
+    let total = 0;
+    for (let page = 1; page <= 2; page++) {
+      const r = await subSearchPage(q, lang, season, episode, page);
+      if (!r.ok) { if (page === 1) return r; break; }
+      total = r.total || total;
+      r.items.forEach((x) => all.push(x));
+      if (all.length >= limit || !(r.pages > page)) break;
+    }
+    all.forEach((it, k) => { it.rank = k; it.match = file ? subMatchScore(it.name, file) : 0; });
+    // Exact file match, then human-made, then closest release name, then OpenSubtitles' own order.
+    all.sort((a, b) => (b.exact - a.exact) || (a.machine - b.machine) || (b.match - a.match) || (a.rank - b.rank));
+    return { ok: true, items: all.slice(0, limit), total: Math.max(total, all.length), limit };
+  }
+  async function subSearchPage(q, lang, season, episode, page) {
     const c = subCfg();
     if (!c.key) return { ok: false, error: 'need-key' };
     try {
@@ -213,7 +243,7 @@
       while (attempt < 2) {
         attempt++;
         try {
-          r = await window.deck.fetchJson(subSearchUrl(q, lang || c.lang, season, episode), headers);
+          r = await window.deck.fetchJson(subSearchUrl(q, lang || c.lang, season, episode, page), headers);
         } catch (e) {
           r = { ok: false, error: String((e && e.message) || e).slice(0, 100) };
         }
@@ -246,10 +276,8 @@
           trusted: !!at.from_trusted,
           fps: at.fps || null
         };
-      }).filter(it => it.fileId)
-        .sort((a, b) => (b.exact - a.exact) || (a.machine - b.machine) || (b.downloads - a.downloads))
-        .slice(0, 25);
-      return { ok: true, items };
+      }).filter(it => it.fileId);
+      return { ok: true, items, total: (d && d.total_count) || items.length, pages: (d && d.total_pages) || 1 };
     } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 100) }; }
   }
   async function subDownload(i, it, save) {
@@ -310,13 +338,17 @@
         '<label class="sub-ctl"><input type="checkbox" id="subBg"> Background</label></div>' +
       '</section>' +
       '<section class="sub-sec"><div class="sub-sec-t">Download from OpenSubtitles</div>' +
-        (c0.key ? '' : '<div class="sub-note">Add your free OpenSubtitles API key in <a href="#" id="subOpenSettings">Settings ▸ Subtitles</a> to search and download here.</div>') +
+        '<div class="sub-sec-hint">No subtitles in the file? Search online, then press Use on a result: it loads straight away.</div>' +
+        // No key yet: ask for it right here (Settings ▸ Subtitles keeps it too).
+        '<form class="sub-keyrow" id="subKeyRow"' + (c0.key ? ' hidden' : '') + '><div class="sub-keytext"><b>Step 1: add your free OpenSubtitles API key</b>' +
+          '<span>Sign in at opensubtitles.com, open <a href="#" id="subKeyGet">API consumers</a>, create one and paste its key. Deck only keeps it on this PC.</span></div>' +
+          '<input type="password" id="subKeyIn" placeholder="Paste API key" autocomplete="off" spellcheck="false"><button type="submit" class="primary" id="subKeySave">Save key</button></form>' +
         '<form class="sub-search" id="subSearchForm"><input type="search" id="subQ" placeholder="Title, e.g. Special Ops Lioness" autocomplete="off">' +
           '<input type="number" id="subSe" min="0" max="99" placeholder="S" title="Season (optional)"><input type="number" id="subEp" min="0" max="999" placeholder="E" title="Episode (optional)">' +
           '<select id="subLang" title="Language">' + SUB_LANGS.map(l => '<option value="' + l[0] + '">' + l[1] + '</option>').join('') + '</select>' +
           '<button type="submit" class="primary" id="subSearch">Search</button></form>' +
         (hasPath ? '<label class="sub-save"><input type="checkbox" id="subSave"' + (c0.saveSidecar !== false ? ' checked' : '') + '> Save a copy next to the video (loads automatically next time)</label>' : '') +
-        '<div class="sub-results" id="subResults"></div>' +
+        '<div class="sub-results" id="subResults"><div class="sub-empty" id="subIdle"></div></div>' +
       '</section>' +
       '<section class="sub-sec"><div class="sub-sec-t">Audio track</div><div class="sub-tracks" id="subAud"></div></section>' +
       '<div class="sub-status" id="subStatus" role="status"></div>' +
@@ -428,29 +460,56 @@
     });
     const results = bd.querySelector('#subResults');
     let found = [];
+    const idle = () => {
+      const q = bd.querySelector('#subQ').value.trim(), se = bd.querySelector('#subSe').value, ep = bd.querySelector('#subEp').value;
+      const ln = (bd.querySelector('#subLang').selectedOptions[0] || {}).textContent || 'English';
+      const el = bd.querySelector('#subIdle');
+      if (!el) return;
+      el.textContent = !subCfg().key ? 'Add your API key above, then Search finds subtitles for this video.'
+        : 'Press Search to find ' + ln + ' subtitles for ' + (q || 'this video') + (se !== '' && ep !== '' ? ' S' + se + ' E' + ep : '') + '.';
+    };
+    idle();
+    ['#subQ', '#subSe', '#subEp', '#subLang'].forEach((sel) => bd.querySelector(sel).addEventListener('input', idle));
+    const resultMsg = (msg, err) => { results.innerHTML = '<div class="sub-empty' + (err ? ' err' : '') + '"></div>'; results.firstChild.textContent = msg; };
+    const keyRow = bd.querySelector('#subKeyRow');
+    keyRow.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const k = bd.querySelector('#subKeyIn').value.trim();
+      if (!k) { bd.querySelector('#subKeyIn').focus(); return; }
+      const c = subCfg(); c.key = k; subSaveCfg(c);
+      keyRow.hidden = true;
+      runSearch();
+    });
+    bd.querySelector('#subKeyGet').addEventListener('click', (e) => { e.preventDefault(); try { window.deck.openExternal('https://www.opensubtitles.com/en/consumers'); } catch (err) {} });
     const runSearch = async () => {
       const c = subCfg();
-      if (!c.key) { status('Add your OpenSubtitles API key in Settings ▸ Subtitles first.', 'err'); return; }
+      if (!c.key) { keyRow.hidden = false; resultMsg('Add your OpenSubtitles API key first (above).', true); bd.querySelector('#subKeyIn').focus(); return; }
       const q = bd.querySelector('#subQ').value.trim();
-      if (!q) { status('Type a title to search.', 'err'); return; }
+      if (!q) { resultMsg('Type a title to search.', true); return; }
       const lang = bd.querySelector('#subLang').value || 'en';
       const se = bd.querySelector('#subSe').value, ep = bd.querySelector('#subEp').value;
       if (c.lang !== lang) { c.lang = lang; subSaveCfg(c); }
-      results.innerHTML = '<div class="sub-empty">Searching…</div>';
+      results.innerHTML = '<div class="sub-empty">Searching OpenSubtitles…</div>';
       status('');
-      const r = await subSearch(q, lang, se !== '' ? +se : null, ep !== '' ? +ep : null);
+      const r = await subSearch(q, lang, se !== '' ? +se : null, ep !== '' ? +ep : null, (tgt && (tgt.alt || tgt.url)) || name);
       if (!r.ok) {
-        results.innerHTML = '';
-        status(r.error === 'need-key' ? 'Add your OpenSubtitles API key in Settings ▸ Subtitles first.' : r.error === 'bad-key' ? 'OpenSubtitles rejected the API key (401) — check Settings ▸ Subtitles.' : 'Search failed: ' + r.error, 'err');
+        if (r.error === 'need-key' || r.error === 'bad-key') { keyRow.hidden = false; bd.querySelector('#subKeyIn').value = ''; }
+        resultMsg(r.error === 'need-key' ? 'Add your OpenSubtitles API key first (above).' : r.error === 'bad-key' ? 'OpenSubtitles rejected that API key. Paste it again above (it is the key from API consumers, not your password).' : 'Search failed: ' + r.error + '. Press Search to try again.', true);
         return;
       }
       found = r.items;
-      if (!found.length) { results.innerHTML = '<div class="sub-empty">Nothing found. Try fewer words, or clear the season / episode.</div>'; return; }
-      results.innerHTML = found.map((it, k) => '<div class="sub-row" data-k="' + k + '"><span class="sub-row-main"><b></b><em>' +
+      if (!found.length) { resultMsg('No ' + (((bd.querySelector('#subLang').selectedOptions[0] || {}).textContent) || '') + ' subtitles found for "' + q + '"' + (se !== '' && ep !== '' ? ' S' + se + ' E' + ep : '') + '. Try fewer words, another language, or clear the season / episode.', true); return; }
+      const lnName = ((bd.querySelector('#subLang').selectedOptions[0] || {}).textContent) || '';
+      const what = lnName + ' subtitle' + (r.total === 1 ? '' : 's') + ' for "' + q + '"' + (se !== '' && ep !== '' ? ' S' + se + ' E' + ep : '');
+      const head = r.total > found.length
+        ? 'Showing the ' + found.length + ' most relevant of ' + r.total + ' ' + what + '. Change how many in Settings ▸ Subtitles.'
+        : 'OpenSubtitles has ' + r.total + ' ' + what + (r.total === 1 ? ' (that is every match, not a limit).' : ', most relevant first.');
+      results.innerHTML = '<div class="sub-count"></div>' + found.map((it, k) => '<div class="sub-row" data-k="' + k + '"><span class="sub-row-main"><b></b><em>' +
         subEsc(String(it.lang).toUpperCase()) + ' · ' + Number(it.downloads || 0).toLocaleString() + ' downloads' + (it.fps ? ' · ' + it.fps + ' fps' : '') + '</em></span>' +
         (it.exact ? '<span class="sub-tag good" title="Made for this exact file">exact</span>' : '') + (it.trusted ? '<span class="sub-tag" title="Trusted uploader">trusted</span>' : '') +
         (it.hi ? '<span class="sub-tag" title="Hearing impaired (sound descriptions)">HI</span>' : '') + (it.machine ? '<span class="sub-tag warn" title="Machine translated">MT</span>' : '') +
         '<button type="button" class="sub-dl" data-k="' + k + '">' + ic('download') + '<span>Use</span></button></div>').join('');
+      results.querySelector('.sub-count').textContent = head;
       results.querySelectorAll('.sub-row b').forEach((b, k) => { b.textContent = found[k].name; b.title = found[k].name; });
     };
     bd.querySelector('#subSearchForm').addEventListener('submit', (e) => { e.preventDefault(); runSearch(); });
@@ -471,12 +530,6 @@
       results.querySelectorAll('.sub-row').forEach(x => x.classList.toggle('used', x.dataset.k === b.dataset.k));
       status('Subtitles on: ' + String(it.name).slice(0, 60) + (r.saved ? ' — saved as ' + String(r.saved).split(/[/\\]/).pop() : '') + (r.saveError ? ' (could not save a copy: ' + r.saveError + ')' : '') + (r.remaining != null ? ' · ' + r.remaining + ' downloads left today' : ''), 'ok');
       paint();
-    });
-    const openSet = bd.querySelector('#subOpenSettings');
-    if (openSet) openSet.addEventListener('click', (e) => {
-      e.preventDefault();
-      bd.remove();
-      try { settingsBtn.click(); setTimeout(() => { const k = document.getElementById('setSubsKey'); if (k) { k.scrollIntoView({ block: 'center' }); k.focus(); } }, 250); } catch (err) {}
     });
     bd.querySelector('#subClose').addEventListener('click', () => bd.remove());
     bd.querySelector('#subX').addEventListener('click', () => bd.remove());
@@ -512,10 +565,12 @@
           try { subOpen(); } catch (e) {}
           void cur;
         });
-        mk('AUD', 'Audio track', () => {
+        const audBtn = mk('AUD', 'Audio: tracks, volume, delay', () => {
           let si = -1;
           for (let k = 0; k < MAX_SLOTS; k++) if (screens[k] && screens[k].contains(v)) { si = k; break; }
           if (si < 0) return;
+          // Audio menu (110): tracks, volume, delay, mute.
+          if (typeof plAudMenu === 'function') { const ex = v.closest('.nv-wrap').querySelector('.px-aud'); if (ex) { ex.remove(); return; } plAudMenu(v, audBtn); return; }
           const at = subAudioTracks(si);
           if (at.length < 2) { errorLine.textContent = 'Single audio track (or the container hides them).'; return; }
           subAudioSet(si, (at.findIndex(t => t.on) + 1) % at.length);
@@ -538,6 +593,8 @@
       if (u) u.value = c.user || '';
       const p = document.getElementById('setSubsPass');
       if (p) { p.value = ''; p.placeholder = c.pass ? 'saved (type to replace)' : 'optional'; }
+      const l = document.getElementById('setSubsLimit');
+      if (l) l.value = subLimit();
     } catch (e) {}
   }
   function subSaveSettings() {
@@ -549,6 +606,8 @@
       if (u) { const nu = u.value.trim(); if (nu !== (c.user || '')) { c.user = nu; if (!nu) c.pass = ''; } }
       const p = document.getElementById('setSubsPass');
       if (p && p.value) { c.pass = p.value; p.value = ''; }
+      const l = document.getElementById('setSubsLimit');
+      if (l && l.value !== '') c.limit = Math.max(1, Math.min(100, parseInt(l.value, 10) || 10));
       subSaveCfg(c);
     } catch (e) {}
   }

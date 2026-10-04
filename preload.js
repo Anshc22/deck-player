@@ -80,6 +80,8 @@ contextBridge.exposeInMainWorld('deck', {
   mediaSiblings: (t) => ipcRenderer.invoke('media-siblings', t),
   memSnapshot: () => ipcRenderer.invoke('mem-snapshot'),
   memClose: (p) => ipcRenderer.invoke('mem-close', p),
+  memPrefs: (set) => ipcRenderer.invoke('mem-prefs', set),
+  memRestart: () => ipcRenderer.invoke('mem-restart'),
   memSelf: () => { try { return process.getProcessMemoryInfo(); } catch (_) { return Promise.resolve(null); } },
   onOpenLocalFiles: (cb) => { ipcRenderer.on('open-local-files', (_e, d) => { try { cb(d); } catch (_) {} }); },
   containerCookies: (p) => ipcRenderer.invoke('container-cookies', p || null),

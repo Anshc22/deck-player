@@ -7,6 +7,13 @@ const cp = require('child_process');
 
 let ctx = { getWin: () => null, children: () => [], killChild: () => false };
 
+// { noSpare } — switches Chromium only reads at launch.
+function prefsPath(app) { return require('path').join(app.getPath('userData'), 'deck-mem-prefs.json'); }
+function readPrefs(app) {
+  try { const p = JSON.parse(fs.readFileSync(prefsPath(app), 'utf8')); return { noSpare: !!p.noSpare }; } catch (_) { return { noSpare: false }; }
+}
+let launchPrefs = null;
+
 // Memory of plain child processes (ffmpeg) — Electron only reports its own.
 function childMemMB(pids) {
   const out = {};
@@ -87,6 +94,17 @@ async function snapshot(electron) {
 
 function register(ipcMain, electron, opts) {
   ctx = Object.assign(ctx, opts || {});
+  const { app } = electron;
+  if (!launchPrefs) launchPrefs = readPrefs(app);
+  ipcMain.handle('mem-prefs', (_e, set) => {
+    let cur = readPrefs(app);
+    if (set && typeof set === 'object') {
+      cur = Object.assign(cur, { noSpare: !!set.noSpare });
+      try { fs.writeFileSync(prefsPath(app), JSON.stringify(cur)); } catch (e) { return { ok: false, error: String(e.message || e).slice(0, 120) }; }
+    }
+    return { ok: true, prefs: cur, launch: launchPrefs };
+  });
+  ipcMain.handle('mem-restart', () => { try { app.relaunch(); app.quit(); return { ok: true }; } catch (e) { return { ok: false }; } });
   ipcMain.handle('mem-snapshot', async () => {
     try { return await snapshot(electron); } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 160) }; }
   });
@@ -116,4 +134,4 @@ function register(ipcMain, electron, opts) {
   });
 }
 
-module.exports = { register, snapshot };
+module.exports = { register, snapshot, readPrefs };

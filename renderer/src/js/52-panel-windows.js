@@ -12,7 +12,8 @@
     queue: { label: 'Media queue' },
     library: { label: 'Library' },
     transcript: { label: 'Transcript' },
-    airecap: { label: 'AI recap' }
+    airecap: { label: 'AI recap' },
+    mem: { label: 'Memory usage' }
   };
   function deckPanelParams() {
     let q = {};
@@ -394,7 +395,7 @@
   // ——— Primary window: openers + pop-out wiring ———
   async function deckOpenPanel(panel, params) {
     if (!DECK_PANELS[panel]) {
-      errorLine.textContent = 'Pop out what? vod · related · history · playlists · queue · library · transcript · airecap (/popout vod).';
+      errorLine.textContent = 'Pop out what? vod · related · history · playlists · queue · library · transcript · airecap · mem (/popout vod).';
       return false;
     }
     if (!window.deck || !window.deck.openPanelWindow) {
@@ -443,7 +444,7 @@
       return false;
     }
   }
-  // /popout vod|related|history|playlists|queue|library|transcript|airecap · /display next
+  // /popout vod|related|history|playlists|queue|library|transcript|airecap|mem · /display next
   try {
     const __deckRunCommand = deckRunCommand;
     deckRunCommand = function (raw) {
@@ -470,7 +471,7 @@
     const __deckCommandHelp = deckCommandHelp;
     deckCommandHelp = function () {
       const h = __deckCommandHelp.apply(this, arguments);
-      return h + '\n/popout vod|related|history|playlists|queue|library|transcript|airecap · /display next|wall|control';
+      return h + '\n/popout vod|related|history|playlists|queue|library|transcript|airecap|mem · /display next|wall|control';
     };
   } catch (e) {}
   // Self-boot: this part loads AFTER 22-boot runs deckBoot(), so a panel

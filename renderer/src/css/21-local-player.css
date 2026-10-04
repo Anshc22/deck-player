@@ -1,5 +1,5 @@
   /* ═══ Local player (107): OSD, conversion chip, playback menu, info ═══ */
-  .nv-wrap { position: relative; }
+  /* .nv-wrap is already position:absolute; inset:0 (03) — do not override it. */
   .nv-wrap .nv-main.pl-geom { transform-origin: 50% 50%; }
   .nv-wrap:has(.nv-main.pl-geom) { overflow: hidden; }
   .pl-osd {
@@ -10,7 +10,9 @@
   }
   .pl-osd.show { opacity: 1; transform: none; }
   .pl-fix {
-    position: absolute; left: 12px; top: 12px; z-index: 6; max-width: calc(100% - 24px); box-sizing: border-box;
+    /* Top centre: the top-left corner holds the slot number and slot buttons,
+       the top-right the volume, and the bottom the subtitles. */
+    position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 6; max-width: min(640px, calc(100% - 330px)); box-sizing: border-box;
     display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 999px;
     font: 500 12px/1.2 var(--font-ui); color: #f3f1ea; background: rgba(8, 10, 14, .7); border: 1px solid rgba(255,255,255,.12);
   }
@@ -75,3 +77,16 @@
   .pl-info .pl-i-r b { font-weight: 500; overflow-wrap: anywhere; }
   .pl-jump { display: flex; gap: 8px; margin-top: 10px; }
   .pl-jump input { flex: 1; font-size: 18px; padding: 8px 10px; background: var(--bg-inset); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font-variant-numeric: tabular-nums; }
+  /* OpenSubtitles: inline key step + clearer results */
+  .sub-modal .sub-sec-hint { font-size: 12px; color: var(--text-dim); margin: -2px 0 8px; }
+  .sub-modal .sub-keyrow { display: grid; grid-template-columns: minmax(0, 1fr) 220px auto; gap: 8px; align-items: center; padding: 10px 12px; margin-bottom: 8px; border-radius: 10px; background: color-mix(in srgb, var(--focus) 10%, var(--bg-inset)); border: 1px solid color-mix(in srgb, var(--focus) 45%, var(--line)); }
+  .sub-modal .sub-keyrow[hidden] { display: none; }
+  .sub-modal .sub-keytext { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text-dim); min-width: 0; }
+  .sub-modal .sub-keytext b { color: var(--text); font-size: 12.5px; font-weight: 600; }
+  .sub-modal .sub-keytext a { color: var(--focus); }
+  .sub-modal .sub-keyrow input { height: 34px; margin: 0; min-width: 0; box-sizing: border-box; }
+  .sub-modal .sub-keyrow button { height: 34px; padding: 0 14px; }
+  .sub-modal .sub-results .sub-empty.err { border-style: solid; border-color: color-mix(in srgb, var(--tally) 55%, var(--line)); color: var(--text); }
+  @media (max-width: 620px) { .sub-modal .sub-keyrow { grid-template-columns: 1fr auto; } .sub-modal .sub-keytext { grid-column: 1 / -1; } }
+  .sub-modal .sub-search button.primary, .sub-modal .sub-keyrow button.primary { background: var(--tally); color: #1a0d08; border: 0; font-weight: 600; }
+  .sub-modal .sub-results .sub-count { font-size: 11.5px; color: var(--text-dim); padding: 0 2px 2px; }

@@ -8,8 +8,10 @@ const streamHeaders = require('./main-modules/stream-headers');
 const mediaSources = require('./main-modules/media-sources');
 const playable = require('./main-modules/playable');
 // Mitigate disk_cache invalid size noise
+// Parts the memory panel can turn off (read before the app is ready).
+const memPrefs = require('./main-modules/mem-monitor').readPrefs(app);
 try {
-  app.commandLine.appendSwitch('disable-features', 'DiskCacheLimit');
+  app.commandLine.appendSwitch('disable-features', ['DiskCacheLimit'].concat(memPrefs.noSpare ? ['SpareRendererForSitePerProcess'] : []).join(','));
 } catch (_) {}
 // Taskbar grouping + Windows toast notifications
 try { if (process.platform === 'win32') app.setAppUserModelId('app.deck.player'); } catch (_) {}
@@ -4211,7 +4213,8 @@ const DECK_PANELS = {
   queue: { title: 'Deck — Media queue', w: 560, h: 700, minW: 340, minH: 420 },
   library: { title: 'Deck — Library', w: 760, h: 760, minW: 420, minH: 440 },
   transcript: { title: 'Deck — Transcript', w: 620, h: 700, minW: 380, minH: 420 },
-  airecap: { title: 'Deck — AI recap', w: 620, h: 700, minW: 380, minH: 420 }
+  airecap: { title: 'Deck — AI recap', w: 620, h: 700, minW: 380, minH: 420 },
+  mem: { title: 'Deck — Memory usage', w: 780, h: 860, minW: 440, minH: 480 }
 };
 const PANEL_BOUNDS_PATH = path.join(app.getPath('userData'), 'deck-panel-bounds.json');
 function loadPanelBounds() {

@@ -77,8 +77,12 @@
       return heatAll()[key] || null;
     } catch (e) { return null; }
   }
+  // The strip under each slot is off by default (one progress line per
+  // player is enough); the palette turns it back on. Heat is still recorded.
+  function heatStripOn() { try { return localStorage.getItem('deck_heat_strip') === '1'; } catch (e) { return false; } }
   function heatPaint() {
     try {
+      if (!heatStripOn()) { document.querySelectorAll('.screen-frame > .deck-heat').forEach(b => b.remove()); return; }
       for (let i = 0; i < MAX_SLOTS; i++) {
         const fr = document.querySelector('.screen-frame[data-slot="' + i + '"]');
         if (!fr) continue;
@@ -389,6 +393,7 @@
     try {
       deckPaletteExtra.push(
         { label: 'Watch calendar…', run: () => dayCalOpen(), hay: 'watch calendar heatmap year activity' },
+        { label: 'Replay heat strip under slots: on / off', run: () => { try { const on = !heatStripOn(); localStorage.setItem('deck_heat_strip', on ? '1' : '0'); heatPaint(); errorLine.textContent = 'Replay heat strip ' + (on ? 'on' : 'off') + '.'; } catch (e) {} }, hay: 'replay heat strip line bar under slot most replayed red' },
         { label: 'Replay heat: clear this video', run: () => { try { const s = slots[activeSlot]; if (!s || !s.url) return; const m = heatAll(); delete m[resumeKeyFor(s.url, s.parsed)]; heatSave(m); heatPaint(); errorLine.textContent = 'Replay heat cleared.'; } catch (e) {} }, hay: 'replay heat clear reset most replayed' }
       );
     } catch (e) {}
