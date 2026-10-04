@@ -89,3 +89,4 @@
   .sub-modal .sub-results .sub-empty.err { border-style: solid; border-color: color-mix(in srgb, var(--tally) 55%, var(--line)); color: var(--text); }
   @media (max-width: 620px) { .sub-modal .sub-keyrow { grid-template-columns: 1fr auto; } .sub-modal .sub-keytext { grid-column: 1 / -1; } }
   .sub-modal .sub-search button.primary, .sub-modal .sub-keyrow button.primary { background: var(--tally); color: #1a0d08; border: 0; font-weight: 600; }
+  .sub-modal .sub-results .sub-count { font-size: 11.5px; color: var(--text-dim); padding: 0 2px 2px; }

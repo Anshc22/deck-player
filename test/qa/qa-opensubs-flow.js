@@ -28,6 +28,11 @@ const results = []; const check = (n, ok, d) => { results.push(!!ok); console.lo
         global.__qaSearch = u; global.__qaKey = opts && opts.headers && (opts.headers['Api-Key'] || opts.headers['api-key']);
         if (global.__qaMode === 'bad') return J({ message: 'Invalid API key' }, 401);
         if (global.__qaMode === 'none') return J({ data: [] });
+        if (global.__qaMode === 'many') {
+          // 15 results; the one matching the file's release (1080p x265) is 9th in OpenSubtitles' order.
+          const rel = (k) => k === 8 ? 'Special.Ops.Lioness.S01E04.1080p.x265-ELiTE' : 'Special.Ops.Lioness.S01E04.720p.WEB.h264-GRP' + k;
+          return J({ total_count: 15, total_pages: 1, data: Array.from({ length: 15 }, (_, k) => ({ id: String(k), attributes: { release: rel(k), language: 'en', download_count: 1000 - k, machine_translated: k === 0, files: [{ file_id: 100 + k, file_name: 'a.srt' }] } })) });
+        }
         return J({ data: [{ id: '1', attributes: { release: 'Special.Ops.Lioness.S01E04.WEB', language: 'en', download_count: 1200, files: [{ file_id: 77, file_name: 'a.srt' }] } }] });
       }
       return real(url, opts);
@@ -47,6 +52,28 @@ const results = []; const check = (n, ok, d) => { results.push(!!ok); console.lo
   const sent = await app.evaluate(() => ({ u: global.__qaSearch, k: global.__qaKey }));
   check('Saving the key searches straight away and lists results', !s1.key && s1.rows === 1 && sent.k === 'qa-key-123' && /query=special%20ops%20lioness/.test(sent.u) && /season_number=1&episode_number=4/.test(sent.u), JSON.stringify(s1) + ' ' + JSON.stringify(sent));
   await page.screenshot({ path: path.join(OUT, 'os-2-results.png') });
+  const one = await page.evaluate(() => document.querySelector('#subResults .sub-count').textContent);
+  check('One result says it is every match, not a limit', /OpenSubtitles has 1 English subtitle .*not a limit/.test(one), one);
+  await app.evaluate(() => { global.__qaMode = 'many'; });
+  await page.click('#subSearch');
+  await page.waitForFunction(() => document.querySelectorAll('#subResults .sub-row').length > 1, null, { timeout: 10000 }).catch(() => {});
+  const many = await page.evaluate(() => ({ n: document.querySelectorAll('#subResults .sub-row').length, head: document.querySelector('#subResults .sub-count').textContent, first: document.querySelector('#subResults .sub-row b').textContent, last: Array.from(document.querySelectorAll('#subResults .sub-row b')).pop().textContent }));
+  check('Default shows 10, most relevant first (matching release on top, machine-translated last)', many.n === 10 && /Showing the 10 most relevant of 15/.test(many.head) && /1080p\.x265-ELiTE/.test(many.first) && !/GRP0$/.test(many.last), JSON.stringify(many));
+  await page.screenshot({ path: path.join(OUT, 'os-4-many.png') });
+  await page.click('#subClose');
+  await page.click('#settingsBtn');
+  await page.waitForSelector('#settingsModal.open', { timeout: 5000 });
+  await page.waitForTimeout(300);
+  const lim0 = await page.evaluate(() => document.getElementById('setSubsLimit').value);
+  await page.evaluate(() => { const l = document.getElementById('setSubsLimit'); l.scrollIntoView(); l.value = '3'; });
+  await page.click('#settingsSave');
+  await page.waitForTimeout(300);
+  await page.evaluate(() => __deck25.subOpen());
+  await page.waitForSelector('#subModal'); await page.waitForTimeout(400);
+  await page.click('#subSearch');
+  await page.waitForFunction(() => document.querySelectorAll('#subResults .sub-row').length > 0, null, { timeout: 10000 }).catch(() => {});
+  const three = await page.evaluate(() => document.querySelectorAll('#subResults .sub-row').length);
+  check('Settings ▸ Subtitles changes how many results show', lim0 === '10' && three === 3, lim0 + ' -> ' + three);
   await app.evaluate(() => { global.__qaMode = 'none'; });
   await page.click('#subSearch');
   await page.waitForFunction(() => /No English subtitles found/.test(document.getElementById('subResults').textContent), null, { timeout: 10000 }).catch(() => {});
