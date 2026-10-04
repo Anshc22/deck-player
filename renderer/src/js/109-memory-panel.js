@@ -36,6 +36,38 @@
     }
     return out;
   }
+  // Every Deck window loads the same page (title "Deck"), so name windows
+  // from their URL: ?pip=1, ?deckwindow=wall|control|panel&panel=<id>.
+  const MEM_PANELS = { vod: 'VOD browser', related: 'Up next', history: 'History & stats', playlists: 'Playlists', queue: 'Media queue', library: 'Library', transcript: 'Transcript', airecap: 'AI recap' };
+  function memWinName(w) {
+    let u = null;
+    try { u = new URL(w.url); } catch (e) {}
+    const title = String(w.title || '').trim();
+    if (u && /^(127\.0\.0\.1|localhost)$/.test(u.hostname) && (u.searchParams.get('pip') || u.searchParams.get('deckwindow'))) {
+      const q = u.searchParams;
+      if (q.get('pip')) { const h = memHost(q.get('src') || ''); return ['Mini player (picture-in-picture)', 'Pop-out player' + (h ? ' · ' + h : '') + (q.get('chat') ? ' with chat' : '')]; }
+      const m = (q.get('deckwindow') || '').toLowerCase();
+      if (m === 'wall') return ['Video wall', 'Second window showing your slots full screen'];
+      if (m === 'control') return ['Control deck', 'Second window with slot controls'];
+      if (m === 'panel') { const id = q.get('panel') || ''; return [(MEM_PANELS[id] || id || 'Panel') + ' (popped-out panel)', 'Panel window from the main Deck window']; }
+      return ['Deck window (' + m + ')', 'Second Deck window'];
+    }
+    if (u && u.protocol === 'data:') return [/chat/i.test(title) ? 'Chat pop-out' : (title || 'Deck page'), 'Pop-out window'];
+    const h = u ? memHost(w.url) : '';
+    if (/sign in|login/i.test(title)) return ['Sign-in window' + (h ? ': ' + h : ''), 'Login page; close it once you are signed in'];
+    if (/chat/i.test(title) || /chat|popout/i.test(w.url || '')) return ['Chat pop-out' + (h ? ': ' + h : ''), title && title !== 'Deck Chat' ? title : 'Pop-out window'];
+    return ['Web page' + (h ? ': ' + h : ''), (title ? title + ' · ' : '') + 'Separate browser window'];
+  }
+  // Parts of "Deck itself" that cannot be turned off, and why.
+  const MEM_NEED = {
+    'Deck engine': 'Needed: it is Deck',
+    'Deck window': 'Needed: the app itself; closing or sleeping videos shrinks it',
+    'Graphics': 'Needed; shrinks when you sleep or close videos',
+    'Network': 'Needed for anything online',
+    'Sound output': 'Needed for sound',
+    'Storage': 'Needed for settings and history',
+    'Data decoder': 'Needed; short-lived'
+  };
   const MEM_UTIL = {
     'Network Service': ['Network', 'Downloads pages, video streams and pictures for every slot.'],
     'Audio Service': ['Sound output', 'Mixes and plays the sound of every slot.'],
@@ -80,12 +112,12 @@
         return;
       }
       const win = own.find(o => o.kind === 'window');
-      if (win) { G.windows.push({ id: 'p' + pr.pid, name: win.title || memHost(win.url) || 'Window', sub: 'Separate window' + (memHost(win.url) ? ' · ' + memHost(win.url) : ''), mb: pr.mb, close: { kind: 'window', id: win.winId } }); return; }
+      if (win) { const nm = memWinName(win); G.windows.push({ id: 'p' + pr.pid, name: nm[0], sub: nm[1], mb: pr.mb, close: { kind: 'window', id: win.winId } }); return; }
       const hid = own.find(o => o.kind === 'hidden' || o.kind === 'other');
       if (hid) { G.helpers.push({ id: 'p' + pr.pid, name: 'Hidden page: ' + (memHost(hid.url) || hid.title || 'helper'), sub: 'Deck opened it in the background (stream lookup, sign-in, ad check). Closing it is safe; Deck reopens one when needed.', mb: pr.mb, close: { kind: 'webcontents', id: hid.wcId } }); return; }
       if (webv.length) { G.helpers.push({ id: 'p' + pr.pid, name: 'Embedded page: ' + (memHost(webv[0].url) || 'web view'), sub: 'A web view that is not in a slot', mb: pr.mb, close: { kind: 'webcontents', id: webv[0].wcId } }); return; }
       if (frames.length) { G.helpers.push({ id: 'p' + pr.pid, name: 'Embedded frame: ' + (memHost(frames[0].url) || 'page'), sub: 'An embedded page inside Deck that is not a slot player', mb: pr.mb }); return; }
-      G.core.push({ id: 'p' + pr.pid, name: 'Spare page process', sub: 'Chromium keeps one ready so the next page opens fast', mb: pr.mb, pid: pr.pid });
+      G.core.push({ id: 'p' + pr.pid, name: 'Spare page process', sub: 'Chromium keeps one ready so the next page opens fast', mb: pr.mb, pid: pr.pid, opt: 'spare' });
     });
     // Native players live inside the Deck window process.
     const nativeSlots = parts.filter(p => p.native && !p.hosts.length && !p.wcIds.length && !p.asleep);
@@ -97,6 +129,7 @@
       const nm = String(h.file || '').split(/[\\/]/).pop();
       G.helpers.push({ id: 'h' + h.pid, name: (h.kind === 'convert' ? (h.video ? 'Converting video: ' : 'Converting sound: ') : 'Live sound: ') + nm, sub: h.kind === 'convert' ? 'ffmpeg · ' + (h.pct || 0) + '% done · stopping it keeps the live sound' : 'ffmpeg · plays this file\'s sound while its copy is made', mb: h.mb, close: { kind: 'helper', id: h.pid }, stopLabel: 'Stop' });
     });
+    G.core.forEach((r) => { if (r.name === 'Device watcher') r.opt = 'devices'; else if (!r.opt) r.need = MEM_NEED[r.name] || 'Needed by Chromium'; });
     G.videos.forEach((r) => { r.mb = Math.round(r.mb); });
     Object.keys(G).forEach(k => G[k].sort((a, b) => (b.mb || 0) - (a.mb || 0)));
     return G;
@@ -108,7 +141,16 @@
     ['core', 'Deck itself', 'Always running. Graphics grows with the number and size of videos.']
   ];
   const MEM_COLORS = { videos: '#f97316', windows: '#a78bfa', helpers: '#38bdf8', core: '#64748b' };
-  function memRender(bd, snap) {
+  // Parts that can be switched off for good (Optional parts section).
+  const MEM_OPTS = [
+    { key: 'devices', name: 'Headphone auto-pause (Device watcher)', desc: 'Pauses videos when headphones are unplugged or the PC locks. Off: the Device watcher process (about 60 MB) is not started next time; picking an audio output device still starts it.',
+      get: () => pfOn('deck_bt_pause', true), set: (v) => pfPut('deck_bt_pause', v ? '1' : '0'), restart: (snap) => !pfOn('deck_bt_pause', true) && snap.procs.some(p => p.name === 'Video Capture') },
+    { key: 'spare', name: 'Spare page process', desc: 'Chromium keeps an empty page process ready so new embeds open a little faster. Off: one less process (often 20 to 60 MB).',
+      get: (pr) => !(pr && pr.prefs && pr.prefs.noSpare), set: (v) => window.deck.memPrefs({ noSpare: !v }), restart: (snap, pr) => !!(pr && pr.launch && pr.prefs && pr.launch.noSpare !== pr.prefs.noSpare) },
+    { key: 'prefetch', name: 'Prepare the next file in advance', desc: 'While a file plays, ffmpeg converts the next file in the folder or queue if it needs it, so it starts at once. Off: no background job until you open the next file.',
+      get: () => pfOn('deck_pl_prefetch', true), set: (v) => pfPut('deck_pl_prefetch', v ? '1' : '0'), restart: () => false }
+  ];
+  function memRender(bd, snap, prefs) {
     const G = memGroup(snap);
     const sum = (k) => G[k].reduce((a, r) => a + (r.mb || 0), 0);
     const total = snap.total || 1;
@@ -132,6 +174,11 @@
           btns += '<button type="button" class="mem-x" data-slotclose="' + r.slot + '" title="Close this slot">Close</button>';
         } else if (r.close) {
           btns += '<button type="button" class="mem-x" data-close="' + escHtml(JSON.stringify(r.close)) + '">' + (r.stopLabel || 'Close') + '</button>';
+        } else if (r.opt) {
+          const o = MEM_OPTS.find(x => x.key === r.opt);
+          btns += o && o.get(prefs) ? '<button type="button" data-opt="' + r.opt + '" data-val="0" title="' + escHtml(o.desc) + '">Turn off</button>' : '<span class="mem-need">Off after restart</span>';
+        } else if (r.need) {
+          btns += '<span class="mem-need" title="' + escHtml(r.need) + '">Needed</span>';
         }
         html += '<div class="mem-row' + (r.inMain ? ' inmain' : '') + '"><div class="mem-row-m"><b></b><span class="mem-sub"></span>' + (r.note ? '<span class="mem-note"></span>' : '') + '</div>' +
           '<div class="mem-row-v">' + (r.inMain ? '<em>in Deck window</em>' : '<em>' + memFmt(r.mb || 0) + '</em><i style="width:' + pct.toFixed(1) + '%;background:' + MEM_COLORS[k] + '"></i>') + '</div>' +
@@ -139,6 +186,17 @@
       });
       html += '</section>';
     });
+    let pending = false;
+    html += '<section class="mem-sec mem-opts"><div class="mem-sec-h"><span>Optional parts</span></div><div class="mem-sec-hint">Turn off what you do not use. Deck remembers these.</div>';
+    MEM_OPTS.forEach((o) => {
+      const on = !!o.get(prefs);
+      const rs = !!o.restart(snap, prefs);
+      if (rs) pending = true;
+      html += '<div class="mem-row mem-opt"><div class="mem-row-m"><b>' + escHtml(o.name) + '</b><span class="mem-sub">' + escHtml(o.desc) + '</span>' + (rs ? '<span class="mem-note">Turned off; frees its memory after a restart</span>' : '') + '</div>' +
+        '<div class="mem-row-b"><button type="button" class="mem-sw' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on + '" data-opt="' + o.key + '" data-val="' + (on ? 0 : 1) + '" title="' + (on ? 'Turn off' : 'Turn on') + '"><i></i></button></div></div>';
+    });
+    if (pending) html += '<div class="mem-restart"><span>Restart Deck to free the parts you turned off.</span><button type="button" data-restart="1">Restart Deck</button></div>';
+    html += '</section>';
     const body = bd.querySelector('.mem-body');
     const scroll = body.scrollTop;
     body.innerHTML = html;
@@ -161,7 +219,10 @@
     if (!bd.isConnected) return;
     if (!snap || !snap.ok) { bd.querySelector('.mem-body').innerHTML = '<div class="mem-empty">Could not read memory use' + (snap && snap.error ? ': ' + escHtml(snap.error) : '') + '. Restart Deck after updating.</div>'; return; }
     MEMP.last = snap;
-    memRender(bd, snap);
+    let prefs = null;
+    try { prefs = window.deck.memPrefs ? await window.deck.memPrefs() : null; } catch (e) {}
+    MEMP.prefs = prefs;
+    memRender(bd, snap, prefs);
   }
   function memOpen() {
     if (!window.deck || !window.deck.memSnapshot) { errorLine.textContent = 'Restart Deck to use the memory panel.'; return null; }
@@ -176,6 +237,8 @@
       if (!b || !bd.contains(b)) return;
       if (b.dataset.sleep != null) { try { const i = +b.dataset.sleep; const p = pbPos(i); slpSleep(i, p ? p.t : 0); } catch (err) {} }
       else if (b.dataset.slotclose != null) { try { closeSlot(+b.dataset.slotclose); } catch (err) {} }
+      else if (b.dataset.opt) { const o = MEM_OPTS.find(x => x.key === b.dataset.opt); if (o) { try { await o.set(b.dataset.val === '1'); } catch (err) {} } }
+      else if (b.dataset.restart) { try { await window.deck.memRestart(); } catch (err) {} return; }
       else if (b.dataset.close) { b.disabled = true; try { await window.deck.memClose(JSON.parse(b.dataset.close)); } catch (err) {} }
       else if (b.classList.contains('mem-free')) {
         let n = 0;
@@ -208,4 +271,4 @@
     const __runMem = deckRunAction;
     deckRunAction = function(id) { if (id === 'memory-panel') { memOpen(); return true; } return __runMem.apply(this, arguments); };
   } catch (e) {}
-  try { Object.assign(window.__deck25, { memOpen: () => !!memOpen(), memGroups: () => MEMP.lastGroups || null, memLast: () => MEMP.last }); } catch (e) {}
+  try { Object.assign(window.__deck25, { memOpen: () => !!memOpen(), memGroups: () => MEMP.lastGroups || null, memLast: () => MEMP.last, memPrefs: () => MEMP.prefs }); } catch (e) {}

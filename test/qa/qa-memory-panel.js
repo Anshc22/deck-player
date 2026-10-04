@@ -31,6 +31,9 @@ const results = []; const check = (n, ok, d) => { results.push(!!ok); console.lo
     if (sc) { sc.innerHTML = ''; const f = document.createElement('iframe'); f.src = u; f.style.cssText = 'width:100%;height:100%;border:0'; sc.appendChild(f); }
   }, 'http://localhost:' + port + '/embed');
   // A hidden helper page, like Deck's stream resolvers.
+  // A popped-out VOD browser panel (same page as Deck, so its title is "Deck").
+  const deckPort = await page.evaluate(() => location.port);
+  await app.evaluate(({ BrowserWindow }, u) => { global.__qaPanel = new BrowserWindow({ show: true, width: 500, height: 400 }); global.__qaPanel.loadURL(u); }, 'http://127.0.0.1:' + deckPort + '/?deckwindow=panel&panel=vod');
   await app.evaluate(({ BrowserWindow }) => { global.__qaHidden = new BrowserWindow({ show: false }); global.__qaHidden.loadURL('data:text/html,<title>Stream lookup</title>helper'); });
   await page.waitForTimeout(2500);
 
@@ -49,6 +52,8 @@ const results = []; const check = (n, ok, d) => { results.push(!!ok); console.lo
   check('Hidden helper page is listed', !!hid, JSON.stringify(G.helpers.map(r => r.name)));
   const ff = G.helpers.filter(r => /ffmpeg/.test(r.sub));
   check('ffmpeg helpers are listed (conversion + live sound)', ff.length >= 2 && ff.some(r => /Converting sound/.test(r.name)) && ff.some(r => /Live sound/.test(r.name)), JSON.stringify(ff.map(r => r.name + ' ' + r.mb)));
+  check('Popped-out panel is named by what it is', G.windows.some(r => /^VOD browser/.test(r.name)), JSON.stringify(G.windows.map(r => r.name + ' | ' + r.sub)));
+  check('Always-on parts say Needed or can be turned off', G.core.every(r => r.need || r.opt), JSON.stringify(G.core.map(r => r.name + ':' + (r.need ? 'need' : r.opt))));
   await page.screenshot({ path: path.join(OUT, 'mem-1-panel.png') });
 
   // Close the hidden page and stop the conversion from the panel.
@@ -66,7 +71,23 @@ const results = []; const check = (n, ok, d) => { results.push(!!ok); console.lo
   await page.screenshot({ path: path.join(OUT, 'mem-2-after-close.png') });
   check('More menu has Memory usage', await page.evaluate(() => !!document.getElementById('memoryBtn')));
 
+  // Optional parts: switch the spare process and next-file preparation off.
+  await page.evaluate(() => { document.querySelector('#memModal .mem-sw[data-opt="spare"]').click(); });
+  await page.waitForTimeout(800);
+  await page.evaluate(() => { document.querySelector('#memModal .mem-sw[data-opt="prefetch"]').click(); });
+  await page.waitForTimeout(2600);
+  const pr = await page.evaluate(() => ({ p: __deck25.memPrefs(), pre: localStorage.getItem('deck_pl_prefetch'), restart: !!document.querySelector('#memModal [data-restart]'), on: Array.from(document.querySelectorAll('#memModal .mem-sw')).map(b => b.dataset.opt + ':' + b.classList.contains('on')) }));
+  check('Switches turn parts off and offer a restart', pr.p && pr.p.prefs.noSpare && pr.pre === '0' && pr.restart && pr.on.indexOf('spare:false') >= 0 && pr.on.indexOf('prefetch:false') >= 0, JSON.stringify(pr));
+  await page.evaluate(() => document.querySelector('#memModal .mem-opts').scrollIntoView());
+  await page.screenshot({ path: path.join(OUT, 'mem-3-optional.png') });
+
   await app.close();
+  // Next launch applies the spare-process switch.
+  const app2 = await electron.launch({ executablePath: bin, args: process.env.DECK_EXE ? args : args.concat(['.']), cwd: PROJECT });
+  await app2.firstWindow();
+  const df = await app2.evaluate(({ app }) => app.commandLine.getSwitchValue('disable-features'));
+  check('Spare page process is off after restart', /SpareRendererForSitePerProcess/.test(df), df);
+  await app2.close();
   fs.rmSync(MEDIA, { recursive: true, force: true });
   const pass = results.filter(Boolean).length;
   console.log('==== ' + pass + '/' + results.length + ' passed ====');

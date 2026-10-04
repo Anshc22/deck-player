@@ -8,8 +8,10 @@ const streamHeaders = require('./main-modules/stream-headers');
 const mediaSources = require('./main-modules/media-sources');
 const playable = require('./main-modules/playable');
 // Mitigate disk_cache invalid size noise
+// Parts the memory panel can turn off (read before the app is ready).
+const memPrefs = require('./main-modules/mem-monitor').readPrefs(app);
 try {
-  app.commandLine.appendSwitch('disable-features', 'DiskCacheLimit');
+  app.commandLine.appendSwitch('disable-features', ['DiskCacheLimit'].concat(memPrefs.noSpare ? ['SpareRendererForSitePerProcess'] : []).join(','));
 } catch (_) {}
 // Taskbar grouping + Windows toast notifications
 try { if (process.platform === 'win32') app.setAppUserModelId('app.deck.player'); } catch (_) {}

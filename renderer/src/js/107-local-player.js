@@ -501,6 +501,7 @@
   }
   async function plPrefetchNext(v) {
     if (!v.isConnected || !window.deck || !window.deck.playableStart) return;
+    if (!pfOn('deck_pl_prefetch', true)) return;   // Memory panel ▸ Turn parts off
     let next = null;
     try {
       const qk = plQueueNeighbour(1);
