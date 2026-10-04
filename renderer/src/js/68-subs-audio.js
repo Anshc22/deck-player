@@ -531,10 +531,12 @@
           try { subOpen(); } catch (e) {}
           void cur;
         });
-        mk('AUD', 'Audio track', () => {
+        const audBtn = mk('AUD', 'Audio: tracks, volume, delay', () => {
           let si = -1;
           for (let k = 0; k < MAX_SLOTS; k++) if (screens[k] && screens[k].contains(v)) { si = k; break; }
           if (si < 0) return;
+          // Audio menu (110): tracks, volume, delay, mute.
+          if (typeof plAudMenu === 'function') { const ex = v.closest('.nv-wrap').querySelector('.px-aud'); if (ex) { ex.remove(); return; } plAudMenu(v, audBtn); return; }
           const at = subAudioTracks(si);
           if (at.length < 2) { errorLine.textContent = 'Single audio track (or the container hides them).'; return; }
           subAudioSet(si, (at.findIndex(t => t.on) + 1) % at.length);

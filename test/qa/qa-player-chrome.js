@@ -23,7 +23,7 @@ const results = []; const check = (n, ok, d) => { results.push(!!ok); console.lo
   const measure = () => page.evaluate(() => {
     const v = document.querySelector('video.nv-main'); const w = v && v.closest('.nv-wrap'); const bar = w && w.querySelector('.nv-bar');
     const sc = w && w.closest('.screen-frame');
-    const r = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { t: Math.round(b.top), b: Math.round(b.bottom), h: Math.round(b.height), w: Math.round(b.width) }; };
+    const r = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { t: Math.round(b.top), b: Math.round(b.bottom), l: Math.round(b.left), h: Math.round(b.height), w: Math.round(b.width) }; };
     // Thin horizontal strips in the slot (progress lines) other than the bar's own.
     const strips = sc ? Array.from(sc.querySelectorAll('*')).filter(e => { if (bar && bar.contains(e)) return false; const b = e.getBoundingClientRect(); const cs = getComputedStyle(e); return !e.closest('.pl-fix') && e.tagName !== 'INPUT' && b.height > 0 && b.height <= 6 && b.width > 40 && cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0; }).map(e => e.className || e.id || e.tagName) : [];
     const chip = w && w.querySelector('.pl-fix'); const tb = sc && sc.querySelector('.slot-toolbar, .slot-tools, .slot-actions');
@@ -38,7 +38,7 @@ const results = []; const check = (n, ok, d) => { results.push(!!ok); console.lo
   await page.evaluate(() => { const w = document.querySelector('.nv-wrap'); if (w) w.classList.add('controls-visible'); });
   const hidden = await measure();
   check('Chat hidden: control bar inside the slot', hidden.bar && hidden.screen && hidden.bar.b <= hidden.screen.b + 1 && hidden.wrap.h <= hidden.screen.h + 1, JSON.stringify(hidden));
-  check('Conversion chip sits above the bar, clear of the slot buttons', hidden.chip && hidden.chip.b <= hidden.bar.t && hidden.chip.t > hidden.screen.t + 60, JSON.stringify(hidden.chip));
+  check('Conversion chip sits top-centre, clear of the slot buttons and subtitles', hidden.chip && hidden.chip.t < hidden.screen.t + 40 && Math.abs((hidden.chip.l + hidden.chip.w / 2) - (hidden.screen.l + hidden.screen.w / 2)) < 30, JSON.stringify(hidden.chip) + ' ' + JSON.stringify(hidden.screen));
   check('No extra progress line under the bar', hidden.strips.length === 0, JSON.stringify(hidden.strips));
   await page.screenshot({ path: path.join(OUT, 'chrome-2-nochat.png') });
   if (false) console.log('PROBE', await page.evaluate(() => { const b = document.querySelector('.nv-bar').getBoundingClientRect(); const out = []; for (let y = b.bottom; y < b.bottom + 14; y += 2) { let e = document.elementFromPoint(b.left + 20, y); const chain = []; while (e && chain.length < 4) { chain.push((e.tagName + '.' + String(e.className).replace(/ /g, '.') + '#' + e.id).slice(0, 80)); e = e.parentElement; } out.push(Math.round(y) + ': ' + chain.join(' < ')); } return out.join('\n'); }));
