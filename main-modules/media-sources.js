@@ -8,8 +8,8 @@ const path = require('path');
 const crypto = require('crypto');
 const dgram = require('dgram');
 
-const VIDEO_EXT = ['.mp4', '.m4v', '.mkv', '.webm', '.mov', '.avi', '.ts', '.m2ts', '.mpg', '.mpeg', '.wmv', '.flv', '.ogv', '.3gp'];
-const AUDIO_EXT = ['.mp3', '.m4a', '.m4b', '.aac', '.flac', '.ogg', '.oga', '.opus', '.wav', '.wma'];
+const VIDEO_EXT = ['.mp4', '.m4v', '.mkv', '.webm', '.mov', '.avi', '.ts', '.m2ts', '.mpg', '.mpeg', '.wmv', '.flv', '.ogv', '.3gp', '.mts', '.vob'];
+const AUDIO_EXT = ['.mp3', '.m4a', '.m4b', '.aac', '.flac', '.ogg', '.oga', '.opus', '.wav', '.wma', '.ac3', '.dts', '.mka', '.eac3'];
 const MIME = {
   '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mkv': 'video/x-matroska', '.webm': 'video/webm', '.mov': 'video/quicktime',
   '.avi': 'video/x-msvideo', '.ts': 'video/mp2t', '.m2ts': 'video/mp2t', '.mpg': 'video/mpeg', '.mpeg': 'video/mpeg',
@@ -22,6 +22,7 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 
 const tokens = new Map();   // token -> absolute path (in memory only)
 const byPath = new Map();   // absolute path -> token
+const origins = new Map();  // token -> the file it stands for (converted copies point back at the original)
 function tokenFor(p) {
   let t = byPath.get(p);
   if (!t) { t = crypto.randomBytes(9).toString('hex'); byPath.set(p, t); tokens.set(t, p); }
@@ -208,4 +209,14 @@ function register(ipcMain, electron, getWin, getPort) {
   });
 }
 
-module.exports = { register, handleHttp, VIDEO_EXT, AUDIO_EXT, pathForToken: (t) => tokens.get(String(t || '')) || null };
+// Serve a converted copy (see playable.js) while lookups by its URL (subtitles,
+// thumbnails, Show in folder) still resolve to the original file.
+function serveAs(served, origin, port) {
+  const t = tokenFor(served);
+  if (origin) origins.set(t, origin);
+  return 'http://127.0.0.1:' + port + '/__media/' + t + '/' + encodeURIComponent(path.basename(origin || served));
+}
+
+module.exports = { register, handleHttp, serveAs, tokenFor, MIME, VIDEO_EXT, AUDIO_EXT,
+  pathForToken: (t) => { t = String(t || ''); return origins.get(t) || tokens.get(t) || null; },
+  servedPathForToken: (t) => tokens.get(String(t || '')) || null };

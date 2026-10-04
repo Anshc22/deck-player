@@ -125,7 +125,7 @@
     EV.list.sort((a, b) => a.start - b.start);
   }
   function evYtEvent(r, id) {
-    return { key: 'yt:' + id, platform: 'youtube', ref: id, title: r.title, channel: r.channel || '', start: r.start, thumb: r.thumb || ('https://i.ytimg.com/vi/' + id + '/mqdefault.jpg'), url: 'https://www.youtube.com/watch?v=' + id, premiere: !!r.premiere };
+    return { key: 'yt:' + id, platform: 'youtube', ref: id, title: r.title, channel: r.channel || '', start: r.start, thumb: r.thumb || ('https://i.ytimg.com/vi/' + id + '/mqdefault.jpg'), url: 'https://www.youtube.com/watch?v=' + id, premiere: !!r.premiere, channelId: r.channelId || '', avatar: r.avatar || '' };
   }
   async function evRefresh(full) {
     if (EV.busy || !window.deck) return;
@@ -140,7 +140,7 @@
           else if (r && r.ok && !r.upcoming) { EV.list = EV.list.filter(x => x.key !== 'yt:' + p.ref); }
         } else if (p.platform === 'twitch' && window.deck.twitchEventInfo) {
           const r = await window.deck.twitchEventInfo(p.ref);
-          if (r && r.ok && r.next) evMerge([{ key: 'tw:' + p.ref + ':' + r.next.start, platform: 'twitch', ref: p.ref, title: r.next.title || (r.name + ' stream'), channel: r.name, start: r.next.start, url: 'https://www.twitch.tv/' + p.ref, game: r.next.game, source: 'pin', auto: p.auto !== false }], 'pin');
+          if (r && r.ok && r.next) evMerge([{ key: 'tw:' + p.ref + ':' + r.next.start, platform: 'twitch', ref: p.ref, title: r.next.title || (r.name + ' stream'), channel: r.name, start: r.next.start, url: 'https://www.twitch.tv/' + p.ref, game: r.next.game, avatar: r.avatar || '', source: 'pin', auto: p.auto !== false }], 'pin');
         }
       }
       // Favorites (a few per pass; the whole list every ~15 min).
@@ -154,11 +154,11 @@
           if ((p.kind === 'youtube-channel') && window.deck.ytUpcomingChannel) {
             n++;
             const r = await window.deck.ytUpcomingChannel(p.channelId || (p.handle ? '@' + p.handle : f.url));
-            if (r && r.ok) evMerge((r.events || []).map(e => Object.assign(evYtEvent(Object.assign({}, e, { channel: r.channel }), e.id), { title: e.title })), 'fav');
+            if (r && r.ok) evMerge((r.events || []).map(e => Object.assign(evYtEvent(Object.assign({}, e, { channel: r.channel, avatar: r.avatar }), e.id), { title: e.title })), 'fav');
           } else if (p.kind === 'twitch' && window.deck.twitchEventInfo) {
             n++;
             const r = await window.deck.twitchEventInfo(p.channel);
-            if (r && r.ok && r.next) evMerge([{ key: 'tw:' + p.channel.toLowerCase() + ':' + r.next.start, platform: 'twitch', ref: p.channel.toLowerCase(), title: r.next.title || (r.name + ' stream'), channel: r.name, start: r.next.start, url: f.url, game: r.next.game }], 'fav');
+            if (r && r.ok && r.next) evMerge([{ key: 'tw:' + p.channel.toLowerCase() + ':' + r.next.start, platform: 'twitch', ref: p.channel.toLowerCase(), title: r.next.title || (r.name + ' stream'), channel: r.name, start: r.next.start, url: f.url, game: r.next.game, avatar: r.avatar || '' }], 'fav');
           }
         }
       }
@@ -320,10 +320,63 @@
       if (!r || !r.ok) { errorLine.textContent = 'Twitch channel “' + tw + '” not found.'; return; }
       if (!st.pins.some(p => p.ref === tw)) st.pins.push({ platform: 'twitch', ref: tw, auto: true, added: Date.now() });
       evSave(st);
-      if (r.next) evMerge([{ key: 'tw:' + tw + ':' + r.next.start, platform: 'twitch', ref: tw, title: r.next.title || (r.name + ' stream'), channel: r.name, start: r.next.start, url: 'https://www.twitch.tv/' + tw, game: r.next.game, source: 'pin', auto: true }], 'pin');
+      if (r.next) evMerge([{ key: 'tw:' + tw + ':' + r.next.start, platform: 'twitch', ref: tw, title: r.next.title || (r.name + ' stream'), channel: r.name, start: r.next.start, url: 'https://www.twitch.tv/' + tw, game: r.next.game, avatar: r.avatar || '', source: 'pin', auto: true }], 'pin');
       errorLine.textContent = r.live ? r.name + ' is live right now.' : (r.next ? 'Watching ' + r.name + '’s schedule — next stream in ' + evFmt(r.next.start - Date.now()) + '.' : r.name + ' has no scheduled stream; Deck will watch for one.');
     } else { errorLine.textContent = 'Paste a YouTube premiere / scheduled-stream link or a Twitch channel.'; return; }
     evPaintChip();
+  }
+  // Picture for an event row: the stream / premiere thumbnail with the
+  // channel's profile picture on it; Twitch schedules (no thumbnail) show the
+  // profile picture itself. Only when no picture exists at all: the channel's
+  // initial on a colored circle. Twitch / Kick CDNs sometimes refuse direct
+  // image loads, so a failed picture retries through the main-process proxy.
+  function evInitial(e) {
+    const n = String(e.channel || e.ref || e.title || '?').replace(/^[@#\s]+/, '');
+    let h = 0;
+    for (let i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) % 360;
+    return '<span class="ev-letter" style="background:hsl(' + h + ' 55% 42%)">' + escHtml((n.charAt(0) || '?').toUpperCase()) + '</span>';
+  }
+  function evMediaHtml(e) {
+    const av = e.avatar ? '<img class="ev-av" alt="" src="' + escHtml(e.avatar) + '">' : '';
+    if (e.thumb) return '<span class="ev-media"><img class="ev-th" alt="" src="' + escHtml(e.thumb) + '">' + av + '</span>';
+    if (e.avatar) return '<span class="ev-media ev-media-av"><img class="ev-bg" alt="" src="' + escHtml(e.avatar) + '">' + av + '</span>';
+    return '<span class="ev-media ev-media-av">' + evInitial(e) + '</span>';
+  }
+  async function evImgRetry(img) {
+    const src = img.getAttribute('src') || '';
+    if (img.dataset.retried || !/^https:/i.test(src) || !window.deck || !window.deck.fetchImageData) return false;
+    img.dataset.retried = '1';
+    try { const r = await window.deck.fetchImageData(src); if (r && r.ok && r.dataUrl) { img.src = r.dataUrl; return true; } } catch (err) {}
+    return false;
+  }
+  function evMediaWire(row, e) {
+    const media = row.querySelector('.ev-media');
+    if (!media) return;
+    media.querySelectorAll('img').forEach((img) => {
+      img.addEventListener('error', async () => {
+        if (await evImgRetry(img)) return;
+        if (img.classList.contains('ev-th')) { img.remove(); media.classList.add('ev-media-av'); if (!media.querySelector('.ev-av')) media.insertAdjacentHTML('beforeend', evInitial(e)); return; }
+        if (img.classList.contains('ev-av') && e.avatar) { e.avatar = ''; }
+        img.remove();
+        if (!media.querySelector('img') && !media.querySelector('.ev-letter')) media.insertAdjacentHTML('beforeend', evInitial(e));
+      });
+    });
+    // No profile picture from the event source: ask the avatar resolver.
+    if (!e.avatar && !e._avTried) {
+      e._avTried = true;
+      (async () => {
+        let img = null;
+        try { img = (typeof avatarCacheGet === 'function' && avatarCacheGet(e.url)) || null; } catch (err) {}
+        try { if (!img && e.platform === 'twitch' && e.ref && typeof fetchTwitchAvatar === 'function') img = await fetchTwitchAvatar(e.ref); } catch (err) {}
+        try { if (!img && e.channelId && typeof fetchYoutubeAvatar === 'function') img = await fetchYoutubeAvatar(e.channelId); } catch (err) {}
+        try { if (!img && typeof deckAvatarResolve === 'function') img = await deckAvatarResolve(e.url); } catch (err) {}
+        if (!img) return;
+        e.avatar = img;
+        const box = document.getElementById('evList');
+        if (box) box._sig = '';
+        evPaintList();
+      })();
+    }
   }
   function evPaintList() {
     const box = document.getElementById('evList');
@@ -334,13 +387,14 @@
     if (box._sig !== sig) {
       box._sig = sig;
       box.innerHTML = rows.length ? rows.map((e, j) => '<div class="ev-row" data-k="' + escHtml(e.key) + '">' +
-        (e.thumb ? '<img alt="" src="' + escHtml(e.thumb) + '">' : '<span class="ev-ph">' + (e.platform === 'twitch' ? 'TV' : '▶') + '</span>') +
+        evMediaHtml(e) +
         '<div class="ev-m"><b></b><span></span></div><div class="ev-cd"></div>' +
         '<label title="Open automatically when it starts"><input type="checkbox" data-auto="1"' + (evAutoFor(e) ? ' checked' : '') + '> auto</label>' +
         '<button type="button" data-open="1">Open</button><button type="button" data-x="1" title="Dismiss">×</button></div>').join('')
         : '<div class="ms-empty">Nothing upcoming yet. Favorites are checked every 15 minutes (YouTube scheduled streams &amp; premieres, Twitch schedules); pin a premiere link or a Twitch channel above to be sure.</div>';
       box.querySelectorAll('.ev-row').forEach((row, j) => {
         const e = rows[j];
+        try { evMediaWire(row, e); } catch (err) {}
         row.querySelector('b').textContent = e.title;
         row.querySelector('.ev-m span').textContent = (e.platform === 'youtube' ? (e.premiere ? 'YouTube premiere' : 'YouTube stream') : 'Twitch' + (e.game ? ' · ' + e.game : '')) + (e.channel ? ' · ' + e.channel : '') + ' · ' + new Date(e.start).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
       });

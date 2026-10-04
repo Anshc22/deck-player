@@ -22,6 +22,8 @@
     "css/17-fav-inspector.css",
     "css/18-design-system.css",
     "css/19-local-media.css",
+    "css/20-round2-polish.css",
+    "css/21-local-player.css",
     "html/10-body-header-menu.html",
     "html/11-stage-queue-slots-chat.html",
     "html/12-panels-controls-library.html",
@@ -141,6 +143,8 @@
     "js/104-friendly-names.js",
     "js/105-tooltips.js",
     "js/106-local-media.js",
+    "js/108-thumbs-everywhere.js",
+    "js/107-local-player.js",
     "js/99-iife-close.js",
     "html/99-end.html"
   ]

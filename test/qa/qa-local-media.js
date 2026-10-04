@@ -76,13 +76,10 @@ async function launch() {
   // 3. Embedded subtitles from the MKV.
   await page.evaluate((p) => __deck25.openLocalPaths([p], 0), MKV);
   await page.waitForFunction(() => { const t = __deck25.slotTime(0); return t && t.ready >= 2; }, null, { timeout: 15000 }).catch(() => {});
-  await page.evaluate(() => __deck25.subCfgSet({ key: '' }));
-  await page.evaluate(() => __deck25.subOpen());
-  await page.click('#subEmbed');
+  // Embedded subtitles load on their own now (no button).
   await page.waitForFunction(() => __deck25.subTracks(0).length > 0, null, { timeout: 20000 }).catch(() => {});
   const tr = await page.evaluate(() => __deck25.subTracks(0));
-  check('Extract embedded attaches the MKV track', tr.length === 1 && /Embedded/.test(tr[0].label) && tr[0].showing, JSON.stringify(tr));
-  await page.click('#subClose');
+  check('Embedded MKV track loads by itself', tr.length === 1 && /English/.test(tr[0].label) && tr[0].kind === 'embedded' && tr[0].showing, JSON.stringify(tr));
 
   // 4. OpenSubtitles search + download (faked in main).
   await app.evaluate(() => {
@@ -98,7 +95,7 @@ async function launch() {
   });
   await page.evaluate(() => __deck25.subCfgSet({ key: 'qa-key' }));
   await page.evaluate(() => __deck25.subOpen());
-  await page.click('#subSearch');   // (opens without auto-search: a track is already attached)
+  await page.click('#subSearch');   // (no auto-search: the file has its own track)
   await page.waitForSelector('#subResults .sub-dl', { timeout: 10000 }).catch(() => {});
   const surl = await app.evaluate(() => global.__qaSearch || '');
   check('Search uses the cleaned title + season / episode', /query=sample%20show/.test(surl) && /season_number=1/.test(surl) && /episode_number=2/.test(surl), surl);
