@@ -25,22 +25,34 @@
       return p ? pathToFileUrl(p) : '';
     } catch (e) { return ''; }
   }
-  // Open real paths: the first plays in `slot`, the rest join the queue.
+  // Open real paths: one file just plays in `slot`. Several files all go
+  // into the media queue in name order (Episode 2 before Episode 10, not in
+  // the order the file dialog hands them over), and the first one plays.
   function deckOpenLocalPaths(paths, slot) {
-    const urls = (paths || []).filter(Boolean).map(p => pathToFileUrl(p));
+    let list = (paths || []).filter(Boolean);
+    if (list.length > 1) {
+      const seen = new Set();
+      list = list.filter(p => { const k = String(p).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })
+        .sort((a, b) => baseName(a).localeCompare(baseName(b), undefined, { numeric: true, sensitivity: 'base' }));
+    }
+    const urls = list.map(p => pathToFileUrl(p));
     if (!urls.length) return;
     const si = typeof slot === 'number' ? slot : activeSlot;
     try { setActiveSlot(si); } catch (e) {}
     try { input.value = urls[0]; } catch (e) {}
-    loadUrl(urls[0], si);
     if (urls.length > 1) {
-      const res = urls.slice(1).map(u => deckQueueAddItem(u, baseName(fileUrlToPath(u))));
-      const n = res.filter(r => r === 'added').length;
-      if (n) {
-        try { saveQueue(); renderQueue(); document.body.classList.remove('queue-hidden'); } catch (e) {}
-        errorLine.textContent = 'Playing ' + baseName(paths[0]) + ' — ' + n + ' more file' + (n === 1 ? '' : 's') + ' queued.';
-      }
+      // Every file is in the queue, the playing one included; ones already
+      // there stay where they are.
+      let added = 0;
+      urls.forEach((u) => { if (deckQueueAddItem(u, baseName(fileUrlToPath(u))) === 'added') added++; });
+      try { const k = deckInQueue(urls[0]); if (k >= 0) ytQueueIndex = k; } catch (e) {}
+      try { saveQueue(); renderQueue(); document.body.classList.remove('queue-hidden'); } catch (e) {}
+      loadUrl(urls[0], si);
+      const had = urls.length - added;
+      errorLine.textContent = 'Playing ' + baseName(list[0]) + ' · all ' + urls.length + ' files are in the queue' + (had ? ' (' + had + ' were already there)' : '') + '.';
+      return;
     }
+    loadUrl(urls[0], si);
   }
   // "Special.Ops.Lioness.S01E07.1080p.x265-ELiTE[EZTVx.to].mkv" →
   // "Special Ops Lioness · S01E07"; "Some.Movie.2020.1080p.WEB.mp4" →
