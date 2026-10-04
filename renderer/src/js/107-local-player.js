@@ -405,11 +405,15 @@
     let side = false;
     try { side = await subAuto(i); } catch (e) {}
     if (cpref === 'off') { subSetTrack(i, -1); }
-    if (!info || !info.subs || !info.subs.some(s => s.text)) return;
+    // Turning subtitles off is remembered for the whole folder; say so, or
+    // every later file there just seems to have lost its subtitles.
+    const offNote = () => plOsd(v, 'Subtitles are off for this folder (your last choice) · V or CC turns them on');
+    if (!info || !info.subs || !info.subs.some(s => s.text)) { if (cpref === 'off' && side) offNote(); return; }
     const pick = plSubChoice(v, info.subs.map(s => Object.assign({}, s)));
     const showEmb = !side && !!pick && cpref !== 'off';
     await plLoadEmbedded(i, pick ? pick.n : null, showEmb);
     if (showEmb && pick) plOsd(v, 'Subtitles: ' + plSubLabel(pick));
+    else if (cpref === 'off' && (side || pick)) offNote();
   }
   function plSubRemember(v, t) {
     if (!v || !v._plFile) return;

@@ -103,6 +103,25 @@ function siblingSubs(videoPath) {
   return { ok: true, files: matched, total: ranked.length, all: ranked.slice(0, 40).map(r => ({ path: path.join(dir, r.f), name: r.f, match: r.score >= 2 })) };
 }
 
+// Subtitle files come in whatever encoding the tool that made them used:
+// UTF-8 (with or without BOM), UTF-16 (Notepad's "Unicode", many subtitle
+// sites) or a Windows code page. Reading everything as UTF-8 turned UTF-16
+// files into NUL-riddled text with no parseable timestamps.
+function decodeSubBuffer(buf) {
+  if (buf.length >= 3 && buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF) return buf.subarray(3).toString('utf8');
+  if (buf.length >= 2 && buf[0] === 0xFF && buf[1] === 0xFE) return buf.subarray(2).toString('utf16le');
+  if (buf.length >= 2 && buf[0] === 0xFE && buf[1] === 0xFF) return Buffer.from(buf.subarray(2)).swap16().toString('utf16le');
+  // UTF-16 without a BOM: ASCII text leaves every other byte zero.
+  const n = Math.min(buf.length - (buf.length % 2), 4096);
+  let even = 0, odd = 0;
+  for (let k = 0; k < n; k += 2) { if (buf[k] === 0) even++; if (buf[k + 1] === 0) odd++; }
+  if (n >= 16 && odd > n / 2 * 0.3 && even < odd / 4) return buf.subarray(0, buf.length - (buf.length % 2)).toString('utf16le');
+  if (n >= 16 && even > n / 2 * 0.3 && odd < even / 4) return Buffer.from(buf.subarray(0, buf.length - (buf.length % 2))).swap16().toString('utf16le');
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (_) {}
+  try { return new TextDecoder('windows-1252').decode(buf); } catch (_) {}
+  return buf.toString('latin1');
+}
+
 function readSubFile(absPath) {
   try {
     const p = String(absPath || '');
@@ -122,12 +141,7 @@ function readSubFile(absPath) {
     } catch (e) {
       return { ok: false, error: String((e && e.message) || e).slice(0, 100) };
     }
-    let text = buf.toString('utf8');
-    if (!text || !text.trim()) {
-      try {
-        text = buf.toString('latin1');
-      } catch (_) {}
-    }
+    const text = decodeSubBuffer(buf);
     if (!text || !text.trim()) return { ok: false, error: 'subtitle file is empty' };
     return { ok: true, text: text.slice(0, MAX_SUB_BYTES), ext };
   } catch (e) {
@@ -233,6 +247,7 @@ module.exports = {
   rankSiblings,
   siblingSubs,
   readSubFile,
+  decodeSubBuffer,
   probeSubStreams,
   pickTextStream,
   extractSubStream,

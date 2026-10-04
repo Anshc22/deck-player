@@ -24,11 +24,17 @@
     } catch (e) {}
     return out;
   }
+  // The modes Deck chose, per track object: re-applied when Chromium's own
+  // automatic track selection flips a track (see subAttachText).
+  function subRememberModes(v) {
+    try { v._subWant = new Map(Array.from(v.textTracks).map(x => [x, x.mode])); } catch (e) {}
+  }
   function subSetTrack(i, idx) {
     const v = subSlotVideo(i);
     if (!v || !v.textTracks) return false;
     try {
       for (let k = 0; k < v.textTracks.length; k++) v.textTracks[k].mode = (k === idx) ? 'showing' : 'hidden';
+      subRememberModes(v);
       return true;
     } catch (e) { return false; }
   }
@@ -39,28 +45,41 @@
   function vttNormalize(text) {
     let t = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
     if (!/^\s*WEBVTT/.test(t)) t = 'WEBVTT\n\n' + t;
-    return t.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
+    return t.replace(/^.*-->.*$/gm, (l) => l.replace(/(\d),(\d{1,3})\b/g, '$1.$2'));
   }
+  // "1:02:03,4" / "02:03.45" (no hours, short fractions) → "01:02:03.400".
+  function subTs(s) {
+    const p = String(s).replace(',', '.').split(':');
+    if (p.length === 2) p.unshift('0');
+    const sec = p[2].split('.');
+    return p[0].padStart(2, '0') + ':' + p[1].padStart(2, '0') + ':' + sec[0].padStart(2, '0') + '.' + ((sec[1] || '') + '000').slice(0, 3);
+  }
+  // Line by line, so a "blank" line holding spaces, a missing blank line
+  // between cues or an extra blank line can't swallow every cue after it.
   function srtToVtt(text) {
-    let t = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+    const t = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
     if (/^\s*WEBVTT/i.test(t)) return vttNormalize(t);
-    const tsRe = /(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})\s*-->\s*(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})/;
-    const dot = (s) => String(s).replace(',', '.');
+    const tsRe = /^\s*((?:\d{1,2}:)?\d{1,2}:\d{2}[,.]\d{1,3})\s*-->\s*((?:\d{1,2}:)?\d{1,2}:\d{2}[,.]\d{1,3})/;
+    const cues = [];
+    let cur = null;
+    t.split('\n').forEach((line) => {
+      const m = line.match(tsRe);
+      if (m) {
+        // A cue number with no blank line before it landed in the last cue's text.
+        if (cur && !cur.closed && cur.body.length && /^\s*\d+\s*$/.test(cur.body[cur.body.length - 1])) cur.body.pop();
+        cur = { a: subTs(m[1]), b: subTs(m[2]), body: [], closed: false };
+        cues.push(cur);
+        return;
+      }
+      if (!cur) return;
+      if (!line.trim()) { if (cur.body.length) cur.closed = true; return; }
+      if (!cur.closed) cur.body.push(line.replace(/\{[^}]*\}/g, ''));
+    });
     const out = ['WEBVTT', ''];
-    const blocks = t.split(/\n{2,}/);
-    for (const b of blocks) {
-      const lines = b.split('\n');
-      if (!lines.length) continue;
-      let k = 0;
-      if (lines.length > 1 && /^\d+$/.test(lines[0].trim()) && tsRe.test(lines[1])) k = 1;
-      if (!lines[k]) continue;
-      const m = lines[k].match(tsRe);
-      if (!m) continue;
-      const body = lines.slice(k + 1).map(l => String(l).replace(/\{[^}]*\}/g, '')).join('\n').trim();
-      if (!body) continue;
-      out.push(dot(m[1]) + ' --> ' + dot(m[2]));
-      out.push(body, '');
-    }
+    cues.forEach((c) => {
+      const body = c.body.join('\n').replace(/-->/g, '\u2192').trim();
+      if (body) out.push(c.a + ' --> ' + c.b, body, '');
+    });
     return out.join('\n');
   }
   // Attach subtitle TEXT via a blob: VTT track (same-origin, no CORS/file://
@@ -100,10 +119,12 @@
       v.appendChild(t);
       try { t.track.mode = meta.show === false ? 'hidden' : 'showing'; } catch (e) {}
       // Chromium's automatic track selection can switch a just-added track
-      // on by itself: put back the modes we chose.
+      // on by itself: put back the modes we chose. Read the latest choice when
+      // the timer fires (not a snapshot from now), so Off or another track
+      // picked in the next 300 ms isn't undone, and match by track, not index.
+      subRememberModes(v);
       try {
-        const want = Array.from(v.textTracks).map(x => x.mode);
-        const fix = () => { try { Array.from(v.textTracks).forEach((x, k) => { if (want[k] && x.mode !== want[k]) x.mode = want[k]; }); } catch (e) {} };
+        const fix = () => { try { const want = v._subWant; if (!want) return; Array.from(v.textTracks).forEach((x) => { const m = want.get(x); if (m && x.mode !== m) x.mode = m; }); } catch (e) {} };
         setTimeout(fix, 0); setTimeout(fix, 300);
       } catch (e) {}
       try { if (typeof plSubTrackAdded === 'function') plSubTrackAdded(v, t); } catch (e) {}

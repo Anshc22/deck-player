@@ -82,6 +82,7 @@
       el.remove();
       v.appendChild(nv);
       try { nv.track.mode = 'showing'; } catch (e) {}
+      try { if (typeof subRememberModes === 'function') subRememberModes(v); } catch (e) {}
       return true;
     }).catch(err => {
       errorLine.textContent = 'Subtitle shift failed: ' + String((err && err.message) || err).slice(0, 100);
