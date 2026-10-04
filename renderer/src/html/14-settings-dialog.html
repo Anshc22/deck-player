@@ -132,7 +132,7 @@
       <option value="2">2×</option>
     </select>
     <p class="hint">Twitch / Kick / Spotify embeds do not expose a reliable speed API — speed applies to YouTube + local media. Per-slot override: Ctrl+K → set speed.</p>
-    <p class="hint">Which speed a video opens at: the speed you gave that video › its channel’s default (slot ⚙ ▸ Default) › its platform’s default (below) › the defaults above.</p>
+    <p class="hint">Which speed a video opens at: the speed you gave that video › its channel’s speed (learned when you change speed, or slot ⚙ ▸ Default) › its platform’s default (below) › the defaults above.</p>
     <label for="pbPlatSpeed-youtube">YouTube videos</label>
     <select id="pbPlatSpeed-youtube"><option value="">Use the default above</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select>
     <label for="pbPlatSpeed-twitch">Twitch VODs</label>
@@ -141,6 +141,7 @@
     <select id="pbPlatSpeed-kick"><option value="">Use the default above</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select>
     <label for="pbPlatSpeed-local">Local files</label>
     <select id="pbPlatSpeed-local"><option value="">Use the default above</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select>
+    <div class="row"><label for="pbChanSpeedAuto">Learn channel speeds: when you change a video's speed, its channel opens at that speed next time</label><input type="checkbox" id="pbChanSpeedAuto" checked></div>
     <div class="row"><span class="hint" id="pbChanSpeedCount" style="margin:0;flex:1"></span><button type="button" class="pin-btn" id="pbChanSpeedClear">Forget channel speeds</button></div>
     <label for="pbWheelStep">Shift+wheel over a slot changes its speed by</label>
     <select id="pbWheelStep"><option value="0.01">0.01×</option><option value="0.05">0.05×</option><option value="0.1">0.1×</option><option value="0.25">0.25×</option></select>

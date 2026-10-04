@@ -201,6 +201,8 @@ contextBridge.exposeInMainWorld('deck', {
   snapWindow: (mode) => ipcRenderer.invoke('snap-window', mode),
   // Global hotkeys (fire while Deck is unfocused)
   setGlobalHotkeys: (list) => ipcRenderer.invoke('set-global-hotkeys', list),
+  scCombos: (list) => ipcRenderer.send('sc-combos', list),
+  scRecording: (on) => ipcRenderer.send('sc-recording', !!on),
   getGlobalHotkeys: () => ipcRenderer.invoke('get-global-hotkeys'),
   setEmbedFocus: (on) => ipcRenderer.send('embed-focus', !!on),
   onEmbedKey: (cb) => {
