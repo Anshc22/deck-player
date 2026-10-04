@@ -397,6 +397,8 @@
     // Local media files
     const files = Array.from(dt.files || []).filter(f => /^(video|audio)\//.test(f.type) || /\.(mp4|mkv|webm|mov|avi|m4v|mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(f.name));
     files.forEach(f => {
+      const fu = deckLocalUrlForFile(f);
+      if (fu) { res.push(deckQueueAddItem(fu, f.name)); what = f.name; return; }
       const blob = URL.createObjectURL(f);
       const isVideo = /^video\//.test(f.type) || /\.(mp4|mkv|webm|mov|avi|m4v)$/i.test(f.name);
       res.push(deckQueueAddItem(blob, f.name, { blobUrl: blob, kind: isVideo ? 'local-video' : 'local-audio' }));

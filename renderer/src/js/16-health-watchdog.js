@@ -41,6 +41,16 @@
       }
     });
     el.addEventListener('error', () => {
+      // Native players (local files, direct URLs) say exactly what failed.
+      if ((el.tagName === 'VIDEO' || el.tagName === 'AUDIO') && el.error) {
+        const c = el.error.code;
+        wdMarkProblem(i, 'media', c === 2
+          ? 'The file could not be read — it may have been moved or deleted, or its drive / network share is offline.'
+          : (c === 3 || c === 4)
+            ? 'Deck cannot decode this file. Its video or audio format (for example HEVC / x265 without hardware support, or DTS audio) is not supported here.'
+            : 'The file failed to load.');
+        return;
+      }
       wdMarkProblem(i, 'error', 'The embed failed to load (network or embed block).');
     });
     el.addEventListener('stalled', () => {
@@ -54,6 +64,9 @@
       }
       if ((el.tagName === 'VIDEO' || el.tagName === 'AUDIO') && typeof el.addEventListener === 'function') {
         el.addEventListener('playing', () => wdAlive(i));
+        // A file that loaded but is paused (restored session, user paused
+        // before it started) is healthy, not "no response".
+        el.addEventListener('loadeddata', () => wdAlive(i));
       }
     } catch (e) {}
   }
@@ -171,6 +184,11 @@
     const yt = kind === 'youtube' || kind === 'youtube-channel';
     const tw = kind === 'twitch' || kind === 'twitch-vod';
     const dead = (kind && kind !== 'youtube-channel' && kind !== 'twitch' && kind !== 'kick') ? 'video / VOD' : 'channel';
+    if (kind === 'local-file' || kind === 'local-video' || kind === 'local-audio') return {
+      title: 'Can’t play this file',
+      msg: 'The file failed to load.',
+      hints: ['Moved or renamed? Open it again with File (or from its folder).', 'Unsupported format? Open in default app plays it in your usual player.', 'Network share or USB drive? Check it is connected, then Retry.']
+    };
     if (reason === 'gone') return {
       title: 'Gone (404)',
       msg: yt ? 'This video is unavailable (deleted, private or region-locked).' : 'This ' + dead + ' no longer exists (404).',
@@ -227,6 +245,7 @@
       '<button type="button" class="so-page" hidden>Page player</button>' +
       '<button type="button" class="so-restart">Restart stream</button>' +
       '<button type="button" class="so-open">Open link</button>' +
+      '<button type="button" class="so-reveal" hidden>Show in folder</button>' +
       '<button type="button" class="so-dismiss">Dismiss</button>' +
       '</div>';
     el.querySelector('.so-retry').addEventListener('click', (e) => { e.stopPropagation(); slotRetry(i); });
@@ -239,9 +258,15 @@
     el.querySelector('.so-open').addEventListener('click', (e) => {
       e.stopPropagation();
       const s = slots[i];
+      // Local file: hand it to the system's default player.
+      if (s && s.url && typeof deckLocalReal === 'function' && deckLocalReal(s.url)) {
+        try { if (window.deck && window.deck.localOpen) window.deck.localOpen(s.url).then((r) => { if (!r || !r.ok) errorLine.textContent = 'Could not open the file: ' + ((r && r.error) || 'not found'); }); } catch (err) {}
+        return;
+      }
       if (s && s.url && window.deck && window.deck.openExternal) { try { window.deck.openExternal(s.url); return; } catch (err) {} }
       if (s && s.url) window.open(s.url, '_blank');
     });
+    el.querySelector('.so-reveal').addEventListener('click', (e) => { e.stopPropagation(); const s = slots[i]; if (s && s.url) deckLocalReveal(s.url); });
     el.querySelector('.so-dismiss').addEventListener('click', (e) => { e.stopPropagation(); wdHideOffline(i); });
     frame.appendChild(el);
     return el;
@@ -250,8 +275,16 @@
     const el = wdOverlay(i);
     if (!el) return;
     const s = slots[i];
-    const kind = (s && s.parsed && s.parsed.kind) || (s && s.kind) || '';
+    const isFile = !!(s && s.url && typeof deckLocalReal === 'function' && deckLocalReal(s.url));
+    const kind = isFile ? 'local-file' : ((s && s.parsed && s.parsed.kind) || (s && s.kind) || '');
     const map = { stalled: 'no-response', blocked: 'error' };
+    try {
+      const isLocal = isFile || kind === 'local-video' || kind === 'local-audio';
+      el.querySelector('.so-open').textContent = isLocal ? 'Open in default app' : 'Open link';
+      el.querySelector('.so-open').hidden = isLocal && !isFile;
+      el.querySelector('.so-reveal').hidden = !isFile;
+      el.querySelector('.so-restart').hidden = isLocal;
+    } catch (e) {}
     const ex = wdExplain(map[reason] || reason || 'error', kind);
     el.querySelector('.so-title').textContent = ex.title;
     el.querySelector('.so-msg').textContent = msg || ex.msg;

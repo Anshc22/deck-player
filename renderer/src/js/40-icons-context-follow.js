@@ -244,7 +244,7 @@
     const el = t.closest('[data-tip-url], [data-drag-url], .chip[data-url], button[data-url], [data-pl-item]');
     if (!el) return null;
     const url = el.getAttribute('data-tip-url') || el.getAttribute('data-drag-url') || el.getAttribute('data-url');
-    if (!url || !/^(https?:|blob:)/.test(url)) return null;
+    if (!url || !/^(https?:|blob:|file:)/.test(url)) return null;
     let title = '';
     try { title = deckBestLabel(url, ''); } catch (e) {}
     return { url, title: title === url ? '' : title, plName: el.getAttribute('data-pl-name') || null, plIdx: el.hasAttribute('data-pl-item') ? +el.getAttribute('data-pl-item') : null };

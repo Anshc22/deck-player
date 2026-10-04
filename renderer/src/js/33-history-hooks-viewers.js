@@ -290,9 +290,10 @@
         .filter(function(x) { return !(x.r.dur && x.r.t >= x.r.dur - 8); })
         .sort(function(a, b) { return (b.r.ts || 0) - (a.r.ts || 0); })
         .slice(0, 12);
-      var cards = list.querySelectorAll('.continue-card');
-      cards.forEach(function(card, idx) {
-        var it = items[idx];
+      var cards = document.querySelectorAll('#continueReel .continue-card[data-ckey]');
+      cards.forEach(function(card) {
+        var it = null;
+        for (var j = 0; j < items.length; j++) if (items[j].url === card.dataset.ckey) { it = items[j]; break; }
         if (!it || card.querySelector('.cc-done')) return;
         var done = document.createElement('button');
         done.type = 'button';

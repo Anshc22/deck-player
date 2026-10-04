@@ -37,7 +37,7 @@
     m[key] = { t: Math.floor(t), ts: Date.now(), label: String(label || prev.label || '').slice(0, 80),
       dur: (dur && isFinite(dur) && dur > 0) ? Math.floor(dur) : (prev.dur || null),
       // Keep a loadable URL: 'yt:<id>' keys still need watch?v=<id> to replay.
-      u: /^https?:/i.test(String(url)) ? url : (prev.u || null) };
+      u: (/^https?:/i.test(String(url)) || (typeof deckLocalReal === 'function' && deckLocalReal(url))) ? url : (prev.u || null) };
     if (key !== url && m[url] && m[url].u) delete m[url];
     const keys = Object.keys(m);
     if (keys.length > 200) {
@@ -514,10 +514,24 @@
   const fileInput = document.getElementById('fileInput');
   const openFileBtn = document.getElementById('openFileBtn');
   if (openFileBtn && fileInput) {
-    openFileBtn.addEventListener('click', () => fileInput.click());
+    // Native open dialog first: it hands back real paths, so the file keeps
+    // working after a restart (resume, Continue watching, subtitles, thumbs).
+    openFileBtn.addEventListener('click', async () => {
+      if (window.deck && window.deck.mediaPick) {
+        try {
+          const r = await window.deck.mediaPick();
+          if (r && r.ok && r.files && r.files.length) { deckOpenLocalPaths(r.files, activeSlot); return; }
+          if (r && (r.canceled || r.cancelled)) return;
+        } catch (e) {}
+      }
+      fileInput.click();
+    });
     fileInput.addEventListener('change', () => {
       const files = Array.from(fileInput.files || []).filter(Boolean);
       if (!files.length) return;
+      // Files with a real path go through the normal file:// route.
+      const paths = files.map(f => { try { return (window.deck && window.deck.pathForFile && window.deck.pathForFile(f)) || ''; } catch (e) { return ''; } });
+      if (paths.every(Boolean)) { deckOpenLocalPaths(paths, activeSlot); fileInput.value = ''; return; }
       const file = files[0];
       const url = URL.createObjectURL(file);
       const isVideo = (file.type || '').startsWith('video') || /\.(mp4|webm|mkv|mov)$/i.test(file.name);

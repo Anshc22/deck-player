@@ -332,10 +332,12 @@
           .sort((a, b) => (b.r.ts || 0) - (a.r.ts || 0))
           .slice(0, 12);
         const thumbs = thAll();
-        list.querySelectorAll('.continue-card').forEach((card, idx) => {
+        document.querySelectorAll('#continueReel .continue-card[data-ckey]').forEach((card) => {
           try {
             if (card.querySelector('.cc-shot')) return;
-            const it = items[idx];
+            // By key, never by position: live cards and skipped entries
+            // shifted positions and put one video's frame on another's card.
+            const it = items.find(x => x.url === card.dataset.ckey);
             if (!it) return;
             let key = it.url;
             const th = thumbs[key];
@@ -343,6 +345,9 @@
             const img = document.createElement('img');
             img.className = 'cc-thumb cc-shot';
             img.alt = ''; img.loading = 'lazy'; img.src = th.img;
+            // The frame where you stopped replaces the stock thumbnail (one
+            // picture per card).
+            card.querySelectorAll('.cc-thumb').forEach(x => x.remove());
             card.insertBefore(img, card.firstChild);
           } catch (e) {}
         });
