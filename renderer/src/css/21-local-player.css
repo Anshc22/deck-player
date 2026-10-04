@@ -1,5 +1,5 @@
   /* ═══ Local player (107): OSD, conversion chip, playback menu, info ═══ */
-  .nv-wrap { position: relative; }
+  /* .nv-wrap is already position:absolute; inset:0 (03) — do not override it. */
   .nv-wrap .nv-main.pl-geom { transform-origin: 50% 50%; }
   .nv-wrap:has(.nv-main.pl-geom) { overflow: hidden; }
   .pl-osd {
@@ -10,7 +10,9 @@
   }
   .pl-osd.show { opacity: 1; transform: none; }
   .pl-fix {
-    position: absolute; left: 12px; top: 12px; z-index: 6; max-width: calc(100% - 24px); box-sizing: border-box;
+    /* Bottom-left above the control bar: the top-left corner holds the slot
+       number and slot buttons, which the chip used to cover. */
+    position: absolute; left: 12px; bottom: 50px; z-index: 6; max-width: calc(100% - 24px); box-sizing: border-box;
     display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 999px;
     font: 500 12px/1.2 var(--font-ui); color: #f3f1ea; background: rgba(8, 10, 14, .7); border: 1px solid rgba(255,255,255,.12);
   }
