@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <title>Deck — Media queue</title>
+  <link rel="icon" href="/favicon.png">
+  <link rel="stylesheet" href="play-queue-window.css">
+</head>
+<body class="pq-window">
+  <div id="playQueueModal" class="pq-panel open">
+    <div class="modal pq-modal">
+      <div class="pq-header">
+        <h2>Media queue</h2>
+        <p class="pq-meta">Manual queue · Waiting for the player…</p>
+        <button type="button" id="playQueueMin" title="Minimize Media queue" aria-label="Minimize Media queue">−</button>
+        <button type="button" id="playQueueDock" title="Return Media queue to Deck" aria-label="Return Media queue to Deck">↙</button>
+        <button type="button" class="modal-x" id="playQueueClose" title="Close Media queue" aria-label="Close Media queue">×</button>
+        <div class="pq-toolbar">
+          <input id="playQueueAddInput" type="text" aria-label="Add URL to Media queue" placeholder="Paste URL or drop videos here…">
+          <button type="button" id="playQueueAddBtn" title="Add URL to Media queue">Add</button>
+        </div>
+        <div class="pq-subrow">
+          <label class="pq-auto-row">
+            <input type="checkbox" id="playQueueAutoplay" checked>
+            <span>Autoplay next in queue</span>
+          </label>
+          <div class="pq-sel-bar" hidden>
+            <span class="pq-sel-count"></span>
+            <button type="button" data-pq-action="removeSelected">Remove selected</button>
+          </div>
+        </div>
+      </div>
+      <ol class="pq-list" aria-label="Media queue items"></ol>
+      <div class="pq-preview" hidden>
+        <img class="pq-preview-thumb" alt="">
+        <div class="pq-preview-info">
+          <div class="pq-preview-title"></div>
+          <div class="pq-preview-meta"></div>
+          <div class="pq-preview-watch"></div>
+          <div class="pq-preview-bar" hidden><i></i></div>
+          <div class="pq-preview-url"></div>
+        </div>
+      </div>
+      <p class="pq-status" role="status" aria-live="polite"></p>
+      <div class="actions">
+        <button type="button" data-pq-action="addCurrent" title="Add active slot to Media queue">+ Current</button>
+        <button type="button" data-pq-action="next" title="Play next item in Media queue">Play next</button>
+        <button type="button" data-pq-action="clear" title="Clear Media queue">Clear</button>
+        <button type="button" data-pq-action="close" title="Close Media queue">Close</button>
+      </div>
+    </div>
+  </div>
+  <script src="shared/range-selection.js"></script>
+  <script src="play-queue-window.js"></script>
+</body>
+</html>

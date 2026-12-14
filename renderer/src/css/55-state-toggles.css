@@ -1,0 +1,40 @@
+  /* Queue toggles: a "＋" that is already queued shows ✓ in the accent
+     colour and stays visible (cards otherwise reveal ＋ on hover only). */
+  .vb-add.in-queue, .rel-queue.in-queue, .fav-inspector .fi-btns button.in-queue { opacity: 1; color: var(--focus-ink, var(--focus)); border-color: var(--focus); }
+  .vb-add.in-queue:hover, .rel-queue.in-queue:hover, .fav-inspector .fi-btns button.in-queue:hover { color: var(--tally, #ff5a36); border-color: var(--tally, #ff5a36); }
+  /* Playlist submenu: playlists that already hold the item. */
+  .deck-ctx-menu .ctx-item.ctx-on .dk-ic { color: var(--focus-ink, var(--focus)); }
+  /* Multi-line tooltips (section headers, …): heading, bullet rows, and a
+     footer for click hints instead of one run-on " · " paragraph. */
+  .deck-float-tip.tip-rich { padding: 8px 11px 8px; line-height: 1.38; white-space: normal; }
+  .deck-float-tip.tip-rich .tip-h { font-weight: 600; color: var(--text); }
+  .deck-float-tip.tip-rich .tip-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 5px; }
+  .deck-float-tip.tip-rich .tip-list li { position: relative; padding-left: 12px; color: var(--text-dim); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .deck-float-tip.tip-rich .tip-list li::before { content: ''; position: absolute; left: 2px; top: .58em; width: 4px; height: 4px; border-radius: 50%; background: var(--focus); }
+  .deck-float-tip.tip-rich .tip-foot { margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--line); font-size: var(--fs-11, 11px); color: var(--text-faint); }
+  /* Slot Stats card (217): viewers, live latency + Go live, CPU/GPU/memory
+     in the one badge the slot's Stats button shows. The viewer pill no
+     longer floats over the video on its own. */
+  .screen-frame > .slot-stats { display: none !important; }
+  .screen-frame > .res-badge.sc-card { display: grid; gap: 3px; padding: 5px 8px; line-height: 1.3; white-space: nowrap; max-width: calc(100% - 52px); }
+  .res-badge.sc-card .sc-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .res-badge.sc-card .sc-row > * { flex: none; }
+  .res-badge.sc-card .sc-viewers b { font-weight: 600; }
+  .res-badge.sc-card .sc-viewers.live b { color: #fca5a5; }
+  .res-badge.sc-card .sc-viewers .lt-spark { margin: 0; }
+  .res-badge.sc-card .lt-spark polyline { fill: none; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+  .res-badge.sc-card .lt-spark.up polyline { stroke: #9fe870; }
+  .res-badge.sc-card .lt-spark.down polyline { stroke: #ff7b72; }
+  .res-badge.sc-card .sc-dim { color: #9ca3af; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+  .res-badge.sc-card .sc-res { color: #cbd5e1;white-space:normal;overflow-wrap:anywhere; }
+  .res-badge.sc-card .sc-lat[data-tone="ok"] .sc-dot { color: #86efac; }
+  .res-badge.sc-card .sc-lat[data-tone="warn"] .sc-dot { color: #fcd34d; }
+  .res-badge.sc-card .sc-lat[data-tone="bad"] .sc-dot { color: #fca5a5; }
+  .res-badge.sc-card .sc-lat.behind span { color: #fca5a5; font-weight: 600; }
+  /* The card itself is the drag handle (double-click resets); the button and
+     viewer row keep working. */
+  .res-badge.sc-card { pointer-events: auto; cursor: grab; touch-action: none; user-select: none; }
+  .res-badge.sc-card.dragging { cursor: grabbing; z-index: 7; }
+  .res-badge.sc-card :is(.sc-golive, .sc-viewers, .sc-lat) { pointer-events: auto; }
+  .res-badge.sc-card .sc-golive { font: inherit; font-size: var(--fs-11, 11px); font-weight: 600; padding: 1px 8px; border-radius: 5px; border: 0; background: rgba(220, 38, 38, .9); color: #fff; cursor: pointer; }
+  .res-badge.sc-card .sc-golive:hover { filter: brightness(1.15); }

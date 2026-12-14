@@ -1,0 +1,14 @@
+  /* ═══ Player chrome (111): one place per action ═══ */
+  /* A slot with Deck's own player bar: mute and volume live on the bar (🔊, AUD). */
+  .screen-frame.has-nvbar .slot-controls .mute-slot, .screen-frame.has-nvbar .vol-row { display: none !important; }
+  .nv-bar .nv-mute { font-size: var(--fs-13); }
+  .nv-bar .nv-mute.muted { color: var(--tally, #ff5a36); }
+  /* Menus sit above the floating bar. */
+  .nv-wrap .pl-menu { bottom: 54px; max-height: calc(100% - 70px); }
+  /* Subtitles step up while the bar is showing, so it never covers them. */
+  .nv-wrap:not(.nv-audio) .nv-main::-webkit-media-text-track-container { transition: transform .2s ease; }
+  .nv-wrap.controls-visible:not(.nv-audio) .nv-main::-webkit-media-text-track-container { transform: translateY(-44px); }
+  /* While slot settings are open, their slot toolbar stays, so ⚙ can close them. */
+  .screen-frame.pc-pop .slot-controls, .screen-frame.pc-pop > .close-slot { opacity: 1 !important; pointer-events: auto !important; }
+  .nv-bar .pc-speed { font-size: var(--fs-11_5); font-weight: 600; min-width: 36px; color: var(--text-dim); }
+  .nv-bar .pc-speed:hover { color: var(--text); }

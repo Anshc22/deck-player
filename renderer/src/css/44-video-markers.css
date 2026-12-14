@@ -1,0 +1,12 @@
+  .deck-video-markers { display:flex; align-items:center; gap:5px; overflow-x:auto; flex-shrink:0; padding:5px 8px; background:var(--bg-raised); border-top:1px solid var(--line); scrollbar-width:thin; }
+  .deck-video-markers > span { color:var(--text-dim); font-size:var(--fs-11); flex-shrink:0; }
+  .deck-video-markers button { flex-shrink:0; max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:3px 7px; font-size:var(--fs-11); }
+  .deck-video-markers button.on { border-color:var(--focus); color:var(--focus-ink, var(--focus)); }
+  .nv-track > .vm-tick { position:absolute; top:-4px; height:12px; width:3px; padding:0; border:0; border-radius:0; background:#ffbd66; z-index:4; min-width:0; }
+  .nv-track > .vm-tick:hover, .nv-track > .vm-tick:focus-visible { width:7px; background:#ffbd66; outline:2px solid var(--focus); }
+  #videoMarkersModal .vm-row { display:flex; gap:6px; align-items:center; padding:6px 0; }
+  #videoMarkersModal .vm-time { width:90px; min-width:70px; flex:0 1 90px; }
+  #videoMarkersModal .vm-title { min-width:50px; flex:1; }
+  #videoMarkersModal .vm-row button { flex-shrink:0; }
+  #videoMarkersModal [role="status"] { min-height:1.5em; }
+  @media (max-width:480px) { #videoMarkersModal .vm-row { flex-wrap:wrap; } #videoMarkersModal .vm-title { flex-basis:55%; } }

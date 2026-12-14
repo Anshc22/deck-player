@@ -1,0 +1,67 @@
+  /* ═══ Full-app audit (real profile, real streams) ═══ */
+
+  /* Shared buttons carry the interface font; they inherited the monospace
+     button face and read as unstyled. */
+  .du-btn { font-family: var(--font-ui); font-size: var(--fs-12, 12px); line-height: 1.2; }
+
+  /* Queue summary: one compact line above the list, not a stacked column. */
+  .du-queue-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--du-1); padding: 0 0 var(--du-1); }
+  .du-queue-summary > .du-btn { min-height: var(--du-button-sm); padding: 2px 8px; }
+
+  /* Narrow queue: the viewer count fits and matters; a rating with no
+     room (or no votes) is noise. */
+  .du-panel[data-du-width=tiny] .q2-sub > .q-viewers { display: inline; }
+  .du-panel[data-du-width=tiny] .q2-sub > .q-meta { display: none; }
+
+  /* Keep primary actions on the card in their own grid space. Absolute
+     positioning let density padding overrides put them over the title. */
+  #queueList .queue-item.q2 { grid-template-columns:84px minmax(0,1fr) auto !important; }
+  #queueList .queue-item.q2 .q2-acts {
+    position:static; inset:auto; margin:0; grid-column:3; grid-row:1; align-self:start;
+    display:flex; flex-direction:row; gap:2px; padding:0; background:none; border:0; box-shadow:none;
+    opacity:1; pointer-events:auto;
+  }
+  #queueList .queue-item.q2 .q2-acts > :is(.du-row-play,.du-row-remove) { display:grid; }
+  #queueList .queue-item.q2 .q2-acts > button { width:24px; height:24px; min-width:24px; min-height:24px; padding:0; place-items:center; font-size:var(--fs-11,11px); border-radius:5px; }
+  #queueList .queue-item.q2 .du-row-more { order:3; background:transparent; border-color:transparent; }
+  @container media-panel (max-width:360px) {
+    #queueList .queue-item.q2 { grid-template-columns:minmax(32px,20%) minmax(0,1fr) !important; }
+    #queueList .queue-item.q2 > .q2-media { width:100%; }
+    #queueList .queue-item.q2 .q2-acts { grid-column:1 / -1; grid-row:2; margin-top:4px; }
+  }
+  @media (pointer:coarse) {
+    #queueList .queue-item.q2 .q2-acts > button { min-width:32px; min-height:32px; }
+  }
+
+  /* An older cap held the viewer count to 28% of the line (16px here). */
+  #queueList .q2-sub > .q-viewers { max-width: none; flex: 0 0 auto; }
+
+  /* Playing marker sits before the title, not on its own line. */
+  .q2-body > .q-label > .du-playing { float: left; margin: 1px 4px 0 0; line-height: 1.2; }
+  /* Tiny panels: the highlighted card already marks what is playing. */
+  .du-panel[data-du-width=tiny] .du-playing { display: none; }
+
+  /* Diagnostics: readable sections instead of a raw JSON dump. */
+  .du-diag-detail { max-height: min(52vh, 460px); overflow: auto; display: grid; gap: 12px; padding-right: 4px; margin-top: 12px; }
+  .du-diag-detail h3 { margin: 0 0 4px; font-size: var(--fs-11, 11px); text-transform: uppercase; letter-spacing: .06em; color: var(--text-dim); }
+  .du-diag-row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-12, 12px); }
+  .du-diag-row > span { min-width: 0; overflow-wrap: anywhere; color: var(--text); }
+  .du-diag-row > b { flex-shrink: 0; font-weight: 500; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .du-diag-row.du-diag-bad > b { color: var(--danger, #ff6b5a); }
+  .du-diag-none { margin: 0; color: var(--text-faint, var(--text-dim)); font-size: var(--fs-12, 12px); }
+
+  /* ——— Detached windows keep their headers in view ——— */
+  /* Library window: the library filled only ~200px of the window and its
+     header scrolled away with the list. Fill the window; only the list scrolls. */
+  body.panelwin.panel-library #library {
+    display: flex !important; flex-direction: column !important; overflow: hidden !important;
+    height: calc(100vh - 60px) !important; max-height: none !important; min-height: 0;
+  }
+  body.panelwin.panel-library #library > :not(#libraryBody) { flex: 0 0 auto; }
+  body.panelwin.panel-library #libraryBody { flex: 1 1 auto; min-height: 0; overflow: auto; }
+  /* Memory usage (window and dialog): title and its actions stay on top. */
+  .mem-modal > .sub-head { position: sticky; top: 0; z-index: 5; background: var(--bg-raised, #1a1f26); padding-block: 6px; }
+  /* Control deck: its title card stays on top while the controls scroll. */
+  body.deckwindow.remote .deck-remote > .dr-card:first-child { position: sticky; top: 0; z-index: 5; background: var(--bg-raised, #1a1f26); }
+  /* Queue/Chat drawer tabs belong to the main window only. */
+  body.deckwindow :is(#duQueueEdge, #duChatEdge, .du-drawer-scrim) { display: none !important; }

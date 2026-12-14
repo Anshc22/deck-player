@@ -1,0 +1,66 @@
+  /* Batch upgrades: queue veto + flash, home hover motion, watch-room log. */
+  .q-veto {
+    flex: 0 0 auto; background: transparent; border: 1px solid var(--line); color: var(--text-faint);
+    border-radius: 6px; width: 22px; height: 22px; font-size: var(--fs-12); cursor: pointer; padding: 0;
+    opacity: 0; transition: opacity .12s ease;
+  }
+  #queueList .queue-item:hover .q-veto, #queueList .queue-item:focus-within .q-veto { opacity: 1; }
+  .q-veto:hover { color: var(--tally-ink, var(--tally)); border-color: var(--tally); }
+  .q-flash { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: 8px; }
+  /* Home rows: slow Ken Burns drift on hover + play veil. */
+  /* Shelf rows (Trending / Recommended): avatar + text + platform mark. */
+  .shelf-row { cursor: pointer; }
+  .shelf-row:hover { background: color-mix(in srgb, var(--focus) 6%, transparent); }
+  .shelf-av { flex-shrink: 0; display: inline-flex; }
+  .shelf-av .deck-av { border-radius: 50%; object-fit: cover; }
+  .shelf-av .deck-av-ph { border-radius: 50%; background: var(--bg-raised); border: 1px solid var(--line); display: inline-block; }
+  .shelf-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .shelf-main b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shelf-main .lp-s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shelf-plat { flex-shrink: 0; display: inline-flex; margin-left: auto; }
+  /* VOD browser channel rows: avatar next to the platform mark. */
+  .vb-card .vb-ch .deck-av { width: 14px; height: 14px; }
+  .vb-card .vb-ch .deck-av-ph { width: 14px; height: 14px; }
+  .hm-thumb { overflow: hidden; position: relative; }
+  .hm-thumb img { transition: transform 2.8s ease; }
+  .hm-row:hover .hm-thumb img { transform: scale(1.09); }
+  .hm-thumb::after {
+    content: '▶'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: var(--fs-20); color: #fff; background: rgba(0,0,0,0.28); opacity: 0; transition: opacity .18s ease;
+  }
+  .hm-row:hover .hm-thumb::after { opacity: 1; }
+  @media (hover: none) { .hm-row:hover .hm-thumb img { transform: none; } }
+  /* Slot quality badge (resolution · codec · dropped frames). */
+  .slot-codec {
+    position: absolute; bottom: 8px; left: 8px; z-index: 4; pointer-events: none;
+    font-family: var(--font-ui); font-size: var(--fs-10_5); color: var(--text-dim);
+    background: color-mix(in srgb, var(--bg-raised) 85%, transparent);
+    border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px;
+  }
+  .slot-codec.bad { color: var(--tally-ink, var(--tally)); border-color: color-mix(in srgb, var(--tally) 45%, transparent); }
+  .wt-log { min-height: 120px; max-height: 220px; }
+  .wt-line { display: flex; gap: 6px; font-size: var(--fs-13); padding: 3px 0; }
+  .wt-line b { flex-shrink: 0; }
+  /* Emote autocomplete popup rows. */
+  .chat-complete-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: transparent; border: 0; color: var(--text); padding: 5px 8px; border-radius: 6px; cursor: pointer; font: inherit; font-size: var(--fs-13); }
+  .chat-complete-row:hover { background: var(--bg-inset); }
+  .chat-complete-row img { width: 22px; height: 22px; object-fit: contain; }
+
+  /* ——— More menu: curated sections + search-only "More commands" ——— */
+  .more-menu.open > .menu-sec-extra { flex: 1 0 100%; }
+  .more-menu:not(.more-searching) .menu-sec-extra > button { display: none; }
+  .more-menu:not(.more-searching) .menu-sec-extra > .menu-group-label { font-size: 0; letter-spacing: 0; text-transform: none; padding: 8px 10px 4px; }
+  .more-menu:not(.more-searching) .menu-sec-extra > .menu-group-label > .dk-ic { display: none; }
+  .more-menu:not(.more-searching) .menu-sec-extra > .menu-group-label::after { content: 'More commands: type in the search box above, or press Ctrl+K for everything.'; font-size: var(--fs-11_5); color: var(--text-faint); }
+
+  /* ——— Empty chat panel: just the hint, no search / filters / translate for nothing ——— */
+  .chat-panel:has(> .chat-body > .chat-placeholder:only-child) > .chat-header > :not(.lay-grip),
+  .chat-panel:has(> .chat-body > .chat-placeholder:only-child) > .chat-filter-row,
+  .chat-panel:has(> .chat-body > .chat-placeholder:only-child) > .chat-rate-graph { display: none !important; }
+
+  /* ——— Toasts never sit on a dialog's Save / Cancel (bottom-right): bottom-left while one is open ——— */
+  body:has(.modal-backdrop.open) #deckToasts { right: auto !important; left: 16px; }
+
+  /* ——— Quality badge steps aside while the player bar is up (it sat under ⏮ ⏯ ⏭) ——— */
+  .slot-codec { transition: opacity .15s ease; }
+  .screen-frame.chrome-visible .slot-codec { opacity: 0; }

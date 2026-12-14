@@ -1,0 +1,227 @@
+/* Missing-pack: esports, clip digest, tiktok offline card, DGG rows */
+#vodMerged .dk-ac-row[data-plat="dgg"] { --rc: #59aeea; }
+.es-row .es-live {
+  background: #ff3d3d;
+  color: #fff;
+  font-size: var(--fs-11);
+  font-weight: 700;
+  border-radius: 4px;
+  padding: 1px 6px;
+  margin-right: 8px;
+  white-space: nowrap;
+}
+.es-row .es-time {
+  font-size: var(--fs-11);
+  color: var(--text-dim);
+  margin-right: 8px;
+  white-space: nowrap;
+}
+.es-row .lp-m b {
+  font-weight: 600;
+}
+.es-score {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  margin: 0 4px;
+}
+.es-score.es-hidden {
+  cursor: pointer;
+  filter: blur(4px);
+  user-select: none;
+}
+.es-score.es-hidden:hover {
+  filter: blur(2px);
+}
+.es-ev {
+  font-style: normal;
+  color: var(--text-dim);
+  font-size: var(--fs-12);
+}
+.es-row [data-h2h] { cursor: pointer; }
+.es-row [data-h2h]:hover { color: var(--focus-ink, var(--focus)); }
+.es-form {
+  font: 700 var(--fs-10_5) var(--font-ui);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 4px;
+  margin: 0 3px;
+  white-space: nowrap;
+}
+.es-form.es-w { color: #37c871; border-color: rgba(55,200,113,0.45); }
+.es-form.es-l { color: var(--tally-ink, var(--tally)); border-color: color-mix(in srgb, var(--tally) 45%, transparent); }
+.es-form.es-hidden { cursor: pointer; filter: blur(3px); user-select: none; }
+.es-form.es-hidden:hover { filter: blur(1px); }
+/* Chat upgrades: inline translation + poll/prediction voting. */
+.vc-tr { color: var(--text-dim); font-size: var(--fs-12); margin-top: 2px; border-left: 2px solid var(--line); padding-left: 6px; }
+.vc-tr-btn { background: transparent; border: 1px solid var(--line); color: var(--text-faint); border-radius: 5px; font-size: var(--fs-10_5); padding: 0 6px; margin-left: 6px; cursor: pointer; }
+.vc-tr-btn:hover { color: var(--focus-ink, var(--focus)); border-color: var(--focus); }
+/* Per-message Translate/Hide lives behind hover: a button on every row is a
+   wall of chrome. The translation itself (.vc-tr) always shows; only the
+   button waits for hover (or keyboard focus). Touch has no hover, so the
+   buttons stay visible there. */
+.vc-row .vc-tr-btn { opacity: 0; pointer-events: none; transition: opacity .12s ease; }
+.vc-row:hover .vc-tr-btn, .vc-row:focus-within .vc-tr-btn { opacity: 1; pointer-events: auto; }
+@media (hover: none) {
+  .vc-row .vc-tr-btn { opacity: 1; pointer-events: auto; }
+}
+.vc-evs { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; }
+.vc-ev { font-size: var(--fs-12); color: var(--text-dim); }
+.vc-vote { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: var(--fs-12); color: var(--text); background: color-mix(in srgb, var(--focus) 7%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }
+.vc-vote button { border: 1px solid var(--line); background: var(--bg-raised); color: var(--text); border-radius: 6px; padding: 2px 8px; cursor: pointer; font-size: var(--fs-12); }
+.vc-vote button:hover { border-color: var(--focus); color: var(--focus-ink, var(--focus)); }
+.vc-vote-pts { width: 70px; background: var(--bg-raised); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 2px 6px; font-size: var(--fs-12); }
+/* Batch D: on-screen REC / replay-buffer badge + lyrics lines. */
+.deck-recbadge {
+  position: absolute; top: 8px; right: 8px; z-index: 6;
+  display: flex; align-items: center; gap: 6px;
+  background: rgba(8, 10, 14, 0.82); border: 1px solid var(--line); border-radius: 8px;
+  color: var(--text); font-size: var(--fs-11_5); padding: 3px 8px; pointer-events: none;
+  font-family: var(--font-ui);
+}
+.deck-recbadge.on-air { border-color: #ff3d3d; color: #ffb3b3; }
+.deck-recbadge .recdot { width: 8px; height: 8px; border-radius: 50%; background: #ff3d3d; }
+.deck-recbadge .bufdot { width: 8px; height: 8px; border-radius: 50%; background: var(--focus); }
+.lyr-list .lyr-line { cursor: default; }
+.lyr-list .lyr-line[data-t] { cursor: pointer; }
+.lyr-list .lyr-line[data-t]:hover { background: color-mix(in srgb, var(--focus) 10%, transparent); }
+/* Custom titlebar (frameless main window) — Deck theme, not OS chrome. */
+#deckTitlebar {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; align-items: center; gap: 8px; width: 100%; flex: 0 0 auto;
+  height: 34px; padding: 0 2px 0 12px;
+  background: color-mix(in srgb, var(--bg-raised) 72%, var(--bg-inset));
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-ui); user-select: none;
+  -webkit-app-region: drag;
+}
+#deckTitlebar + header { margin-top: 0; }
+@media (min-width: 641px) {
+  body:not(.theater):not(.winfs) #deckTitlebar + header { top: 34px; }
+  /* Focus / scrollIntoView lands below the pinned titlebar + header. */
+  html:has(body:not(.theater):not(.winfs) #deckTitlebar + header) { scroll-padding-top: 96px; }
+}
+html:has(#deckTitlebar) { scroll-padding-top: 40px; }
+#deckTitlebar .tb-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#deckTitlebar .tb-name { font-size: var(--fs-13); font-weight: 600; letter-spacing: 0.02em; color: var(--text); }
+#deckTitlebar .tb-drag { flex: 1 1 auto; min-width: 0; align-self: stretch; }
+#deckTitlebar .tb-btns { display: flex; align-items: stretch; -webkit-app-region: no-drag; }
+#deckTitlebar .tb-btns button {
+  width: 46px; height: 33px; border: 0; border-radius: 0; background: transparent;
+  color: var(--text-dim); font-size: var(--fs-13); line-height: 1; cursor: pointer; padding: 0;
+}
+#deckTitlebar .tb-btns button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+body.theater #deckTitlebar, body.winfs #deckTitlebar { display: none; }
+/* Network health modal. */
+.net-now { display: flex; align-items: baseline; gap: 10px; margin: 6px 0 2px; }
+.net-big { font: 700 var(--fs-22) var(--font-ui); color: var(--text); }
+.net-sub { font-size: var(--fs-12); color: var(--text-dim); }
+#netSpark { background: var(--bg-inset); border: 1px solid var(--line); border-radius: 8px; min-height: 110px; }
+/* Autoplay-next countdown overlay (visible, cancellable handoff). */
+.ap-next {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: color-mix(in srgb, var(--bg-raised) 92%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: var(--fs-12_5);
+  box-shadow: 0 12px 30px rgba(0,0,0,0.5);
+}
+.ap-next-t { color: var(--focus-ink, var(--focus)); font-weight: 700; white-space: nowrap; }
+.ap-next-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.ap-next-c { font: 700 var(--fs-15) var(--font-ui); color: var(--focus-ink, var(--focus)); min-width: 18px; text-align: center; }
+.ap-next-go, .ap-next-x {
+  border: 1px solid var(--line); background: var(--bg-inset); color: var(--text);
+  border-radius: 7px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: var(--fs-12); flex-shrink: 0;
+}
+.ap-next-go { border-color: var(--focus); color: var(--focus-ink, var(--focus)); }
+.ap-next-x:hover { border-color: var(--tally); color: var(--tally-ink, var(--tally)); }
+.es-logo {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  vertical-align: -4px;
+  margin: 0 4px;
+  border-radius: 4px;
+  background: rgba(255,255,255,0.06);
+}
+/* Touch long-press drag ghost + empty-grid drop highlight. */
+.td-ghost {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--bg-raised);
+  border: 1px solid var(--focus);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: var(--fs-12_5);
+  color: var(--text);
+  box-shadow: 0 12px 30px rgba(0,0,0,0.55);
+  opacity: 0.95;
+}
+.players.td-grid-over {
+  outline: 2px dashed color-mix(in srgb, var(--focus) 60%, transparent);
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+.cd-hero {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.cd-hero img {
+  width: 220px;
+  max-width: 40%;
+  border-radius: 8px;
+}
+.cd-hero b {
+  display: block;
+  font-size: var(--fs-15);
+  margin-bottom: 4px;
+}
+.tt-offline {
+  position: absolute;
+  inset: auto 8px 8px 8px;
+  background: rgba(10, 12, 16, 0.88);
+  border: 1px solid var(--border, #2a2f3a);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--fs-13);
+}
+.tt-offline span {
+  color: var(--text-dim);
+  font-size: var(--fs-12);
+}
+
+/* Detached panels: the Deck titlebar is a fixed body-level bar so panels
+   that hide .deck (History, VOD, Playlists) still get it. */
+body.panelwin.has-panel-titlebar { padding-top: 44px !important; }
+body.panelwin.has-panel-titlebar > #deckTitlebar {
+  position: fixed; inset: 0 0 auto; width: auto; z-index: 1000;
+}
+
+/* Low-emphasis destructive action in the Settings footer. */
+#settingsResetAll {
+  margin-right: auto;
+  color: var(--text-dim);
+  background: transparent;
+  border-color: transparent;
+}
+#settingsResetAll:hover {
+  color: var(--text);
+  background: var(--bg-inset);
+  border-color: var(--line);
+}

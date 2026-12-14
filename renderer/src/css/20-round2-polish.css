@@ -1,0 +1,68 @@
+  /* ═══ Round 2: local thumbnails everywhere, compact queue, event pictures ═══ */
+  /* Local-file frames (and their placeholders) carry "#lthumb" in the src:
+     always 16:9 and cropped, even where the spot was made for a round avatar. */
+  img[src*="#lthumb"] { object-fit: cover; background: #16181d; }
+  img.deck-av-local, img.avatar[src*="#lthumb"], img.fi-av[src*="#lthumb"], img.mt-av[src*="#lthumb"], img.toast-av[src*="#lthumb"], img.deck-av[src*="#lthumb"] {
+    width: auto !important; aspect-ratio: 16 / 9 !important; border-radius: 4px !important; object-fit: cover;
+  }
+  .chip .avatar[src*="#lthumb"] { height: 18px; }
+  .fav-inspector .fi-av[src*="#lthumb"] { height: 32px; }
+  .deck-toast .toast-av[src*="#lthumb"] { height: 27px; }
+  .continue-card.wl-card.has-lthumb .cc-head .deck-av-local { display: none; }
+  .continue-card.wl-card.has-lthumb > .cc-thumb { width: 96px; aspect-ratio: 16 / 9; height: auto; border-radius: 6px; }
+  .hist-bar-row .hb-media .hist-thumb[src*="#lthumb"] { width: 44px; height: 25px; }
+
+  /* ——— Media queue: one compact line per item ———
+     [status dot] [select] [16:9 picture] [title … · meta] (hover actions overlay) */
+  #queueList { display: flex; flex-direction: column; gap: 5px; }
+  #queueList .queue-item {
+    display: flex; align-items: center;
+    column-gap: 6px; align-content: center;
+    min-height: 38px; padding: 4px 8px 4px 6px; margin: 0; box-sizing: border-box;
+    overflow: hidden; container-type: inline-size;
+  }
+  #queueList .queue-item > .st-dot { flex: 0 0 auto; align-self: center; margin: 0; }
+  #queueList .queue-item > input.q-sel { flex: 0 0 auto; margin: 0; }
+  /* Picture column: smaller 16:9 frame so title + meta fit one line. */
+  #queueList .queue-item > .q-thumb, #queueList .queue-item > .deck-av, #queueList .queue-item > .dk-avp, #queueList .queue-item > .lthumb-ph {
+    flex: 0 0 auto; align-self: center;
+    width: 44px !important; height: 25px !important; margin: 0; border-radius: 5px; box-sizing: border-box;
+  }
+  #queueList .queue-item > .q-thumb, #queueList .queue-item > img.deck-av { object-fit: cover; background: var(--bg-inset); }
+  #queueList .queue-item > .dk-avp, #queueList .queue-item > span.deck-av { display: flex; align-items: center; justify-content: center; background: var(--bg-inset); }
+  #queueList .queue-item > .dk-avp > .deck-av { width: 18px !important; height: 18px !important; border-radius: 50%; }
+  #queueList .queue-item > .dk-avp .dk-plat-badge { right: 4px; bottom: 0; }
+  #queueList .queue-item > .q-label { flex: 10 1 auto; min-width: 0; display: flex; align-items: center; gap: 5px; padding-right: 0; overflow: hidden; white-space: nowrap; }
+  #queueList .queue-item > .q-label > span.q-title:last-child, #queueList .queue-item > .q-label > span:last-child {
+    flex: 1 1 auto; min-width: 0; white-space: nowrap; display: inline; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; line-height: 1.3;
+  }
+  #queueList .queue-item > .q-label { font-size: var(--fs-12); line-height: 1.3; }
+  /* Meta / watched ride the same line but always lose space to the title. */
+  #queueList .queue-item > .q-meta, #queueList .queue-item > .q-viewers { flex: 0 3 auto; min-width: 0; margin: 0; font-size: var(--fs-10); line-height: 1.3; color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30%; align-self: center; }
+  #queueList .queue-item > .watched-badge { flex: 0 0 auto; margin: 0; font-size: var(--fs-10); line-height: 1.3; padding: 0 4px; border-radius: 4px; white-space: nowrap; align-self: center; }
+  /* Narrow rail: the views count yields entirely so the title stays readable. */
+  @container (max-width: 240px) {
+    #queueList .queue-item > .q-meta, #queueList .queue-item > .q-viewers { display: none; }
+  }
+  #queueList .queue-item > .q-meta:not(:empty) ~ .q-viewers { display: none; }
+  #queueList .queue-item:hover > .q-label, #queueList .queue-item:focus-within > .q-label { padding-right: 64px; }
+  #queueList .queue-item:hover > .q-meta, #queueList .queue-item:focus-within > .q-meta, #queueList .queue-item:hover > .q-viewers, #queueList .queue-item:focus-within > .q-viewers, #queueList .queue-item:hover > .watched-badge, #queueList .queue-item:focus-within > .watched-badge { visibility: hidden; }
+  #queueList .queue-item > button:nth-last-of-type(1) { right: 6px; }
+  #queueList .queue-item > button:nth-last-of-type(2) { right: 34px; }
+  #queueList .queue-item > button { width: 24px; height: 24px; min-width: 24px; min-height: 24px; }
+  body.list-compact #queueList .queue-item { min-height: 34px; padding: 3px 6px; }
+  body.list-compact #queueList .queue-item > .q-thumb, body.list-compact #queueList .queue-item > .deck-av, body.list-compact #queueList .queue-item > .dk-avp { width: 40px !important; height: 23px !important; }
+  /* Short queues: the rest of the rail is a quiet drop target, not a void. */
+  #queueList:has(> .queue-item)::after {
+    content: 'Drop links, favorites or files here'; display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
+    margin-top: 2px; padding: 10px 8px; border: 1px dashed color-mix(in srgb, var(--line) 80%, transparent); border-radius: 8px;
+    color: var(--text-faint); font-size: var(--fs-11); text-align: center;
+  }
+
+  /* ——— Upcoming events: thumbnail + channel picture, initial as last resort ——— */
+  .ev-row .ev-media { position: relative; flex: 0 0 auto; width: 72px; height: 40px; border-radius: 6px; overflow: hidden; background: var(--bg-inset); display: flex; align-items: center; justify-content: center; }
+  .ev-row .ev-media img.ev-th { width: 100%; height: 100%; object-fit: cover; border-radius: 0; background: transparent; display: block; }
+  .ev-row .ev-media img.ev-av { position: absolute; left: 3px; bottom: 3px; width: 18px; height: 18px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1.5px var(--bg-raised); background: var(--bg-raised); }
+  .ev-row .ev-media.ev-media-av img.ev-bg { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); object-fit: cover; filter: blur(8px) brightness(.55) saturate(1.2); border-radius: 0; }
+  .ev-row .ev-media.ev-media-av img.ev-av { position: relative; left: auto; bottom: auto; width: 32px; height: 32px; box-shadow: 0 0 0 2px color-mix(in srgb, #fff 18%, transparent); }
+  .ev-row .ev-letter { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: var(--fs-14); line-height: 1; }

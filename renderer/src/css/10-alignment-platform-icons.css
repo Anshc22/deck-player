@@ -1,0 +1,85 @@
+  /* ——— YouTube / Twitch / Kick marks ——— */
+  .dk-plat { width: 14px; height: 14px; flex-shrink: 0; display: inline-block; vertical-align: -2px; }
+  .dk-plat-inline { width: 12px; height: 12px; margin-right: 5px; vertical-align: -2px; }
+  /* Site marks from deckSiteIcon(): favicon/globe image fallbacks scale with
+     the surrounding text; inline brand SVGs keep their .dk-plat sizing. */
+  img.dk-site-img { width: 1em; height: 1em; border-radius: 3px; flex-shrink: 0; vertical-align: -2px; }
+  .chip .platform-ico > svg, .chip .platform-ico > img { width: 12px; height: 12px; display: block; }
+  .chip span.platform-ico { display: inline-flex; flex-shrink: 0; }
+  .fav-group-label > svg.dk-plat { width: 14px; height: 14px; }
+  .rel-item .rel-sub img.dk-plat-inline { width: 11px; height: 11px; margin-right: 4px; }
+  .hm-plat img.dk-site-img { width: 14px; height: 14px; }
+  /* Profile picture + platform badge in its corner */
+  .dk-avp { position: relative; display: inline-flex; flex-shrink: 0; vertical-align: middle; line-height: 0; }
+  .dk-avp .dk-plat-badge { position: absolute; right: -3px; bottom: -3px; border-radius: 3px; background: var(--bg-raised); box-shadow: 0 0 0 1.5px var(--bg-raised); pointer-events: none; }
+  /* The badged picture is the row's platform mark: never a second one beside it. */
+  .dk-avp ~ :is(.dk-plat-inline, .dk-site-mark, .sp-plat, .dk-plat) { display: none !important; }
+  .chat-tab .dk-avp { margin-right: 5px; }
+  .chat-tab .dk-avp .deck-av { margin-right: 0; }
+  .cc-live-art .dk-avp .dk-plat-badge { right: 0; bottom: 0; border-radius: 4px; }
+  .rel-item .rel-sub .dk-plat-inline { width: 11px; height: 11px; margin-right: 4px; }
+  .mix-label .dk-plat-inline { width: 11px; height: 11px; }
+  .pl-r-main b .dk-plat-inline { width: 12px; height: 12px; margin-right: 6px; }
+  .palette-item .dk-pal-plat { width: 15px; height: 15px; margin-right: 2px; vertical-align: -3px; }
+  .deck-ctx-menu { max-width: 340px; }
+  .deck-ctx-menu.dk-empty-menu { max-width: 440px; }
+  .deck-ctx-menu .ctx-head { display: flex; align-items: center; gap: 8px; padding: 6px 9px 7px; }
+  .deck-ctx-menu .ctx-head > .dk-avp, .deck-ctx-menu .ctx-item > .dk-avp { flex: 0 0 auto; overflow: visible; margin-right: 1px; }
+  .deck-ctx-menu .ctx-head > .ctx-thumb, .deck-ctx-menu .ctx-item > .ctx-thumb { width: 44px; height: 25px; border-radius: 4px; object-fit: cover; flex: 0 0 auto; background: var(--bg-inset); border: 1px solid var(--line); display: block; }
+  .deck-ctx-menu .ctx-head > span:not(.dk-avp) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vb-pick .dk-plat, .vb-chan .dk-plat { width: 14px; height: 14px; }
+  .vb-result > .dk-plat { width: 30px; height: 30px; }
+  .vb-r-plat { display: inline-flex; align-items: center; gap: 4px; border-color: var(--line); color: var(--text-dim); }
+  .vb-r-plat .dk-plat { width: 11px; height: 11px; }
+  .vb-shuffle[hidden] { display: none !important; }
+  .vb-randload { display: flex; align-items: center; gap: 8px; }
+
+  /* ——— VOD browser cards: rows keep their full height (title + meta) ——— */
+  .vb-grid { grid-auto-rows: max-content; }
+  .vb-card { display: flex; flex-direction: column; }
+  .vb-card .vod-meta { display: flex; flex-direction: column; gap: 3px; }
+  .vb-card .vod-sub { margin-top: 0; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-start; }
+
+  /* ——— Tooltips and preview panes: alignment ——— */
+  .deck-float-tip { text-align: left; }
+  .deck-float-tip img.tip-thumb { width: 100%; max-width: none; margin: 0 0 7px; }
+  /* Media card: text in the UI font, facts in mono; words never split. */
+  .deck-float-tip.media-tip {
+    font-family: var(--font-ui); font-size: var(--fs-12_5); line-height: 1.35;
+    word-break: normal; overflow-wrap: break-word;
+    display: flex; flex-direction: column; align-items: stretch;
+  }
+  .media-tip .mt-thumb { margin-bottom: 8px; }
+  .media-tip .mt-title { font-size: var(--fs-13); line-height: 1.3; }
+  .media-tip .mt-chan { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 6px; }
+  .media-tip .mt-chan-big { margin-top: 0; }
+  .media-tip .mt-chan > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .media-tip .mt-chan > em { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; white-space: nowrap; font-style: normal;
+    font-family: var(--font-ui); font-size: var(--fs-11); color: var(--text-dim); }
+  .media-tip .mt-chan > em .dk-plat { width: 12px; height: 12px; }
+  .media-tip .mt-line, .media-tip .mt-watch { font-family: var(--font-ui); font-size: var(--fs-11_5); line-height: 1.45; margin-top: 4px; }
+  /* One chunk per fact: lines wrap between facts, never inside one. */
+  .media-tip .mt-facts { display: flex; flex-wrap: wrap; align-items: baseline; row-gap: 1px; }
+  .media-tip .mt-facts > span { white-space: nowrap; }
+  .media-tip .mt-facts .mt-sep { font-style: normal; opacity: .6; white-space: pre; }
+  .media-tip .mt-bar { margin-top: 5px; }
+  .media-tip .mt-hint { margin-top: 8px; padding-top: 6px; font-family: var(--font-ui); font-size: var(--fs-11); line-height: 1.4; }
+  /* Up Next hover preview / chat link preview: same grid as the media card */
+  .rel-preview, .link-preview { text-align: left; font-family: var(--font-ui); }
+  .rel-preview .rp-title, .rel-preview .rp-sub, .rel-preview .rp-host { margin-left: 0; margin-right: 0; }
+  .rel-preview img:first-child { margin-bottom: 8px; }
+  .link-preview .lp-host { gap: 6px; }
+
+  /* ——— Icons + text: one gap everywhere ———
+     .more-menu button (display:block) used to outrank .has-ic, so icons sat
+     flush against their text. Rows without an icon keep an empty icon
+     column, so every label in a menu starts at the same x. */
+  .more-menu button { display: flex; align-items: center; gap: 9px; }
+  .more-menu button > .dk-ic { margin: 0; }
+  .more-menu .menu-section button:not(.has-ic)::before { content: ''; flex: 0 0 1.15em; height: 1px; }
+  :where(button, a, label, .library-toggle, .fx-modal-btn, .pin-btn):has(> .dk-ic) { display: inline-flex; align-items: center; gap: 7px; }
+  :where(button, a, label, .library-toggle, .fx-modal-btn, .pin-btn):has(> .dk-ic) > .dk-ic { margin: 0; }
+  .deck-ctx-menu .ctx-item > .dk-ic, .palette-item > .dk-ic, .palette-item > .dk-plat { flex: 0 0 auto; }
+  .palette-item .dk-ic, .palette-item .dk-pal-plat { margin-right: 0; }
+  .settings-section:has(> .dk-ic) { display: flex; align-items: center; gap: 8px; }
+  .settings-section > .dk-ic { margin: 0; }

@@ -1,0 +1,83 @@
+  #deckBootSplash {
+    position: fixed; inset: 0; z-index: 2147483640;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    background: var(--bg, #12151a); color: var(--text-dim, #9aa4b2);
+    font: 500 13px/1.4 var(--font-ui, Inter, 'Segoe UI', system-ui, sans-serif);
+    opacity: 1; transition: opacity 180ms ease;
+  }
+  #deckBootSplash.out { opacity: 0; pointer-events: none; }
+  #deckBootSplash .boot-ring {
+    width: 28px; height: 28px; border-radius: 50%;
+    border: 2.5px solid color-mix(in srgb, var(--focus, #ffb64a) 22%, transparent);
+    border-top-color: var(--focus, #ffb64a);
+    animation: deckBootSpin 700ms linear infinite;
+  }
+  @keyframes deckBootSpin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="deckBootSplash" role="status" aria-label="Loading Deck"><div class="boot-ring" aria-hidden="true"></div><span>Loading Deck…</span></div>
+<a href="#players" class="skip-link">Skip to streams</a>
+<a href="#chatPanel" class="skip-link">Skip to chat</a>
+<div class="deck">
+  <header>
+    <div class="brand">
+      <div class="tally-light" id="tallyLight"></div>
+      <h1>Deck</h1>
+    </div>
+    <div class="status-readout" id="statusReadout" data-state=""></div>
+    <div class="header-actions">
+      <span id="pinnedBar"></span>
+      <div class="more-wrap">
+        <button type="button" class="pin-btn" id="moreBtn" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">More ▾</button>
+        <div class="more-menu" id="moreMenu" role="menu" aria-label="More actions">
+          <div class="menu-group-label">Playback</div>
+          <button type="button" id="videoMarkerAddBtn" title="Name and save a marker at the current video time (B when not recording)">Add video marker…</button>
+          <button type="button" id="videoMarkersBtn" title="Jump to, rename, retime, or delete this video's saved markers">Video markers…</button>
+          <button type="button" id="clipBufferBtn" title="Rolling capture of the active slot — keeps the last N seconds ready to save">Clip buffer: off</button>
+          <button type="button" id="recMarkerBtn" data-sc-id="rec-marker" data-sc-base="Drop a chapter marker while recording" title="Drop a chapter marker while recording (B)">Drop recording marker</button>
+          <button type="button" class="pin-btn" id="mixerToggle" title="Audio mixer: per-slot volume, balance, delay">Mixer</button>
+          <button type="button" id="queueToggleBtn">Media library</button>
+          <button type="button" id="playQueueOpenBtn">Media queue</button>
+          <button type="button" id="smartFillBlockBtn" title="Videos you removed from the Media library with × are kept out of automatic adds — view, allow or clear that list">Auto-add block list…</button>
+          <button type="button" id="playlistsBtn" title="Your playlists: create, edit, reorder, play">Playlists…</button>
+          <button type="button" id="recordSlotBtn">Record</button>
+          <button type="button" id="recAudioBtn" title="Audio-only recording (podcast mode) — taps the slot's mixer audio">Record: audio-only off</button>
+          <button type="button" id="recMarkersBtn" title="Show markers of the current/last recording">Recording markers…</button>
+          <button type="button" id="recSchedBtn" title="Auto-record channels when they go live in a time window">Recording scheduler…</button>
+          <button type="button" id="clipSaveBtn" data-sc-id="clip-save" data-sc-base="Save the last N seconds from the clip buffer — Shift+click trims first" title="Save the last N seconds from the clip buffer (Alt+Shift+C). Shift+click trims start/end first.">Save clip</button>
+          <button type="button" id="screenshotBtn" title="Screenshot active slot to PNG (P · Alt+Shift+S burst)">Screenshot slot → PNG</button>
+          <button type="button" id="syncToggle">Sync play/pause</button>
+          <button type="button" id="syncSeekBtn">Sync seek VODs (best effort)</button>
+          <button type="button" id="relatedBtn" title="Related videos sidebar for the active slot">Up next: related sidebar</button>
+          <button type="button" id="wlAddBtn" data-sc-id="watch-later-add" data-sc-base="Save the active slot's URL to Watch Later" title="Save the active slot's URL to Watch Later (Alt+B)">Watch later: add active slot</button>
+          <div class="menu-group-label">Chat &amp; live</div>
+          <button type="button" id="chatToggle">Hide chat</button>
+          <button type="button" id="chatAllToggle" title="Cycle how several chats show: tabs → stack → grid → merged">Chat layout: tabs</button>
+          <button type="button" id="detachChatBtn">Detach chat window</button>
+          <button type="button" id="queueLiveBtn" title="Fill the Media library with every followed channel that is live right now">Queue all live favorites</button>
+          <button type="button" id="smartLiveBtn" title="Open every followed channel that is live right now in the grid (the rest go to the queue)">Open all live favorites</button>
+          <button type="button" id="vodBrowserBtn">VOD browser (active channel)</button>
+          <div class="menu-group-label">Slot</div>
+          <button type="button" id="fullscreenSlotBtn">Fullscreen active slot</button>
+          <button type="button" id="pipBtn">Picture-in-picture active slot</button>
+          <div class="menu-group-label">Spotify</div>
+          <button type="button" id="spotifyLoginBtn">Log in to Spotify</button>
+          <button type="button" id="spotifyLogoutBtn">Log out Spotify</button>
+          <button type="button" id="spRemoteToggle" title="Spotify remote transport bar">Spotify remote (transport bar)</button>
+          <div class="menu-group-label">View</div>
+          <button type="button" id="layoutToggle">1 stream</button>
+          <button type="button" id="focusToggle" title="Focus active slot">Focus</button>
+          <button type="button" class="pin-btn" id="pinToggle">Pin on top</button>
+          <button type="button" id="miniToggle">Mini player</button>
+          <button type="button" id="theaterBtn">Theater mode</button>
+          <div class="menu-group-label">App &amp; data</div>
+          <button type="button" id="settingsBtn">Settings</button>
+          <button type="button" id="historySearchBtn" title="Search everything you watched — filter by date, platform and length">Watch history (search)…</button>
+          <button type="button" id="historyBtn" title="Watch history calendar + per-channel/platform watch-time stats">History &amp; stats…</button>
+          <button type="button" id="updateBtn">Check for updates</button>
+        </div>
+      </div>
+    </div>
+  </header>
+

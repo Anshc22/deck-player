@@ -1,0 +1,80 @@
+  /* UI audit: audit-settings */
+  /* Sidebar: same weight on the current item (no reflow), one line per name. */
+  .set-nav-item, .set-nav-item.on { font-weight: 500; }
+  .set-nav { flex-basis: 268px; }
+  .set-nav-item > span { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Sticky filter bar stays opaque over the scrolling rows. */
+  #settingsModal .settings-search-wrap { position: sticky; top: 0; z-index: 5; background: var(--bg-raised); }
+  #settingsModal .settings-section { scroll-margin-top: 72px; }
+
+  /* Short label + dim hint line. */
+  #settingsModal .set-hint { display: block; margin-top: 2px; font-size: var(--fs-11_5); line-height: 1.4; font-weight: 400; color: var(--text-faint); letter-spacing: 0; text-transform: none; }
+  #settingsModal .set-hint:empty { display: none; }
+
+  /* Light subheadings inside a long section. */
+  #settingsModal .set-sub { margin: 22px 0 2px; padding: 0 0 6px; font-size: var(--fs-12); font-weight: 600; color: var(--text-dim); border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent); }
+  #settingsModal .settings-section + .set-sub, #settingsModal .settings-section + .hint + .set-sub { margin-top: 8px; }
+
+  /* Dependent settings: indented under their parent, dimmed while it is off. */
+  #settingsModal .row[data-dep], #settingsModal .row.set-child, #settingsModal #pbSbCats { padding-left: 22px; }
+  #settingsModal .set-dep-off { opacity: .45; pointer-events: none; transition: opacity .15s ease; }
+
+  /* One control column: selects and text boxes share a width. */
+  #settingsModal .row > select,
+  #settingsModal .row > input[type="text"], #settingsModal .row > input[type="password"],
+  #settingsModal .row > input[type="url"], #settingsModal .row > input[type="search"],
+  #settingsModal .set-row > input[type="text"], #settingsModal .set-row-wide > input[type="text"],
+  #settingsModal .set-row > input[type="password"], #settingsModal .set-row-wide > input[type="password"] { flex: 0 0 260px; width: 260px; min-width: 0; max-width: 260px !important; }
+  #settingsModal .row > input[type="number"] { flex: 0 0 96px; width: 96px; }
+  #settingsModal .row > .hint, #settingsModal .row > span.hint { margin: 0; align-self: center; flex: 0 0 auto; }
+  #settingsModal .row > label + input[type="number"] + .hint { min-width: 56px; }
+
+  /* Info / action rows: text on the left, buttons on the right. */
+  #settingsModal .row.set-info > .hint, #settingsModal .row.set-info > label { flex: 1 1 auto; min-width: 0; }
+  #settingsModal .row.set-info > button, #settingsModal .row > .set-actions { margin-left: auto; flex: 0 0 auto; }
+  #settingsModal .set-actions { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
+  #settingsModal .row.set-info > .set-actions { flex: 0 1 auto; }
+
+  /* Quiet hours: [from] to [to] on one line. */
+  #settingsModal .set-inline { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+  #settingsModal .set-inline input[type="time"] { width: 130px; flex: 0 0 130px; }
+  #settingsModal .set-inline-sep { color: var(--text-dim); font-size: var(--fs-13); }
+
+  /* Automation rule builder. */
+  #settingsModal .row.rule-builder { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  #settingsModal .row.rule-builder > select, #settingsModal .row.rule-builder > input { width: auto; max-width: none !important; min-width: 0; }
+  #settingsModal .row.rule-builder > #rulePlatform { flex: 0 0 124px; }
+  #settingsModal .row.rule-builder > #ruleChannel { flex: 1.3 1 150px; }
+  #settingsModal .row.rule-builder > #ruleGame { flex: 1 1 120px; }
+  #settingsModal .row.rule-builder > #ruleViewers { flex: 0 0 118px; }
+  #settingsModal .row.rule-builder > #ruleSlot { flex: 0 0 92px; }
+  #settingsModal .row.rule-builder > #ruleAddBtn { flex: 0 0 auto; }
+  #settingsModal .row.rule-builder > .rule-ow { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; font-size: var(--fs-12_5); color: var(--text-dim); }
+  #settingsModal #rulesList .hint { margin: 6px 0; }
+
+  /* Accounts. */
+  #settingsModal .set-sub > .dk-plat { width: 15px; height: 15px; vertical-align: -2px; margin-right: 7px; }
+  #settingsModal .row.set-oauth { align-items: center; }
+  #settingsModal .oauth-pill { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-inset); color: var(--text-dim); font-size: var(--fs-11_5); line-height: 1.6; }
+  #settingsModal .oauth-pill:empty { display: none; }
+  #settingsModal .oauth-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--text-faint); flex: 0 0 auto; }
+  #settingsModal .oauth-pill.on { color: #3fb950; border-color: color-mix(in srgb, #3fb950 45%, transparent); background: color-mix(in srgb, #3fb950 12%, transparent); }
+  #settingsModal .oauth-pill.on::before { background: #3fb950; }
+  #settingsModal details.set-howto { margin: 4px 0 6px; }
+  #settingsModal details.set-howto > summary { cursor: pointer; width: max-content; font-size: var(--fs-12); color: var(--text-dim); padding: 4px 0; }
+  #settingsModal details.set-howto > summary:hover { color: var(--text); }
+  #settingsModal details.set-howto > .hint { margin-top: 4px; }
+  #settingsModal button:disabled { opacity: .5; cursor: not-allowed; }
+
+  /* Shortcuts list. */
+  #settingsModal #shortcutList .sc-group { display: flex; align-items: center; gap: 6px; margin: 14px 0 2px; font-size: var(--fs-12); font-weight: 600; color: var(--text-dim); }
+  #settingsModal #shortcutList .sc-group > .dk-ic { width: 13px; height: 13px; color: var(--focus-ink, var(--focus)); }
+  #settingsModal #shortcutList .sc-group:first-child { margin-top: 4px; }
+  .shortcut-row .sc-keys.unset { color: var(--text-faint); border-style: dashed; background: transparent; }
+  .shortcut-row .sc-keys.unset:hover { color: var(--text); border-color: var(--text-dim); }
+  .shortcut-row .sc-keys.sc-fixed { cursor: default; text-align: center; }
+  .shortcut-row .sc-clear.at-default { visibility: hidden; }
+  #settingsModal kbd { font-family: var(--font-ui); font-size: var(--fs-11); padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-inset); color: var(--text); }
+  #settingsModal #setAiChapMinPct, #settingsModal #setAiChapMinMins { width: 72px; flex: 0 0 72px; }
+  #settingsModal .set-inline[hidden] { display: none; }

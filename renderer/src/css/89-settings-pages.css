@@ -1,0 +1,29 @@
+/* One settings category per page; original controls retain their owners. */
+#settingsModal.settings-pages .modal > .set-page-hidden { display: none !important; }
+#settingsModal.settings-pages .settings-section { cursor: default; margin-top: 20px; font-size: var(--fs-18); letter-spacing: -.01em; border: 0; }
+#settingsModal.settings-pages .settings-section::before { display: none; }
+#settingsModal.settings-pages .modal > .row { margin-block: 0; padding: 14px 16px; border: 1px solid var(--line); border-top-width: 0; background: var(--bg-inset); }
+#settingsModal.settings-pages .modal > .row:not(.set-page-hidden):has(+ :not(.row)),
+#settingsModal.settings-pages .modal > .row:last-child { border-radius: 0 0 10px 10px; }
+#settingsModal.settings-pages .modal > :not(.row) + .row { border-top-width: 1px; border-radius: 10px 10px 0 0; }
+#settingsModal.settings-pages .modal > .row > label { line-height: 1.45; }
+#settingsModal.settings-pages .modal > .set-sub { margin: 24px 0 10px; font-weight: 650; }
+#settingsModal .set-section-select { display: none; }
+#settingsModal.settings-pages .set-shell { width: min(1120px, 100%); }
+#settingsModal.settings-pages .set-nav { flex-basis: 268px; }
+#settingsModal.settings-pages .settings-section:focus { outline-offset: 4px; }
+#settingsModal.settings-pages .set-shell:is([data-du-width=narrow],[data-du-width=tiny]) { flex-direction: column; }
+#settingsModal.settings-pages .set-shell:is([data-du-width=narrow],[data-du-width=tiny]) > .set-nav { display:flex; flex:0 0 auto; padding:12px; border-right:0; border-bottom:1px solid var(--line); }
+#settingsModal.settings-pages .set-shell:is([data-du-width=narrow],[data-du-width=tiny]) .set-nav-item,
+#settingsModal.settings-pages .set-shell:is([data-du-width=narrow],[data-du-width=tiny]) .set-nav-title { display:none; }
+#settingsModal.settings-pages .set-shell:is([data-du-width=narrow],[data-du-width=tiny]) .set-section-select { display:block; width:calc(100% - 38px); min-height:36px; }
+#settingsModal.settings-pages .set-shell:is([data-du-width=narrow],[data-du-width=tiny]) > .modal { height:auto; min-height:0; }
+@media(max-width: 760px) {
+  #settingsModal.settings-pages .set-shell { flex-direction: column; }
+  #settingsModal.settings-pages .set-shell > .set-nav { display: flex; flex: 0 0 auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 12px; }
+  #settingsModal.settings-pages .set-nav .set-nav-item, #settingsModal.settings-pages .set-nav-title { display: none; }
+  #settingsModal.settings-pages .set-section-select { display: block; width: calc(100% - 38px); min-height: 36px; }
+  #settingsModal.settings-pages .set-shell > .modal { height: auto; min-height: 0; }
+  #settingsModal.settings-pages .set-shell > .modal > h2 { display: none; }
+  #settingsModal.settings-pages .modal > .row { padding: 12px; }
+}

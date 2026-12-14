@@ -1,0 +1,39 @@
+  /* Reddit/Bluesky feed panels (289-social-feeds.js) — mirrors 35-x-feed.css layout. */
+  .sf-host{display:flex;flex-direction:column;min-width:260px;background:var(--bg-raised);border-left:1px solid var(--line)}
+  .stage>.sf-host{flex:0 0 auto;width:var(--sf-width,420px);min-width:0}
+  .sf-host[hidden],.sf-resizer[hidden]{display:none!important}
+  .sf-resizer{flex:0 0 8px;cursor:col-resize;touch-action:none}
+  .stage.snap-chat-bottom>.sf-host{flex:0 0 380px;width:100%;height:380px}
+  .stage.snap-chat-bottom>.sf-resizer{display:none}
+  body.wall .sf-host,body.wall .sf-resizer,body.mini-mode .sf-host,body.mini-mode .sf-resizer,
+  body.panelwin .sf-host,body.panelwin .sf-resizer{display:none!important}
+  body.sf-resizing,body.sf-resizing *{pointer-events:none!important}
+  body.sf-resizing .sf-resizer{pointer-events:auto!important}
+  .sf-header{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
+  .sf-header b{font-size:var(--fs-13)}
+  .sf-status{color:var(--text-dim);font-size:var(--fs-11);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sf-header .pin-btn,.sf-bar .pin-btn{margin-left:auto}
+  .sf-header [data-sf="close"]{margin-left:0}
+  .sf-bar{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .sf-bar .sf-spacer{flex:1}
+  .sf-bar .pin-btn.on{border-color:var(--focus);color:var(--focus-ink,var(--focus))}
+  .sf-find{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line)}
+  .sf-find[hidden]{display:none!important}
+  .sf-find-input{flex:1;min-width:0;background:var(--bg-inset);border:1px solid var(--line);border-radius:6px;color:var(--text);padding:5px 8px;font:inherit}
+  .sf-find-count{color:var(--text-dim);font-size:var(--fs-11);min-width:44px;text-align:right}
+  .sf-stage{position:relative;flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+  .sf-view{flex:1 1 auto;width:100%;height:100%;min-height:0;border:0;background:var(--bg)}
+  .sf-signin{position:absolute;inset:auto 12px 12px 12px;z-index:5;background:var(--bg-raised);border:1px solid var(--line);border-radius:10px;padding:12px;box-shadow:0 8px 28px #0008}
+  .sf-signin[hidden]{display:none!important}
+  .sf-signin p{margin:0 0 8px;font-size:var(--fs-12);line-height:1.5}
+  .sf-signin-acts{display:flex;gap:8px;flex-wrap:wrap}
+  .sf-empty{padding:24px;text-align:center;color:var(--text-dim)}
+  .sf-menu{min-width:200px}
+  @media(max-width:1250px){
+    body:not(.panelwin) .stage:has(>.sf-host:not([hidden])){flex-direction:column!important;height:auto!important;overflow:visible}
+    body:not(.panelwin) .stage:has(>.sf-host:not([hidden]))>.players{flex:0 0 auto;min-height:280px}
+    body:not(.panelwin) .stage:has(>.sf-host:not([hidden]))>.chat-panel:not(.in-slot-dock),
+    .stage>.sf-host{position:relative;inset:auto;flex:0 0 380px!important;width:100%!important;max-width:none!important;min-width:0;height:380px}
+    body:not(.panelwin) .stage:has(>.sf-host:not([hidden]))>.resizer,.sf-resizer{display:none!important}
+  }
+  .sf-host.sf-expanded{position:fixed!important;inset:12px!important;z-index:9000!important;width:auto!important;height:auto!important;max-width:none!important;max-height:none!important;flex:none!important;border:1px solid var(--line);border-radius:10px;overflow:hidden}

@@ -1,0 +1,29 @@
+nav { top: var(--header-height, 58px); }
+dialog>h2,dialog>form>h2{position:sticky;top:0;z-index:6;background:var(--bg);padding-bottom:10px}
+dialog thead th{position:sticky;top:0;z-index:4;background:var(--bg)}
+html { scroll-padding-top: calc(var(--chrome-height, 104px) + var(--controls-height, 220px) + 12px); }
+.pane-controls {
+  position: sticky;
+  top: var(--chrome-height, 104px);
+  z-index: 3;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+  margin: -12px 0 14px;
+  max-height: calc(100dvh - var(--chrome-height, 104px) - 80px);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.pane-controls > :last-child { margin-bottom: 0; }
+.pane-controls .panel-heading { margin-bottom: 12px; }
+.pane-controls .toolbar { margin: 12px 0; }
+.pane-controls .source-progress { margin-bottom: 0; }
+/* Only the status list scrolls; a scrolling body around it produced nested scrollbars. */
+.pane-controls .source-status { max-height: min(280px, 32dvh); }
+.result-info > input, .download-heading > input, .file-row > input { cursor: pointer; }
+.already-added .added-badge { max-width: 100%; }
+@media (max-height: 600px) {
+  .pane-controls { padding: 8px 0; margin-top: -8px; }
+  .pane-controls .toolbar { margin: 8px 0; }
+  .pane-controls .panel-heading p { margin-bottom: 4px; }
+}

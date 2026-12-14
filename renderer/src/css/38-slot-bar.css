@@ -1,0 +1,93 @@
+  /* ═══ Slot bar: Deck's per-slot chrome sits above the video, not on it ═══
+     Embeds (YouTube, Twitch, Kick…) draw their own title, volume, captions
+     and settings across the top of the video, and Deck's buttons used to land
+     on top of them. The frame's padding is now one slim bar holding the slot
+     number, controls (left) and viewers, volume, close (right); the
+     other sides keep a hairline so tiles stay as big as before. Fullscreen
+     uses the same reserved strip; audio-only keeps its own layout. */
+  .players:not(.audio-only) > .screen-frame { --slot-bar: 22px; container-type: inline-size; container-name: slot; }
+  .players:not(.audio-only) > .screen-frame { padding: var(--slot-bar) 4px 4px !important; }
+  .players:not(.audio-only) > .screen-frame > :is(.slot-label, .slot-controls, .vol-row, .slot-stats, .close-slot) {
+    top: 2px !important; bottom: auto !important; transform: none !important;
+    visibility: visible; opacity: 0 !important; pointer-events: none !important; transition: opacity .2s ease;
+  }
+  /* Shown while the mouse moves over the slot (2 s idle hides it, as embeds
+     do with their own controls), while a slot popup is open, and always on touch. */
+  .players:not(.audio-only) > .screen-frame:is(.chrome-visible, .pc-pop) > :is(.slot-label, .slot-controls, .vol-row, .slot-stats, .close-slot),
+  html.touch-mode .players:not(.audio-only) > .screen-frame > :is(.slot-label, .slot-controls, .vol-row, .slot-stats, .close-slot) {
+    opacity: 1 !important; pointer-events: auto !important; transition-duration: .1s;
+  }
+  /* Left: number · controls, in one row. */
+  /* Fixed width that fits "16", so the controls start at the same x on every slot.
+     Stay absolutely positioned even if another surface unsets it: a static
+     label becomes a full-width strip across the top of the video. */
+  .players:not(.audio-only) > .screen-frame > .slot-label { position: absolute !important; left: 5px !important; height: 18px; line-height: 16px; box-sizing: border-box; min-width: 26px; text-align: center; padding-left: 4px !important; padding-right: 4px !important; }
+  .players:not(.audio-only) > .screen-frame > .slot-controls {
+    left: calc(8px + max(26px, var(--slot-label-w, 26px))) !important; right: auto !important; height: 18px; padding: 0 !important; gap: 2px !important;
+    background: none !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important; border-radius: 0 !important;
+  }
+  .players:not(.audio-only) > .screen-frame > .slot-controls > button { width: 22px !important; height: 18px !important; border-radius: 5px; }
+  /* Buttons an empty slot hides (visibility) would leave gaps in the row. */
+  .players:not(.audio-only) > .screen-frame > .slot-controls > [style*="visibility: hidden"] { display: none !important; }
+  .players:not(.audio-only) > .screen-frame > .slot-controls .dk-ic { width: 12px; height: 12px; }
+  /* Right: viewers · volume · close. */
+  .players:not(.audio-only) > .screen-frame > .close-slot { right: 3px !important; left: auto !important; width: 22px !important; height: 18px !important; }
+  .players:not(.audio-only) > .screen-frame > .vol-row { right: 30px !important; left: auto !important; height: 18px; box-sizing: border-box; }
+  .players:not(.audio-only) > .screen-frame > .slot-stats { right: 168px !important; left: auto !important; height: 18px; line-height: 16px; box-sizing: border-box; }
+  .players:not(.audio-only) > .screen-frame.has-nvbar > .slot-stats { right: 34px !important; }
+  /* The viewer pill carries a hover tip (session graph), and the global
+     [data-tip] rule makes tipped elements position:relative — which dropped
+     the pill out of the bar to the frame's bottom edge. Keep it pinned. */
+  .screen-frame > .slot-stats.slot-stats { position: absolute; bottom: auto; white-space: nowrap; }
+  .screen-frame > .slot-stats.show { display: inline-flex; align-items: center; gap: 5px; }
+  .screen-frame > .slot-stats .lt-spark { flex: none; margin: 0; vertical-align: 0; }
+  /* Narrow tiles (10–16 slots, sidebars): drop the extras before anything overlaps. */
+  @container slot (max-width: 520px) {
+    .screen-frame > .slot-stats { display: none !important; }
+  }
+  @container slot (max-width: 430px) {
+    .screen-frame > .vol-row { display: none !important; }
+  }
+  @container slot (max-width: 300px) {
+    .screen-frame > .slot-controls > :is(.solo-btn, .follow-slot-btn, .restart-slot) { display: none !important; }
+  }
+  /* Native player bar in narrow slots: the seek bar takes its own full-width
+     row on top and the buttons wrap beneath it, instead of the seek bar
+     collapsing to nothing and the right-hand buttons being cut off. */
+  @container slot (max-width: 640px) {
+    .nv-bar { flex-wrap: wrap; row-gap: 2px; column-gap: 4px; }
+    .nv-bar > .nv-progress { order: -1; flex: 1 0 100%; }
+    .nv-wrap:not(.nv-audio) > .nv-bar { padding-top: 10px; }
+  }
+  @container slot (max-width: 460px) {
+    .nv-bar button { min-width: 22px; padding: 0 2px; }
+    .nv-bar > .nv-reveal { display: none; } /* Show in folder: still on right-click */
+  }
+  /* Tiny tiles: keep play / skip / mute / fullscreen; the rest stays in the
+     slot's right-click menu. */
+  @container slot (max-width: 300px) {
+    .nv-bar > :is(.nv-reveal, .nv-cc, .nv-aud, .nv-time) { display: none; }
+  }
+
+  /* ═══ Stream-count picker: quick picks + 1–16 slider ═══ */
+  .layout-popup .lay-n-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .layout-popup .lay-n-val { font-size: var(--fs-12); font-weight: 500; color: var(--focus-ink, var(--focus)); white-space: nowrap; }
+  .layout-popup .lay-n-quick button { min-width: 30px; text-align: center; }
+  .layout-popup .lay-n-slider { margin-top: 10px; }
+  .layout-popup .lay-n-slider input[type="range"] { width: 100%; accent-color: var(--focus); margin: 0; }
+  /* Ticks sit where their value is on the (linear) slider; the thumb is ~16px wide. */
+  .layout-popup .lay-n-ticks { position: relative; height: 14px; margin: 2px 8px 0; font-size: var(--fs-10_5); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+  .layout-popup .lay-n-ticks span { position: absolute; top: 0; transform: translateX(-50%); }
+
+  /* Any drag (stage height, chat width, grid splits): videos are click-through
+     so the release lands on Deck instead of inside an embed. */
+  body.dk-dragging :is(iframe, webview), body.grid-resizing :is(iframe, webview) { pointer-events: none !important; }
+  body.deck-pointer-dragging :is(iframe, webview) { pointer-events: none !important; }
+  :is(.resizer,.v-resizer,.grid-handle,.slot-dock-handle,.lay-grip,.lay-vrz,.xf-resizer,.hs-scroll-rail,.vf-gut) { -webkit-app-region:no-drag;touch-action:none; }
+
+  /* Empty slots: nothing to set a volume or count viewers for. */
+  .screen-frame:has(> .screen > .screen-empty) > :is(.vol-row, .slot-stats) { display: none !important; }
+
+  /* Chat width handle: once a width is chosen the panel follows it, up to the
+     point where the slots are down to their minimum (the drag clamps that). */
+  html.chat-w-set .stage:not(.snap-chat-bottom):not(.chat-overlay) > .chat-panel { flex: 0 0 var(--chat-width); width: var(--chat-width); max-width: none; }

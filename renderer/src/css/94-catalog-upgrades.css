@@ -1,0 +1,325 @@
+  /* ═══ Catalog feature upgrades (#446, #448, #437, #440, #350, #354, #355, #322, #320) ═══ */
+
+  /* #446 SponsorBlock/AI hybrid controls */
+  .sb-rules-modal { width: min(680px, 94vw); }
+  .sb-hybrid-controls { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-inset); margin-bottom: 10px; }
+  .sb-section-head { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-dim); margin: 10px 0 4px; }
+  .sb-channel-box { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-inset); display: grid; gap: 6px; }
+  .sb-ch-row { justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; }
+  .sb-preview-list { max-height: 220px; overflow: auto; display: grid; gap: 6px; }
+  .sb-prev-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg-raised); font-size: 12px; }
+  .sb-prev-row.is-muted { opacity: .62; }
+  .sb-prev-main { min-width: 0; flex: 1 1 auto; }
+  .sb-prev-src, .sb-prev-st { font-style: normal; font-size: 12px; padding: 1px 6px; border-radius: 999px; background: var(--bg-inset); border: 1px solid var(--line); color: var(--text-dim); margin-left: 4px; }
+  .sb-prev-acts { display: flex; gap: 4px; flex: 0 0 auto; }
+
+  /* #448 mpv output controls */
+  .mpv-sub-fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 6px 0; }
+  .mpv-sub-fieldset legend { font-size: 12px; font-weight: 700; color: var(--text-dim); padding: 0 4px; }
+  .mpv-shot-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+  /* #437 Bilibili & Niconico connectors */
+  .bn-modal { width: min(760px, 95vw); }
+  .bn-search-bar { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; }
+  .bn-search-bar input { flex: 1 1 auto; }
+  .bn-results { max-height: 280px; overflow: auto; display: grid; gap: 6px; margin-bottom: 10px; }
+  .bn-row { display: flex; align-items: center; gap: 10px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-raised); }
+  .bn-thumb { width: 88px; height: 50px; object-fit: cover; border-radius: 5px; background: var(--bg-inset); flex: 0 0 auto; }
+  .bn-meta { min-width: 0; flex: 1 1 auto; }
+  .bn-meta b { display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bn-meta small { color: var(--text-dim); font-size: 12px; }
+  .bn-badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 999px; margin-right: 5px; color: #fff; }
+  .bn-badge.bilibili { background: #0077a3; }
+  .bn-badge.niconico { background: #252525; border: 1px solid #666; }
+  .bn-caps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+  .bn-cap-card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--bg-inset); font-size: 11.5px; }
+  .bn-cap-card h4 { margin: 0 0 6px; font-size: 12.5px; }
+  .bn-cap-item { display: flex; justify-content: space-between; gap: 6px; padding: 2px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent); }
+  .bn-cap-item:last-child { border-bottom: 0; }
+  .bn-cap-state[data-state="available"] { color: var(--good, #34d399); font-weight: 600; }
+  .bn-cap-state[data-state="conditional"] { color: var(--warning, #f59e0b); font-weight: 600; }
+  .bn-cap-state[data-state="unavailable"] { color: var(--text-dim); }
+
+  /* #440 Per-site ad & tracker blocking */
+  .website-toolbar [data-web-action="shield"] { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 2px 7px; border-radius: 6px; }
+  .website-toolbar [data-web-action="shield"][data-shield="on"] { color: var(--good, #34d399); }
+  .website-toolbar [data-web-action="shield"][data-shield="off"] { color: var(--text-dim); opacity: .75; }
+  .website-toolbar [data-web-action="shield"][data-shield="allow"] { color: var(--warning, #f59e0b); }
+  .shield-modal { width: min(680px, 94vw); }
+  .shield-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
+  .shield-stat { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-inset); text-align: center; }
+  .shield-stat b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .shield-stat span { font-size: 12px; color: var(--text-dim); }
+  .shield-list { max-height: 170px; overflow: auto; display: grid; gap: 4px; margin: 6px 0; }
+  .shield-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 11.5px; background: var(--bg-raised); }
+  .shield-tag { font-size: 12px; padding: 1px 6px; border-radius: 999px; background: var(--bg-inset); border: 1px solid var(--line); }
+
+  /* #350 Subtitle correction editor */
+  .sub-ed-modal { width: min(860px, 96vw); }
+  .sub-ed-timeline { position: relative; height: 54px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-inset); overflow: hidden; margin: 8px 0; user-select: none; }
+  .sub-ed-block { position: absolute; top: 8px; bottom: 8px; min-width: 6px; border-radius: 4px; background: color-mix(in srgb, var(--focus) 24%, var(--bg-raised)); color: var(--text); border: 1px solid var(--focus); cursor: pointer; overflow: hidden; font-size: 12px; padding: 2px 4px; white-space: nowrap; text-overflow: ellipsis; }
+  .sub-ed-block.is-overlap { background: color-mix(in srgb, var(--danger, #ef4444) 55%, var(--bg-raised)); border-color: var(--danger, #ef4444); }
+  .sub-ed-block.is-selected { outline: 2px solid var(--text); z-index: 2; }
+  .sub-ed-table { max-height: 300px; overflow: auto; display: grid; gap: 6px; }
+  .sub-ed-row { display: grid; grid-template-columns: 36px 88px 88px 1fr auto; gap: 6px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg-raised); font-size: 12px; }
+  .sub-ed-row.has-issue { border-color: var(--danger, #ef4444); }
+  .sub-ed-row.is-edited { border-left: 3px solid var(--focus); }
+  .sub-ed-row input { width: 100%; min-width: 0; font-size: 12px; }
+  .sub-ed-issues { font-size: 11.5px; padding: 6px 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg-inset); margin-bottom: 8px; }
+  .sub-ed-issues.has-errors { border-color: var(--danger, #ef4444); color: var(--danger, #ef4444); }
+
+  /* #354 Caption collision avoidance & #355 Descriptive sound captions */
+  .screen-frame[data-caption-avoid="active"] .deck-live-captions {
+    bottom: calc(9% + var(--caption-avoid-px, 0px)) !important;
+    transition: bottom .15s ease;
+  }
+  .deck-sound-captions {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(14% + var(--caption-avoid-px, 0px));
+    z-index: 8;
+    pointer-events: none;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    transition: bottom .15s ease;
+  }
+  .deck-sound-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(12, 16, 24, .82);
+    border: 1px solid rgba(255, 255, 255, .24);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: .01em;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .4);
+  }
+  .sound-cap-modal { width: min(740px, 95vw); }
+  .sound-cap-cats { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-inset); margin-bottom: 8px; }
+  .sound-cap-list { max-height: 260px; overflow: auto; display: grid; gap: 6px; }
+  .sound-cap-row { display: grid; grid-template-columns: 72px 72px 110px 1fr auto; gap: 6px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg-raised); font-size: 12px; }
+
+  /* #322 Play-until-deadline */
+  .queue-deadline-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--focus) 16%, var(--bg-inset)); border: 1px solid var(--focus); color: var(--text); margin-left: 6px; }
+  .queue-item.queue-deadline-fit { box-shadow: inset 3px 0 0 var(--good, #34d399); }
+  .queue-item.queue-after-deadline { opacity: .55; }
+  .queue-deadline-tag { display: inline-block; font-size: 12px; padding: 1px 6px; border-radius: 999px; margin-left: 6px; background: var(--bg-inset); border: 1px solid var(--line); color: var(--text-dim); }
+  .queue-deadline-tag.is-boundary { border-color: var(--good, #34d399); color: var(--good, #34d399); font-weight: 600; }
+
+  /* #320 Series & season metadata */
+  .series-modal { width: min(820px, 95vw); }
+  .series-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 8px 0; }
+  .series-card { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg-raised); display: flex; flex-direction: column; }
+  .series-art { width: 100%; height: 116px; object-fit: cover; background: var(--bg-inset); display: flex; align-items: center; justify-content: center; color: var(--text-dim); font-size: 24px; }
+  .series-card-body { padding: 8px 10px; display: grid; gap: 5px; }
+  .series-progress-bar { height: 5px; border-radius: 999px; background: var(--bg-inset); overflow: hidden; }
+  .series-progress-bar > i { display: block; height: 100%; background: var(--focus); }
+  .series-season { border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; background: var(--bg-inset); margin-bottom: 8px; }
+  .series-season-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .series-ep-list { display: grid; gap: 5px; }
+  .series-ep-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg-raised); font-size: 12px; }
+  .series-ep-row.is-watched { opacity: .72; }
+  .series-ep-main { min-width: 0; flex: 1 1 auto; }
+  .series-ep-acts { display: flex; gap: 4px; flex: 0 0 auto; }
+
+  /* ═══ UI/UX audit polish (2026-11-20) ═══ */
+  /* Channel health: keep status pills on a single line */
+  .ch-table td .ch-st { white-space: nowrap; display: inline-block; }
+
+  /* VOD browser: prevent channel pick strip from overlapping the VODs bar & remove stray wrapped dot */
+  .vb-picks { padding: 8px 12px 6px; margin-bottom: 4px; max-height: 74px; overflow: auto; }
+  .vb-card .vod-sub { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .vb-card .vod-sub .media-fact::before { content: none; }
+
+  /* Sticky modal footers & detached panel bars: ensure scrollable content clears them */
+  #settingsModal > .set-shell > .modal { scroll-padding-bottom: 84px; }
+  .modal .actions { position: relative; z-index: 4; }
+  body.deck-panel-window #libraryBody,
+  body.deck-panel-window .mem-popwin .mem-body { padding-bottom: 64px; }
+
+  /* Appearance theme gallery: render naturally inside the modal scroller without nested scroll */
+  .settings-theme-gallery, .theme-gallery { overflow: visible; margin-bottom: 8px; }
+  .settings-theme-grid, .theme-gallery-grid { max-height: none; overflow: visible; padding: 2px 2px 6px; }
+
+  /* Secondary labels & live-prediction badges: raise contrast & readability */
+  #settingsModal .set-hint,
+  #settingsModal .set-inline-sep,
+  #settingsModal .row .hint { color: color-mix(in srgb, var(--text) 76%, var(--bg-inset)); }
+  .lt-next { font-size: max(10px, var(--fs-10, 10px)); color: color-mix(in srgb, var(--text) 84%, var(--bg-inset)); }
+
+  /* Library tag chips & new-upload badges: comfortable hit targets */
+  .tg-chip, .tg-mgr { min-height: 22px; padding: 2px 9px; font-size: max(10.5px, var(--fs-11, 11px)); display: inline-flex; align-items: center; }
+  .new-uploads { min-height: 20px; padding: 1px 7px; font-size: max(10px, var(--fs-10, 10px)); display: inline-flex; align-items: center; }
+  .fav-new-count { min-height: 20px; padding: 1px 4px; font-size: max(10.5px, var(--fs-11, 11px)); display: inline-flex; align-items: center; }
+
+  /* ═══ DeepSeek audit polish (2026-11-20) ═══ */
+  /* Keep queue sidebar visible while scrolling the home page */
+  .stage-wrap, .stage { overflow: visible; }
+  .stage > .queue-panel#queuePanel:not(.queue-hover-open) {
+    position: sticky;
+    top: 44px;
+    height: calc(100vh - 54px);
+    min-height: 0;
+    max-height: calc(100vh - 54px);
+    align-self: flex-start;
+  }
+
+  /* Collapsed queue rail: show item count badge cleanly */
+  .q-hidden-handle .q-rail-count {
+    font-style: normal;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    padding: 2px 4px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--focus) 20%, var(--bg-inset));
+    color: var(--text);
+    writing-mode: horizontal-tb;
+    transform: none;
+  }
+
+  /* Home cards: keep metadata rows single-line so sibling baselines align */
+  .dk-home-txt > span,
+  .dk-home-txt .media-meta,
+  .dk-home-txt .media-facts {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Slot-count header pill: indicate interactive dropdown */
+  #layoutToggle::after,
+  #pinnedBar [data-pin-for="layoutToggle"]::after {
+    content: '▾';
+    margin-left: 4px;
+    font-size: 12px;
+    opacity: .72;
+  }
+
+  /* Comfortable hit targets for modal close buttons, slot more, filter chips, & inline controls */
+  .sub-modal .sub-x { min-width: 28px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; }
+  .slot-controls .slot-more-btn { min-width: 24px; min-height: 24px; }
+  .cp-chip { min-height: 24px; padding: 2px 9px; display: inline-flex; align-items: center; }
+  #catAccounts, .wd-row button, .wd-row select, .tg-row button, .pf-tq-row button { min-height: 24px; }
+
+  /* Minimum readable floor (>= 10px) on queue estimate, badges & card metadata at uiScale 0.9 */
+  #queuePanel > .fx-queue-estimate > span,
+  #queuePanel .q-head .q-count,
+  .lg-count,
+  .dk-home-txt em,
+  .dk-home-txt > span { font-size: max(10px, var(--fs-10, 10px)); }
+
+  /* Individual toast dismiss button */
+  .deck-toast .toast-x {
+    pointer-events: auto;
+    flex: 0 0 auto;
+    margin-left: auto;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .deck-toast.has-act .toast-x {
+    margin-left: 0;
+  }
+  .deck-toast .toast-x:hover,
+  .deck-toast .toast-x:focus-visible {
+    color: var(--text);
+    background: color-mix(in srgb, var(--text) 12%, transparent);
+  }
+
+  /* Queue sidebar header & meta row: single-row header and balanced vertical spacing */
+  #queuePanel {
+    padding: 8px 10px;
+  }
+  #queuePanel > .q-head {
+    flex-wrap: nowrap !important;
+    align-items: center;
+    gap: 4px;
+    min-height: 28px;
+    padding: 0;
+    margin: 0 0 8px;
+  }
+  #queuePanel > .q-head > .lay-grip {
+    width: 12px;
+    margin-right: 0;
+  }
+  #queuePanel > .q-head > span:first-of-type {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #queuePanel > .q-head > .q-count {
+    margin-left: 0;
+    flex: 0 0 auto;
+  }
+  body:not(.queue-rail) #queuePanel > .q-head > #queueAddBtn {
+    margin-left: auto;
+  }
+  #queuePanel > .q-head > button.dk-compact-action {
+    inline-size: max(26px, calc(26px * var(--font-scale, 1))) !important;
+    min-inline-size: max(26px, calc(26px * var(--font-scale, 1))) !important;
+    max-inline-size: max(26px, calc(26px * var(--font-scale, 1))) !important;
+    block-size: max(26px, calc(26px * var(--font-scale, 1))) !important;
+    min-block-size: max(26px, calc(26px * var(--font-scale, 1))) !important;
+    padding: 4px !important;
+  }
+  #queuePanel > .q-head > button.dk-compact-action > svg {
+    width: calc(14px * var(--font-scale, 1)) !important;
+    height: calc(14px * var(--font-scale, 1)) !important;
+    min-width: calc(14px * var(--font-scale, 1));
+    flex: 0 0 calc(14px * var(--font-scale, 1)) !important;
+  }
+  #queuePanel > .fx-queue-estimate {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 8px;
+    padding: 0 2px;
+    margin: 0 0 8px;
+  }
+  #queuePanel > .fx-queue-estimate > span {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.3;
+  }
+  #queuePanel > .fx-queue-estimate > .fx-deadline-btn {
+    flex: 0 0 auto;
+    min-height: 22px;
+    padding: 2px 8px;
+    font-size: max(10.5px, var(--fs-11, 11px));
+    line-height: 1.25;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+  #queuePanel > .fx-queue-estimate > .queue-deadline-pill {
+    flex: 1 0 100%;
+    margin: 2px 0 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }

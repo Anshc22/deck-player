@@ -1,0 +1,98 @@
+  /* Home shelf inside the empty slot: one row per section, cards cut off
+     rather than wrapping, so it never grows past the slot. */
+  .dk-empty.has-home { justify-content: safe center; overflow-x:hidden;overflow-y:auto; padding:20px 28px;gap:4px; }
+  .dk-empty.has-home>.dk-home,.dk-empty.has-home>.dk-empty-acts,.dk-empty.has-home>p{flex-shrink:0}
+  /* homePaint measures the box while fitting rows: keep that re-layout inside it. */
+  .dk-empty { contain: layout; }
+  .dk-empty.has-home > p:first-child { font-size: var(--fs-15); color: var(--text); font-weight: 600; margin: 0; }
+  .dk-empty.has-home .dk-empty-acts { margin: 8px 16px 2px; max-width: none; }
+  .dk-empty.has-home .hint { margin: 0 0 4px; font-size: var(--fs-12); }
+  .dk-empty.has-home .se-key { display: none; }
+  .dk-home { width: 100%; min-width:0; display: flex; flex-direction: column; gap: 14px; margin-top: 10px; text-align: left; cursor: default; }
+  .dk-home-sec h4 {
+    display: flex; align-items: center; gap: 7px; margin: 0 0 8px; font-size: var(--fs-11_5); font-weight: 700;
+    letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim);
+  }
+  .dk-home-sec h4 .dk-ic { width: 14px; height: 14px; }
+  .dk-home-sec h4 em { font-style: normal; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--text-faint); }
+  .dk-home-sec.live h4 .dk-ic { color: #ff4d4d; }
+  .dk-home-row {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); justify-content: stretch;
+    grid-template-rows: auto; grid-auto-rows: auto; row-gap: 12px; column-gap: 10px; overflow: hidden;
+  }
+  /* Arrows flank every row: they page through the items until the list runs
+     out, then the arrow disables. */
+  .dk-home-rowwrap { display: flex; align-items: flex-start; gap: 6px; min-width: 0; padding-inline:28px; position:relative; box-sizing:border-box; }
+  .dk-home-rowwrap > .dk-home-arrow { position:absolute; top:var(--home-arrow-y,56px); transform:translateY(-50%); }
+  .dk-home-arrow.prev { left:0; }.dk-home-arrow.next { right:0; }
+  .dk-home.compact .dk-home-rowwrap { padding-inline:24px; }
+  .dk-home-rowwrap > .dk-home-row { flex: 1 1 auto; min-width: 0; }
+  .dk-home-arrow {
+    flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
+    width: 22px; height: 56px; padding: 0; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--bg-raised); color: var(--text-dim);
+    font: inherit; font-size: 18px; line-height: 1; cursor: pointer;
+  }
+  .dk-home-arrow:hover:not(:disabled) { color: var(--text); border-color: var(--focus); }
+  .dk-home-arrow:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .dk-home-arrow:disabled { opacity: .35; cursor: default; }
+  .dk-home-arrow[hidden] { display: none; }
+  .dk-home-card.dk-home-off { display: none !important; }
+  .dk-home.compact .dk-home-arrow { width: 18px; height: 44px; font-size: 15px; }
+  .dk-home-card {
+    display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 6px; margin: 0;
+    border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--text);
+    font: inherit; text-align: left; cursor: pointer; transition: background .12s, border-color .12s;
+  }
+  .dk-home-card:hover, .dk-home-card:focus-visible { background: color-mix(in srgb, var(--focus) 8%, var(--bg-raised)); border-color: color-mix(in srgb, var(--focus) 45%, var(--line)); outline: none; }
+  .dk-home-th {
+    position: relative; display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 16 / 9;
+    border-radius: 7px; overflow: hidden; border: 1px solid var(--line); color: var(--text-faint);
+    background: linear-gradient(100deg, var(--bg-raised) 40%, color-mix(in srgb, var(--text-dim) 22%, var(--bg-raised)) 50%, var(--bg-raised) 60%);
+    background-size: 200% 100%; animation: dkThumbPulse 1.6s linear infinite;
+  }
+  @keyframes dkThumbPulse { to { background-position: -200% 0; } }
+  .dk-home-th.thumb-ready, .dk-home-th.thumb-broken, .dk-home-th:not(:has(img)) { animation: none; background: var(--bg-raised); }
+  @media (prefers-reduced-motion: reduce) { .dk-home-th { animation: none; } }
+  .dk-home-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .dk-home-th img.av { width: 44%; height: auto; aspect-ratio: 1; border-radius: 50%; }
+  .dk-home-th > .dk-plat, .dk-home-th > .dk-ic { width: 26px; height: 26px; }
+  .dk-home-live {
+    position: absolute; left: 6px; top: 6px; padding: 1px 6px; border-radius: 4px; font-size: var(--fs-10); font-weight: 800;
+    letter-spacing: .04em; color: var(--on-tally, #fff); background: var(--tally, #bd2925);
+  }
+  .dk-home-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(0, 0, 0, .55); }
+  .dk-home-bar i { display: block; height: 100%; background: var(--focus); }
+  .dk-home-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .dk-home-txt b { font-size: var(--fs-13); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dk-home-txt em { font-style: normal; font-size: var(--fs-11_5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dk-home-txt em.t { color: var(--text-dim); }
+  .dk-home-txt em.s { display: flex; align-items: center; gap: 5px; color: var(--text-faint); }
+  .dk-home-txt em.s .dk-plat { width: 12px; height: 12px; flex-shrink: 0; }
+  /* Tight slots: smaller cards, no title line, before a row is dropped. */
+  .dk-home.compact { gap: 10px; margin-top: 6px; }
+  .dk-home.compact .dk-home-row { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); column-gap: 8px; }
+  .dk-home.compact .dk-home-card { padding: 4px; gap: 5px; }
+  .dk-home.compact .dk-home-txt em.t { display: none; }
+  .dk-home.compact .dk-home-sec h4 { margin-bottom: 5px; }
+
+  /* Browse live: paging bar under the grid, platform mark on All live cards. */
+  .cat-more { display: flex; justify-content: center; padding: 8px 0 2px; }
+  .cat-more[hidden] { display: none; }
+  .cat-more button { min-width: 240px; }
+  .cat-more button:disabled { opacity: .7; cursor: progress; }
+  .cat-pf { position: absolute; left: 6px; top: 6px; display: inline-flex; padding: 3px; border-radius: 6px; background: rgba(0, 0, 0, .65); }
+  .cat-pf .dk-plat { width: 14px; height: 14px; }
+  /* Followed / subscribed only: checkbox row, account shortcut, live status. */
+  .cat-audience { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; font-size: var(--fs-13); color: var(--text-dim); }
+  .cat-audience label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .cat-audience button { border: 1px solid var(--line); background: transparent; color: var(--text-dim); border-radius: 6px; cursor: pointer; padding: 2px 10px; }
+  .cat-audience button:hover { color: var(--text); border-color: var(--focus); }
+  .cat-audience button[disabled] { opacity: .6; cursor: progress; }
+  #catFollowState:empty { display: none; }
+  #catProviderState:empty { display: none; }
+  /* The grid takes whatever height is left, so the actions row (and the
+     paging bar) always stay on screen instead of the modal scrolling. */
+  .modal.cat-modal { display: flex; flex-direction: column; max-height: calc(100vh - 40px); overflow: hidden; }
+  .modal.cat-modal > * { flex-shrink: 0; }
+  .modal.cat-modal > .cat-grid { flex: 1 1 auto; min-height: 180px; max-height: none; }

@@ -1,0 +1,5 @@
+  .provider-quota-status{margin:8px 0;padding:9px 12px;border-left:3px solid var(--focus);background:var(--bg-inset);line-height:1.5;font-size:var(--fs-12);overflow-wrap:anywhere}
+  .provider-quota-status[data-level="3"]{border-color:var(--danger,#e47777)}
+  .provider-quota-status[hidden]{display:none}
+  .chart-export-status{flex:1 1 180px;min-width:0;font-size:var(--fs-12);color:var(--text-dim);overflow-wrap:anywhere;line-height:1.5}
+  .net-sec-h>.chart-export-status{flex-basis:100%;text-align:right}

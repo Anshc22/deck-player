@@ -1,0 +1,201 @@
+{
+  "name": "deck-player",
+  "productName": "Deck",
+  "version": "1.3.10",
+  "description": "Multi-stream Deck player for YouTube, Twitch, Kick, local files, torrents and social feeds",
+  "author": "Deck",
+  "main": "main.js",
+  "scripts": {
+    "prestart": "node scripts/build-renderer.js",
+    "start": "electron .",
+    "pretest": "node scripts/build-renderer.js",
+    "test": "node --test test/qa/qa-state-machine-core.js test/qa/qa-transcription-state-core.js test/qa/qa-ai-allowance-core.js test/qa/qa-catalog-9-core.js test/qa/qa-cdn-breaker-core.js test/qa/qa-chapter-position-core.js test/qa/qa-description-chapters-core.js test/qa/qa-dynamic-lists-core.js test/qa/qa-home-upnext-core.js test/qa/qa-kick-realtime-core.js test/qa/qa-live-preview-core.js test/qa/qa-media-workflows-core.js test/qa/qa-notification-queue-core.js test/qa/qa-online-translation-core.js test/qa/qa-reported-media-core.js test/qa/qa-resource-diagnostics-core.js test/qa/qa-scrobble-core.js test/qa/qa-search-review-core.js test/qa/qa-selected-extensions-core.js test/qa/qa-storyboard-history-core.js test/qa/qa-fetch-public-core.js test/qa/qa-supabase-sync-core.js test/qa/qa-github-updater-core.js",
+    "presmoke": "node scripts/build-renderer.js",
+    "smoke": "node scripts/pkg-smoke.js",
+    "predist": "node scripts/qa-gate.js && node scripts/clean-dist.js --staging && node scripts/build-renderer.js && node scripts/minify-renderer.js",
+    "dist": "electron-builder",
+    "dist:all": "npm run dist && npx electron-builder --win --x64",
+    "predist:editions": "node scripts/qa-gate.js && node scripts/clean-dist.js --staging",
+    "dist:editions": "node scripts/build-editions.js",
+    "qa:gate": "node scripts/qa-gate.js",
+    "lint": "node scripts/lint.mjs",
+    "audit:full": "node scripts/audit-app.js",
+    "audit:requested-features": "node scripts/build-renderer.js && node --test test/qa/qa-selected-extensions-core.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-selected-extensions-ui.js",
+    "audit:web-transcription:live": "node --require ./test/qa/lib/silent-electron.js test/qa/qa-real-transcription.js",
+    "audit:settings": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-settings-pages-ui.js",
+    "audit:website-browser": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-website-browser-ui.js",
+    "audit:torrents": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-layout-torrents-ui.js",
+    "audit:slot-stats": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-stats-drag-ui.js",
+    "audit:history": "node scripts/build-renderer.js && node --test test/qa/qa-storyboard-history-core.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-date-time-custom-ui.js",
+    "audit:grouping": "node scripts/build-renderer.js && node --test test/qa/qa-dynamic-lists-core.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-group-switch-ui.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-dynamic-lists-ui.js",
+    "audit:panel-layout": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-layout-surfaces-ui.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-layout-workflows-ui.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-layout-vod-ui.js",
+    "audit:window-display": "node scripts/build-renderer.js && node --test test/qa/qa-chapter-position-core.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-chapter-window-ui.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-transcript-window-ui.js",
+    "audit:preview-views": "node scripts/build-renderer.js && node --test test/qa/qa-live-preview-core.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-live-preview-ui.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-preview-drop-ui.js",
+    "audit:menus": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-control-hierarchy.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-compact-actions.js",
+    "audit:chapters": "node scripts/build-renderer.js && node --test test/qa/qa-chapter-position-core.js test/qa/qa-description-chapters-core.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-chapter-window-ui.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-chapter-length-ui.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-shelves-chapter-follow.js && node scripts/build-renderer.js --check",
+    "audit:notification-display": "node scripts/build-renderer.js && node --test test/qa/qa-notification-queue-core.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-notification-close-all-ui.js",
+    "audit:playback-tools": "node scripts/build-renderer.js && node --test test/qa/qa-media-workflows-core.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-media-workflows-ui.js",
+    "audit:selected-features": "node scripts/build-renderer.js && node --test test/qa/qa-selected-extensions-core.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-selected-extensions-ui.js",
+    "audit:performance": "node scripts/build-renderer.js && node --test test/qa/qa-resource-diagnostics-core.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-resource-diagnostics-ui.js && node scripts/check-performance-audit.js && node scripts/build-renderer.js --check",
+    "audit:link-previews": "node scripts/build-renderer.js && node --test test/qa/qa-live-preview-core.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-live-preview-ui.js",
+    "audit:palette": "node scripts/build-renderer.js && node --test test/qa/qa-search-review-core.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-search-review-ui.js",
+    "check:edition-config": "node scripts/check-deck-executables.js",
+    "clean:dist": "node scripts/clean-dist.js --staging",
+    "verify:dist": "node scripts/verify-dist.js",
+    "verify:signing": "node scripts/verify-signing.js",
+    "check:deck-executables": "node scripts/check-deck-executables.js",
+    "check:dist": "node scripts/verify-dist.js --require-all --strict",
+    "build:renderer": "node scripts/build-renderer.js",
+    "check:renderer": "node scripts/build-renderer.js --check && node scripts/build-renderer.js --check-editions",
+    "audit:chat-csp": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-chat-csp-ui.js",
+    "audit:chat-platforms": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-chat-platforms-ui.js",
+    "audit:stream-vod": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-stream-vod-ui.js",
+    "audit:platforms": "node scripts/qa-platforms-daily.js",
+    "check:state-machines": "node --test test/qa/qa-state-machine-core.js test/qa/qa-transcription-state-core.js",
+    "audit:state-machines": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-state-machines-ui.js",
+    "audit:chapter-partial": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-chapter-partial-ui.js",
+    "audit:ai-sort": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-ai-sort-ui.js",
+    "audit:ai-openrouter": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-ai-openrouter-ui.js",
+    "audit:ai-local-offline": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-ai-local-offline-ui.js",
+    "audit:local-chapters": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-local-ai-chapters-ui.js",
+    "audit:subs-fullscreen": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-subtitle-fullscreen-ui.js",
+    "audit:toast-artwork": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-toast-artwork-ui.js",
+    "audit:queue-removal": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-queue-auto-remove-ui.js",
+    "preaudit:app": "node scripts/build-renderer.js",
+    "audit:app": "node scripts/audit-app.js",
+    "audit:library-scroll": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-home-shelf-scroll-ui.js && node scripts/build-renderer.js --check",
+    "audit:stream-continuity": "node scripts/build-renderer.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-youtube-retry-ui.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-youtube-page-fallback-ui.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-slot-start-navigation-ui.js",
+    "where": "node scripts/build-renderer.js --where",
+    "predict:stats": "node scripts/predict-stats.js",
+    "audit:transcription": "node scripts/build-renderer.js && node --test test/qa/qa-transcription-state-core.js test/qa/qa-online-translation-core.js && node --require ./test/qa/lib/silent-electron.js test/qa/qa-transcript-window-ui.js"
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1",
+    "cheerio": "^1.2.0",
+    "electron-updater": "^6.6.2"
+  },
+  "devDependencies": {
+    "@electron/fuses": "^1.8.0",
+    "electron": "^44.4.3",
+    "electron-builder": "^26.0.12",
+    "esbuild": "^0.25.12",
+    "playwright-core": "^1.55.0"
+  },
+  "build": {
+    "appId": "app.deck.player",
+    "productName": "Deck",
+    "asar": true,
+    "asarUnpack": [],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": true,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
+    "compression": "normal",
+    "files": [
+      "main.js",
+      "preload.js",
+      "preload-website.js",
+      "main-modules/**/*",
+      "package.json",
+      "renderer/**/*",
+      "!renderer/deck.js",
+      "!renderer/src/**/*",
+      "!renderer/src/**/.*",
+      "build/icon.ico",
+      "assets/icons/icon-256.png",
+      "assets/icons/icon.png",
+      "assets/icons/icon.ico",
+      "assets/icons/tray-icon.png",
+      "!node_modules/hls.js/**/*",
+      "!**/*.map",
+      "!node_modules/js-yaml/dist/**/*",
+      "!node_modules/js-yaml/bin/**/*",
+      "!node_modules/semver/bin/**/*",
+      "!node_modules/.bin/**/*",
+      "!README.md"
+    ],
+    "afterPack": "./build/afterPack.js",
+    "directories": {
+      "output": "dist"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "Anshc22",
+      "repo": "deck-player"
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "mp4",
+          "m4v",
+          "mkv",
+          "webm",
+          "mov",
+          "avi",
+          "wmv",
+          "flv",
+          "ts",
+          "m2ts",
+          "mts",
+          "mpg",
+          "mpeg",
+          "vob",
+          "3gp",
+          "ogv",
+          "mp3",
+          "m4a",
+          "m4b",
+          "aac",
+          "ac3",
+          "dts",
+          "flac",
+          "ogg",
+          "opus",
+          "wav",
+          "wma",
+          "mka"
+        ],
+        "name": "Deck media file",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "m3u8",
+          "mpd"
+        ],
+        "name": "Deck stream playlist",
+        "role": "Viewer"
+      },
+      {
+        "ext": "deckpl",
+        "name": "Deck playlist",
+        "role": "Editor"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis",
+        "zip"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Deck",
+      "artifactName": "Deck-Setup-${version}-${arch}.${ext}",
+      "installerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico"
+    },
+    "mac": {
+      "icon": "assets/icons/icon.png"
+    },
+    "linux": {
+      "icon": "assets/icons/icon.png"
+    }
+  }
+}

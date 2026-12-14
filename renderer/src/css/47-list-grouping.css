@@ -1,0 +1,132 @@
+  /* ═══ Grouped lists (queue, watch later, continue watching, favorites) ═══ */
+  .lg-hidden, .lg-on > .lg-hidden, #queueList > .queue-item.lg-hidden { display: none !important; }
+  .lg-on { display: flex; }
+  .lg-on:not(.lg-reel) { flex-direction: column; }
+  /* Regrouping and expanding must expose rows immediately, including when
+     a metadata repaint replaces a row during its entrance animation. */
+  #queueList.lg-on > .queue-item { animation: none; flex-shrink: 0; }
+  .lg-head {
+    display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 3px 8px; border-radius: 8px;
+    font-size: var(--fs-12); font-weight: 600; color: var(--text); background: color-mix(in srgb, var(--bg-raised) 80%, transparent);
+    border: 1px solid var(--line); cursor: pointer; user-select: none; flex-shrink: 0;
+  }
+  .lg-head:hover { border-color: color-mix(in srgb, var(--focus) 55%, var(--line)); }
+  .lg-head:focus-visible { outline: none; border-color: var(--focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 25%, transparent); }
+  .lg-head .lg-chev { display: inline-block; flex: 0 0 10px; width: 10px; font-size: var(--fs-10); color: var(--text-dim); transition: transform .12s; }
+  .lg-head.lg-closed .lg-chev { transform: rotate(-90deg); }
+  .lg-head .lg-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .lg-head > :is(.lg-count, .lg-badge, .lg-icon, .lg-av) { flex-shrink: 0; }
+  .lg-head { min-width: 0; flex-wrap: wrap; }
+  .lg-head .lg-badge { margin-left: auto; }
+  .lg-head .lg-count { margin-left: auto; font-size: var(--fs-11); font-weight: 500; color: var(--text-dim); padding: 0 6px; border-radius: 999px; background: var(--bg-inset); }
+  .lg-head .lg-badge { font-size: var(--fs-10_5); font-weight: 600; color: var(--tally-ink, var(--tally)); white-space: nowrap; }
+  .lg-head .lg-icon svg, .lg-head .lg-icon img { width: 14px; height: 14px; display: block; }
+  .lg-head .lg-av img, .lg-head .lg-av .avatar { width: 14px; height: 14px; border-radius: 50%; display: block; }
+  .lg-head.lg-has-current { border-color: color-mix(in srgb, var(--focus) 60%, var(--line)); }
+  .lg-head.lg-has-current .lg-name::after { content: ' · playing'; font-weight: 500; color: var(--focus-ink, var(--focus)); }
+  .lg-head.lg-chan { margin-left: 10px; font-weight: 500; min-height: 22px; background: transparent; }
+  .lg-on:not(.lg-reel) > .lg-in-chan { margin-left: 10px; }
+  .lg-on:not(.lg-reel) > .lg-head:not(:first-child) { margin-top: 2px; }
+  /* Reels: compact section labels above consistently sized cards. */
+  .lg-on.lg-reel { display: grid; grid-auto-columns: clamp(210px, 28vw, 300px); grid-template-rows: auto auto auto; align-items: start; gap: 6px 8px; }
+  .lg-reel > .lg-head { min-height: 28px; padding: 4px 8px; align-self: stretch; }
+  .lg-on.lg-reel > .continue-card { width: 100%; max-width: none; min-width: 0; height: 100%; box-sizing: border-box; }
+  .lg-on.lg-reel > .continue-card .cc-head { min-width: 0; }
+  .lg-on.lg-reel > .continue-card .cc-label { overflow-wrap: anywhere; }
+  .lg-reel > .lg-head.lg-chan { margin-left: 0; font-size: var(--fs-11); }
+  .lg-ctl { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+  .lg-ctl .lg-mode { font-size: var(--fs-11_5); padding: 3px 6px; min-width: 0; width: 168px; max-width: 100%; }
+  .lg-ctl .lg-all { font-size: var(--fs-12); padding: 1px 6px; min-width: 24px; }
+  .reel-label .lg-ctl { margin-left: 8px; }
+  /* Favorites: platform sections collapse. */
+  .fav-group > .fav-group-label[role="button"] { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 6px; }
+  .fav-group > .fav-group-label .lg-chev { font-size: var(--fs-10); color: var(--text-dim); transition: transform .12s; }
+  .fav-group.lg-collapsed > .fav-group-label .lg-chev { transform: rotate(-90deg); }
+  .fav-group > .fav-group-label .lg-count { font-size: var(--fs-11); color: var(--text-dim); font-weight: 500; }
+  .fav-group.lg-collapsed > :not(.fav-group-label) { display: none !important; }
+  .fav-group > .fav-group-label:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 35%, transparent); border-radius: 6px; }
+  /* The queue's "drop here" hint is a ::after flex item: keep it after the groups. */
+  .lg-on::after, .lg-on::before { order: 999999; }
+
+  /* Respond to the panel width, including a narrow dock in a wide window. */
+  .stage > .queue-panel { container-type: inline-size; container-name: media-panel; }
+  .queue-panel .q-head > :is(button, label) { flex-shrink: 0; }
+  .queue-panel .q-head > .lg-ctl { flex: 0 1 auto; }
+  .queue-panel .q-head > :is(span:first-child, label) { white-space: nowrap; }
+  .queue-panel .q-head > label { white-space: normal; flex-shrink: 1; min-width: 0; max-width: 100%; }
+  @container media-panel (max-width: 360px) {
+    .queue-panel .q-head > .lg-ctl { order: 2; flex: 1 1 100%; margin-left: 0; }
+    .q-head > .lg-ctl .lg-mode { flex: 1; width: auto; }
+    .q-head > label:has(#queueAutoplay) { order: 3; margin-left: 0 !important; }
+    .q2-sub > .watched-badge { white-space: normal; overflow-wrap: anywhere; }
+  }
+  @container media-panel (max-width: 260px) {
+    #queueList .queue-item.q2 { grid-template-columns: 56px minmax(0, 1fr) !important; column-gap: 7px; padding: 5px; }
+    #queueList .q2-media { width: 56px; }
+    #queueList .q2-sub > .q2-chan { max-width: 100%; }
+    .q-head { gap: 6px; }
+    .q-head > select { min-width: 0; max-width: 100%; }
+  }
+  @container media-panel (max-width: 150px) {
+    .q-head > .lg-ctl { flex-wrap: wrap; }
+    .q-head > .lg-ctl .lg-mode { flex: 1 1 100%; width: 100%; }
+    .q-head > .lg-ctl .lg-all { margin-left: auto; }
+  }
+
+  /* Section headers stay one line at any width: the name truncates and the
+     count/badge keep their place instead of wrapping under it. */
+  .lg-head { flex-wrap: nowrap; }
+  .lg-head .lg-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+  .lg-head .lg-badge { flex: 0 0 auto; }
+  /* Watch dates never push the progress badge past the card edge. */
+  .q2-sub > .watched-badge .watch-date-part { max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+  @container media-panel (max-width: 260px) {
+    /* Icon-only toolbar buttons; their tooltips and accessible names keep the label. */
+    .queue-panel .q-head > .has-ic { font-size: 0; gap: 0; padding-inline: 7px; }
+    .queue-panel .q-head > .has-ic > .dk-ic { width: 15px; height: 15px; }
+    .queue-panel .q-head > .lg-grip, .queue-panel .q-head > .lay-grip { flex-shrink: 0; }
+    .queue-panel .deck189-views { gap: 4px; }
+    .queue-panel .deck189-views > .deck189-views-t { display: none; }
+    .queue-panel .deck189-views > button { padding: 2px 6px; font-size: var(--fs-11); }
+    .queue-panel .deck189-views > select { padding: 2px 4px; font-size: var(--fs-11); }
+    .q2-sub > .watched-badge .watch-date-part { display: none; }
+  }
+  @container media-panel (max-width: 210px) {
+    .lg-head.lg-has-current .lg-name::after { content: none; }
+    .lg-head { gap: 4px; padding-inline: 6px; }
+    .lg-head.lg-chan, .lg-on:not(.lg-reel) > .lg-in-chan { margin-left: 6px; }
+    #queueList .queue-item.q2 { grid-template-columns: 44px minmax(0, 1fr) !important; column-gap: 6px; }
+    #queueList .q2-media { width: 44px; }
+    #queueList .q2-media > .q2-live { font-size: 9px; padding: 0 3px; line-height: 1.2; }
+  }
+  @container media-panel (max-width: 170px) {
+    .lg-head > .lg-badge, .lg-head > .lg-icon { display: none; }
+  }
+
+  /* The content badge and channel get separate space; neither runs into the
+     other, and missing thumbnails keep the text aligned with other cards. */
+  #relatedList .rel-item { min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 7px; background: var(--bg-raised); gap: 8px; }
+  #relatedList .rel-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; white-space: normal; overflow: visible; }
+  #relatedList .rel-sub > :is(.dk-plat-inline, .rel-tag) { flex: 0 0 auto; margin: 0; }
+  #relatedList .rel-sub > .rel-sub-text { flex: 1 1 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  #relatedList .rel-meta { min-width: 0; }
+  #relatedList .rel-thumb-empty { flex: 0 0 56px; width: 56px; height: 32px; border-radius: 5px; display: grid; place-items: center; background: var(--bg-inset); color: var(--text-dim); margin-top: 2px; }
+  #relatedList .rel-thumb-empty svg { width: 20px; height: 20px; }
+  #relatedList .rel-thumb-empty[hidden] { display: none; }
+  /* Topic depth stays readable even in a narrow queue dock. */
+  .lg-ai-head { align-items: flex-start; }
+  .lg-head.lg-ai-head .lg-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.35; }
+  .lg-ai-head .lg-chev, .lg-ai-head .lg-count { margin-top: 2px; }
+  .lg-on:not(.lg-reel) > .lg-ai-head { margin-left: calc(min(var(--lg-depth, 0), 3) * 6px); }
+  .lg-on:not(.lg-reel) > .lg-ai-item { margin-left: calc(var(--lg-depth, 0) * 6px); }
+  .lg-ai-head.lg-topic { font-weight: 500; border-left: 2px solid color-mix(in srgb, var(--focus) 40%, var(--line)); background: var(--bg-inset); }
+  .lg-ai-head.lg-topic.lg-has-current .lg-name::after { content: none; }
+  .lg-reel > .lg-ai-head { margin-left: 0; }
+  .lg-ctl .lg-refine { padding: 1px 6px; min-width: 24px; font-size: var(--fs-12); }
+  .lg-ctl :is(.lg-refine, .lg-all)[hidden] { display: none; }
+  @media(prefers-reduced-motion: reduce) { html:not([data-anim-reduce="off"]) .lg-head .lg-chev { transition: none; } }
+  /* Remove an AI topic grouping: shown on hover/focus so headers stay calm. */
+  .lg-head .lg-remove { flex: 0 0 auto; min-width: 20px; min-height: 20px; padding: 0 5px; margin-left: 2px; border: 0; border-radius: 5px; background: transparent; color: var(--text-dim); font-size: var(--fs-13, 13px); line-height: 1; cursor: pointer; opacity: 0; }
+  .lg-head:hover .lg-remove, .lg-head:focus-within .lg-remove, .lg-head .lg-remove:focus-visible { opacity: 1; }
+  .lg-head .lg-remove:hover { color: var(--text); background: var(--bg-inset); }
+  @media(hover: none) { .lg-head .lg-remove { opacity: 1; } }

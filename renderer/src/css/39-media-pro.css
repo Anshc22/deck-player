@@ -1,0 +1,94 @@
+  /* ═══ Picture panel (js/166) ═══ */
+  .pic-popup .pic-r input[type="range"] { flex: 1; min-width: 0; accent-color: var(--focus); }
+  .pic-popup .pic-r em { font-style: normal; font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; color: var(--text); }
+  .pic-popup fieldset.pic-native { border: 0; margin: 6px 0 0; padding: 0; min-width: 0; }
+  .pic-popup fieldset.pic-native[disabled] { opacity: .45; }
+  .pic-popup .pic-exp { font-size: var(--fs-10_5); color: var(--focus-ink, var(--focus)); margin-left: 4px; }
+  .pic-popup .pic-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+  .pic-popup .pic-src { margin: 0 0 4px; }
+  .nv-wrap { overflow: hidden; }
+  .nv-main.pic-smoothed { opacity: 0 !important; }
+  .nv-wrap > canvas.pic-smooth { position: absolute; pointer-events: none; object-fit: contain; z-index: 0; transform-origin: center; }
+
+  /* ═══ Dialogue boost button (js/167) ═══ */
+  .mix-row .mix-dlg.on { color: var(--focus-ink, var(--focus)); border-color: var(--focus); }
+
+  /* ═══ Live times on chips + viewer sparkline (js/170) ═══ */
+  .live-badge.lt-up { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  /* Yields to the channel name when a chip runs out of room: the badge is
+     secondary and its full text is always in the tooltip. */
+  .lt-next { display: inline-block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-left: 4px; padding: 0 5px; border-radius: 4px; font-size: var(--fs-10_5); line-height: 16px; color: var(--text-dim); border: 1px dashed var(--line); white-space: nowrap; }
+  .slot-stats .lt-spark { vertical-align: -2px; margin-right: 5px; }
+  .slot-stats .lt-spark polyline { fill: none; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+  .slot-stats .lt-spark.up polyline { stroke: #9fe870; }
+  .slot-stats .lt-spark.down polyline { stroke: #ff7b72; }
+
+  /* ═══ Slot picker with faces (js/169) ═══ */
+  /* The native select stays the source of truth (scripts and tests drive it): present, just not seen. */
+  .slot-picker.sp-hidden { position: absolute !important; width: 1px !important; height: 1px !important; min-width: 0 !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; opacity: 0 !important; pointer-events: none !important; overflow: hidden; }
+  .slot-picker.sp-face { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; text-align: left; overflow: hidden; }
+  .sp-face .sp-tx, .sp-menu .sp-tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+  .sp-face .sp-caret { width: 8px; height: 8px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translate(-2px, -2px); flex-shrink: 0; opacity: .7; margin-left: 4px; }
+  .sp-ic { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .sp-ic:empty { display: none; }
+  .sp-ic .deck-av { border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+  .sp-ic .sp-plat, .sp-ic svg, .sp-ic img.sp-plat { width: 14px; height: 14px; flex-shrink: 0; }
+  .sp-menu { position: fixed; z-index: 450; max-height: min(60vh, 520px); overflow-y: auto; background: var(--bg-raised); border: 1px solid var(--line); border-radius: 10px; padding: 4px; box-shadow: 0 16px 44px rgba(0,0,0,.55); font-size: var(--fs-13); }
+  .sp-menu .sp-opt { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 7px; cursor: pointer; color: var(--text); }
+  .sp-menu .sp-opt.hi { background: color-mix(in srgb, var(--focus) 14%, transparent); }
+  .sp-menu .sp-opt.on .sp-num { color: var(--focus-ink, var(--focus)); border-color: var(--focus); }
+  .sp-menu .sp-opt.empty .sp-tx { color: var(--text-faint); }
+  .sp-menu .sp-num { min-width: 20px; height: 20px; border: 1px solid var(--line); border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-11); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .sp-menu .sp-grow { font-size: var(--fs-11); color: var(--text-faint); flex-shrink: 0; }
+
+  /* ═══ VOD browser channel search: its own section, whole rows only ═══ */
+  .vb-panel .vb-res-wrap { flex: 0 0 auto; margin: 8px 12px 4px; padding: 8px 10px 10px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--bg-inset) 70%, transparent); }
+  .vb-panel .vb-res-wrap[hidden] { display: none; }
+  .vb-panel .vb-res-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: var(--fs-12); color: var(--text-dim); min-height: 22px; }
+  .vb-panel .vb-res-acts { display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
+  .vb-panel .vb-res-acts button { background: none; border: 1px solid var(--line); color: var(--text-dim); border-radius: 6px; padding: 2px 8px; font: inherit; cursor: pointer; }
+  .vb-panel .vb-res-acts button:hover { color: var(--text); border-color: var(--text-faint); }
+  .vb-panel .vb-res-acts button[hidden] { display: none; }
+  /* Sort + filters for the search results, kept on their own row so a busy
+     result header never squeezes the count or Load more. */
+  .vb-panel .vb-res-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 8px; font-size: var(--fs-11_5); color: var(--text-dim); }
+  .vb-panel .vb-res-filters > label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .vb-panel .vb-res-filters select { background: var(--bg-inset); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; font: inherit; font-size: var(--fs-11_5); max-width: 160px; }
+  .vb-panel .vb-res-filters .vb-res-filter { flex: 1 1 150px; min-width: 110px; background: var(--bg-inset); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; font: inherit; font-size: var(--fs-11_5); }
+  .vb-panel .vb-res-filters .vb-res-filter:focus { border-color: var(--focus); outline: none; }
+  .vb-panel .vb-res-filters .vb-res-reset { background: none; border: 1px solid var(--line); color: var(--text-dim); border-radius: 6px; padding: 3px 8px; font: inherit; font-size: var(--fs-11_5); cursor: pointer; }
+  .vb-panel .vb-res-filters .vb-res-reset:hover { color: var(--text); border-color: var(--text-faint); }
+  .vb-panel .vb-res-wrap .vb-res-empty { grid-column: 1 / -1; color: var(--text-dim); font-size: var(--fs-12); padding: 8px 2px; }
+  .vb-panel .vb-res-wrap .vb-channel-result[style*="none"] { display: none !important; }
+  .vb-panel .vb-res-wrap .vb-results {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px;
+    padding: 0 4px 0 0; margin: 0; max-height: 208px; overflow-y: auto; align-content: start;
+  }
+  .vb-panel .vb-res-wrap.expanded .vb-results { max-height: min(52vh, 560px); }
+  .vb-panel .vb-res-wrap .vb-result { min-width: 0; height: auto; min-height: 58px; box-sizing: border-box; margin: 0; flex: none; align-items: center; }
+  .vb-panel .vb-res-wrap .vb-result .vb-r-main { min-width: 0; flex: 1; overflow: hidden; }
+  /* Channel names wrap to two lines instead of chopping after one. */
+  .vb-panel .vb-res-wrap .vb-result .vb-r-main b { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .vb-panel .vb-res-wrap .vb-result .vb-r-main em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vb-panel .vb-res-wrap .vb-result .vb-r-plat { flex-shrink: 0; }
+  .vb-panel .vb-res-wrap .vb-hint { grid-column: 1 / -1; align-self: center; padding: 6px 2px; }
+  .vb-panel .vb-res-wrap.vb-has-videos .vb-results { max-height: min(42vh, 420px); align-items: start; }
+  .vb-panel .vb-res-wrap.vb-has-videos.expanded .vb-results { max-height: min(60vh, 620px); }
+  /* Search, channel controls and recordings share the available panel body.
+     The recording grid keeps its natural height instead of flex-shrinking
+     into a few pixels when search results are expanded. */
+  .vb-panel > .vb-head,.vb-panel > .vb-search,.vb-panel > .vb-pager { flex-shrink:0; }
+  .vb-panel > .vb-content { flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable; }
+  .vb-panel .vb-content > .vb-grid { flex:none;min-height:230px;overflow:visible; }
+  body.panel-vod .vb-panel > .vb-search { flex-wrap:wrap; }
+  .vb-panel .vb-res-wrap .vb-video-result { display: block; padding: 0; }
+  .vb-panel .vb-res-wrap .vb-video-result .vb-thumb img { width: 100%; height: 100%; border-radius: 0; }
+  .vb-panel .vb-res-wrap .vb-search-heading, .vb-panel .vb-res-wrap .vb-search-note { grid-column: 1 / -1; }
+  .vb-panel .vb-res-wrap .vb-search-heading { color: var(--text-dim); font-size: var(--fs-12); font-weight: 600; padding: 4px 0; }
+  .vb-panel .vb-res-wrap .vb-search-note { color: var(--text-dim); font-size: var(--fs-12); line-height: 1.5; padding: 4px 0; }
+  .vb-panel .vb-res-wrap .vb-video-result:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .vb-panel .vb-res-wrap .vb-video-result:focus-within .vb-add { opacity: 1; }
+  @media (max-width: 620px) {
+    .vb-panel .vb-search .vb-q { flex-basis: calc(100% - 100px); min-width: 0; }
+    .vb-panel .vb-res-wrap .vb-results { grid-template-columns: minmax(0, 1fr); }
+  }

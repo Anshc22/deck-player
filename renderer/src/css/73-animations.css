@@ -1,0 +1,184 @@
+  /* ═══ Motion preferences (Settings ▸ Animations) ═══
+     Slide in / out is the default. Settings writes two data attributes on
+     <html> (style + speed) and the animation-group classes; every surface
+     below reads those tokens instead of its old hard-coded timing. */
+
+  :root {
+    --anim-dur: 200ms;
+    --anim-fast: 120ms;
+    --anim-slow: 320ms;
+    --anim-ease: cubic-bezier(.2, .8, .2, 1);
+    --anim-menu-from: translateY(-6px);
+    --anim-dialog-from: translateY(10px);
+    --anim-tip-from: translateY(4px);
+    --anim-chrome-from: translateY(-3px);
+  }
+  html[data-anim-speed="fast"] { --anim-dur: 120ms; --anim-fast: 80ms; --anim-slow: 200ms; }
+  html[data-anim-speed="slow"] { --anim-dur: 320ms; --anim-fast: 180ms; --anim-slow: 480ms; }
+  html[data-anim-style="fade"] {
+    --anim-menu-from: none; --anim-dialog-from: none;
+    --anim-tip-from: none; --anim-chrome-from: none;
+  }
+  html[data-anim-style="scale"] {
+    --anim-menu-from: scale(.97); --anim-dialog-from: scale(.96);
+    --anim-tip-from: scale(.97); --anim-chrome-from: none;
+  }
+  html[data-anim-style="none"] {
+    --anim-dur: .001ms; --anim-fast: .001ms; --anim-slow: .001ms;
+    --anim-menu-from: none; --anim-dialog-from: none;
+    --anim-tip-from: none; --anim-chrome-from: none;
+  }
+  /* Respect system reduce-motion (default on). The toggle writes "off" to opt
+     out; the media queries in the other parts are guarded the same way. */
+  html[data-anim-reduce="os"] {
+    --anim-dur: .001ms; --anim-fast: .001ms; --anim-slow: .001ms;
+    --anim-menu-from: none; --anim-dialog-from: none;
+    --anim-tip-from: none; --anim-chrome-from: none;
+  }
+
+  @keyframes deck-menu-arrive {
+    from { opacity: 0; transform: var(--anim-menu-from); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes deck-dialog-arrive {
+    from { opacity: 0; transform: var(--anim-dialog-from); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes deck-fade-only {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes dk-clip-in {
+    from { opacity: 0; transform: var(--anim-menu-from); }
+    to { opacity: 1; transform: none; }
+  }
+
+  /* ——— Menus, popovers and dialogs ——— */
+  .more-menu.open, .deck-ctx-menu, .du-menu, .queue-tools-pop,
+  .slot-more-menu, .slot-popup, .layout-popup, .fx-popover {
+    animation: deck-menu-arrive var(--anim-fast) var(--anim-ease) both !important;
+  }
+  /* Context menus own fixed-position submenus. Transform animations retain
+     a containing block, shifting those viewport coordinates into the menu
+     and inflating its scrollable area with empty space. Fade without it. */
+  @keyframes deck-context-arrive { from { opacity:0; } to { opacity:1; } }
+  .deck-ctx-menu { animation-name:deck-context-arrive!important; }
+  .modal-backdrop { animation: deck-fade-only var(--anim-dur) ease both !important; }
+  .modal-backdrop.open > .modal, .modal-backdrop.open > .set-shell, dialog[open] {
+    animation: deck-dialog-arrive var(--anim-dur) var(--anim-ease) both !important;
+  }
+  .palette-backdrop.open .palette {
+    animation: deck-dialog-arrive var(--anim-fast) var(--anim-ease) both !important;
+  }
+  .deck-float-tip, .deck-float-tip:not(.show) {
+    transition: opacity var(--anim-fast) var(--anim-ease), transform var(--anim-fast) var(--anim-ease);
+  }
+  .deck-float-tip { transform: var(--anim-tip-from); }
+  .deck-float-tip.show { transform: none; }
+
+  /* ——— Toasts and notices ——— */
+  #deckToasts .deck-toast, .deck-toast {
+    transition: transform var(--anim-dur) var(--anim-ease), opacity var(--anim-dur) var(--anim-ease);
+  }
+  #deckToasts .deck-toast.out, .deck-toast.out { transition-duration: var(--anim-fast); }
+  .pb-toast, .dk-clip {
+    transition: opacity var(--anim-fast) var(--anim-ease), transform var(--anim-fast) var(--anim-ease);
+  }
+  .dk-clip { animation-duration: var(--anim-fast); }
+  html[data-anim-style="fade"] .deck-toast,
+  html[data-anim-style="fade"] .deck-toast.in,
+  html[data-anim-style="fade"] .deck-toast.out,
+  html[data-anim-style="fade"] .pb-toast { transform: none; }
+  html[data-anim-style="scale"] .deck-toast { transform: scale(.96); }
+  html[data-anim-style="scale"] .deck-toast.in { transform: none; }
+  html[data-anim-style="scale"] .deck-toast.out { transform: scale(.96); }
+  html[data-anim-style="scale"] .pb-toast { transform: scale(.97); }
+
+  /* ——— Slot chrome: number, controls, volume, viewers, close ——— */
+  .players:not(.audio-only) > .screen-frame > :is(.slot-label, .slot-controls, .vol-row, .slot-stats, .close-slot) {
+    transition: opacity var(--anim-dur) var(--anim-ease), transform var(--anim-dur) var(--anim-ease) !important;
+    transform: var(--anim-chrome-from) !important;
+  }
+  .players:not(.audio-only) > .screen-frame:is(.chrome-visible, .pc-pop) > :is(.slot-label, .slot-controls, .vol-row, .slot-stats, .close-slot),
+  html.touch-mode .players:not(.audio-only) > .screen-frame > :is(.slot-label, .slot-controls, .vol-row, .slot-stats, .close-slot) {
+    transform: none !important;
+  }
+  .screen-frame { transition-duration: var(--anim-dur); }
+  .nv-bar, .pl-osd, .pb-osd, .slot-codec, .res-badge, .lat-pill, .health,
+  .pb-pill, .priv-pill, .pb-pills {
+    transition-duration: var(--anim-fast) !important;
+  }
+
+  /* ——— Hover / focus feedback ——— */
+  :is(.pin-btn, .library-toggle, button.paste, #loadForm button[type=submit],
+    .slot-controls button, .more-menu button, .queue-item, .chip, .continue-card,
+    .fav-group, .theme-swatch, .vod-card, .rel-item, .cat-card, .hm-card,
+    .lg-head, .reel-label, .settings-section, .set-nav-item, .chat-tab,
+    .vb-tab, .vb-card, .pl-row button, .hist-bar-row) {
+    transition-duration: var(--anim-fast) !important;
+  }
+
+  /* ——— Group switches (Settings ▸ Animations) ——— */
+  html.anim-off-menus :is(.more-menu, .deck-ctx-menu, .du-menu, .queue-tools-pop,
+    .slot-more-menu, .slot-popup, .layout-popup, .fx-popover, .modal-backdrop,
+    .modal-backdrop.open > .modal, .modal-backdrop.open > .set-shell, dialog[open],
+    .palette-backdrop, .palette, .deck-float-tip, .sub-modal) {
+    animation: none !important; transition: none !important;
+  }
+  html.anim-off-toasts :is(.deck-toast, .pb-toast, .dk-clip, #deckToasts) {
+    animation: none !important; transition: none !important;
+  }
+  html.anim-off-toasts #deckToasts .deck-toast {
+    animation: none !important; transition: none !important;
+  }
+  html.anim-off-chrome :is(.slot-label, .slot-controls, .vol-row, .slot-stats,
+    .health, .close-slot, .nv-bar, .nv-progress, .slot-codec, .res-badge,
+    .lat-pill, .bc-pill, .dvr-pill, .priv-pill, .ap-next, .spoil-box,
+    .pb-toast, .pb-pills, .pl-osd, .pb-osd) {
+    animation: none !important; transition: none !important;
+  }
+  /* The slot bar's own rule outranks the group rule above: match it. */
+  html.anim-off-chrome .players:not(.audio-only) > .screen-frame > :is(.slot-label, .slot-controls, .vol-row, .slot-stats, .close-slot) {
+    animation: none !important; transition: none !important;
+  }
+  html.anim-off-panels :is(.screen-frame, .queue-panel, .library, .chat-panel,
+    .slot-dock-cell, .grid-handle, .slot-dock-handle, .resizer, .v-resizer,
+    .lay-grip, .lay-resize-hit, .xf-resizer, .hs-scroll-rail) {
+    animation: none !important; transition: none !important;
+  }
+  html.anim-off-hover :is(.pin-btn, .library-toggle, button.paste, #loadForm button[type=submit],
+    .slot-controls button, .more-menu button, .queue-item, .chip, .continue-card,
+    .fav-group, .theme-swatch, .vod-card, .rel-item, .cat-card, .hm-card,
+    .lg-head, .reel-label, .settings-section, .set-nav-item, .chat-tab,
+    .vb-tab, .vb-card, .pl-row button, .hist-bar-row, .rel-filters button) {
+    transition: none !important;
+  }
+  /* Hover feedback on any other surface (row actions, reveal buttons, pins). */
+  html.anim-off-hover *:hover,
+  html.anim-off-hover *:focus-visible,
+  html.anim-off-hover *:active {
+    transition: none !important;
+  }
+  html.anim-off-meters :is(.pl-fix-bar i, .hl-prog div, .hs-stat-fill, .mt-bar i,
+    .deck-eq, .du-playing, .vv-tick, .mem-row-b .mem-sw i) {
+    animation: none !important; transition: none !important;
+  }
+
+  /* ——— Decorative loops ——— */
+  html[data-anim-style="none"] :is(.tally-light.live::before, .chip .live-badge.on::before,
+    .deck-ring-pulse, .deck-eq, .du-playing, .pb-pill.ad, .pl-fix-dot,
+    .deck-skel, .deck-skel-fade, .tip-thumb, .ai-busy, .vv-tick,
+    .deck-slot-loading, .dk-flash, .screen-frame.kb-nav > .kb-nav-badge),
+  html[data-anim-reduce="os"] :is(.tally-light.live::before, .chip .live-badge.on::before,
+    .deck-eq, .du-playing, .pb-pill.ad, .pl-fix-dot, .deck-skel, .deck-skel-fade,
+    .tip-thumb, .ai-busy, .vv-tick, .deck-slot-loading, .dk-flash,
+    .screen-frame.kb-nav > .kb-nav-badge) {
+    animation: none !important;
+  }
+
+  /* The underline/chevron/scroll affordances still change state; only their
+     motion is removed when motion is off. */
+  html[data-anim-style="none"] :is(.settings-section::before, .lg-head .lg-chev,
+    .reel-label .lg-chev, .set-nav-item, .lp-close) {
+    transition: none !important;
+  }

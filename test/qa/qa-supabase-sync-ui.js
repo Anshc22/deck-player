@@ -1,0 +1,281 @@
+'use strict';
+// End-to-end silent Electron UI test for Supabase Multi-Device Encrypted Cloud Sync.
+// Spins up a real local mock Supabase REST/Auth server, runs Deck against a
+// lightweight copy of the real profile, configures Supabase, signs in via OTP,
+// unlocks E2EE vault, pushes buckets, verifies zero plaintext on server, pulls a
+// simulated second-device edit, captures screenshots, and checks hard reload.
+require('./lib/silent-electron');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { launch } = require('./lib/audit-app');
+const sb = require('../../main-modules/supabase-sync');
+
+const OUT = path.resolve(process.env.DECK_AUDIT_OUTPUT || 'test/output/supabase-sync-ui');
+const PROFILE = path.join(OUT, 'profile');
+const LIVE_PROFILE = path.join(process.env.APPDATA || '', 'Deck');
+
+function copyRealProfileSubset(src, dst) {
+  fs.mkdirSync(dst, { recursive: true });
+  if (!fs.existsSync(src)) return;
+  const keep = ['deck-settings.json', 'deck-theme-boot.json', 'deck-yt-handles.json', 'Preferences', 'Local State'];
+  for (const name of keep) {
+    const s = path.join(src, name);
+    try { if (fs.existsSync(s)) fs.copyFileSync(s, path.join(dst, name)); } catch (_) {}
+  }
+  const lsSrc = path.join(src, 'Local Storage');
+  if (fs.existsSync(lsSrc)) {
+    fs.cpSync(lsSrc, path.join(dst, 'Local Storage'), { recursive: true, force: true, filter: p => path.basename(p) !== 'LOCK' });
+  }
+}
+
+function startMockSupabaseServer() {
+  const metaByUser = new Map();
+  const itemsByUser = new Map();
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url || '/', 'http://127.0.0.1');
+    const chunks = [];
+    req.on('data', c => chunks.push(c));
+    req.on('end', () => {
+      const rawBody = Buffer.concat(chunks).toString('utf8');
+      let body = null;
+      try { body = rawBody ? JSON.parse(rawBody) : null; } catch (_) {}
+      const send = (status, data) => {
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(data == null ? '' : JSON.stringify(data));
+      };
+      const auth = String(req.headers.authorization || '');
+      const userId = auth.startsWith('Bearer tok-') ? auth.slice('Bearer tok-'.length) : null;
+
+      if (u.pathname === '/auth/v1/settings') return send(200, { external: { email: true, google: true } });
+      if (u.pathname === '/auth/v1/otp' && req.method === 'POST') return send(200, {});
+      if (u.pathname === '/auth/v1/verify' && req.method === 'POST') {
+        if (!body || body.token !== '654321') return send(400, { error_description: 'Invalid OTP' });
+        return send(200, {
+          access_token: 'tok-ui-user',
+          refresh_token: 'ref-ui-user',
+          expires_in: 3600,
+          user: { id: 'ui-user', email: body.email }
+        });
+      }
+      if (u.pathname === '/auth/v1/logout') return send(204, null);
+      if (!userId) return send(401, { message: 'Unauthorized' });
+
+      if (u.pathname === '/rest/v1/deck_sync_meta') {
+        if (req.method === 'GET') return send(200, metaByUser.has(userId) ? [metaByUser.get(userId)] : []);
+        if (req.method === 'POST') { metaByUser.set(userId, Object.assign({}, body)); return send(201, null); }
+        if (req.method === 'DELETE') { metaByUser.delete(userId); return send(204, null); }
+      }
+      if (u.pathname === '/rest/v1/deck_sync_items') {
+        if (!itemsByUser.has(userId)) itemsByUser.set(userId, new Map());
+        const map = itemsByUser.get(userId);
+        if (req.method === 'GET') {
+          const bEq = u.searchParams.get('bucket');
+          if (bEq && bEq.startsWith('eq.')) {
+            const row = map.get(bEq.slice(3));
+            return send(200, row ? [row] : []);
+          }
+          const rows = Array.from(map.values()).map(r => ({
+            bucket: r.bucket, revision: r.revision, content_hash: r.content_hash,
+            byte_size: r.byte_size, updated_at: r.updated_at, updated_by: r.updated_by
+          }));
+          return send(200, rows);
+        }
+        if (req.method === 'POST') { map.set(body.bucket, Object.assign({}, body)); return send(201, null); }
+        if (req.method === 'DELETE') { map.clear(); return send(204, null); }
+      }
+      return send(404, { message: 'Not found' });
+    });
+  });
+
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      resolve({
+        url: 'http://127.0.0.1:' + server.address().port,
+        metaByUser,
+        itemsByUser,
+        close: () => new Promise(r => server.close(r))
+      });
+    });
+  });
+}
+
+(async () => {
+  fs.rmSync(OUT, { recursive: true, force: true });
+  fs.mkdirSync(OUT, { recursive: true });
+  copyRealProfileSubset(LIVE_PROFILE, PROFILE);
+  const mock = await startMockSupabaseServer();
+  const { app, page, errors } = await launch({ profile: PROFILE });
+  const checks = [];
+  const check = async (name, fn) => { await fn(); checks.push(name); console.log('PASS ' + name); };
+  let failed = false;
+
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForFunction(() => window.__deckReady === true, null, { timeout: 30000 });
+    await page.evaluate(() => { if (window.DeckStartup?.all) window.DeckStartup.all(); });
+    await page.waitForTimeout(500);
+
+    // Open Settings -> Backups
+    await page.evaluate(() => document.getElementById('settingsBtn')?.click());
+    await page.waitForSelector('#settingsModal.open', { timeout: 5000 });
+    await page.evaluate(() => {
+      const nav = Array.from(document.querySelectorAll('#settingsModal .set-nav-btn, #settingsModal button')).find(b => /Backups/i.test(b.textContent || ''));
+      if (nav) nav.click();
+    });
+    await page.waitForTimeout(300);
+
+    await check('Cloud sync UI renders inside Settings ▸ Backups', async () => {
+      const vis = await page.evaluate(() => {
+        const card = document.getElementById('cloudSyncCard');
+        if (card) card.scrollIntoView({ block: 'start' });
+        const r = card?.getBoundingClientRect();
+        return !!(r && r.width > 200 && r.height > 100);
+      });
+      assert.equal(vis, true);
+      await page.screenshot({ path: path.join(OUT, '01-cloud-sync-setup.png') });
+    });
+
+    await check('Configure Supabase project URL + Anon Key and Test connection', async () => {
+      await page.fill('#csUrl', mock.url);
+      await page.fill('#csAnonKey', 'sb-anon-demo-key');
+      await page.click('#csTestBtn');
+      await page.waitForFunction(() => /reachable and awake/i.test(document.getElementById('csMessage')?.textContent || ''), null, { timeout: 10000 });
+      const authVisible = await page.evaluate(() => !document.getElementById('csAuthBox').hidden);
+      assert.equal(authVisible, true);
+    });
+
+    await check('Sign in with email 6-digit OTP and unlock E2EE vault', async () => {
+      await page.fill('#csEmail', 'ansh@example.com');
+      await page.click('#csSendOtpBtn');
+      await page.waitForFunction(() => !document.getElementById('csOtpRow').hidden, null, { timeout: 10000 });
+      await page.fill('#csOtpCode', '654321');
+      await page.click('#csVerifyOtpBtn');
+      await page.waitForFunction(() => !document.getElementById('csVaultBox').hidden, null, { timeout: 10000 });
+
+      await page.fill('#csPassphrase', 'my-deck-sync-passphrase');
+      await page.click('#csUnlockBtn');
+      await page.waitForFunction(() => /Sync complete/i.test(document.getElementById('csMessage')?.textContent || ''), null, { timeout: 15000 });
+      assert.equal(await page.evaluate(() => document.getElementById('csStatusPill')?.textContent), 'Connected');
+      await page.waitForTimeout(350);
+
+      // Verify server stored E2EE metadata & encrypted buckets with zero plaintext
+      assert.equal(mock.metaByUser.has('ui-user'), true);
+      const bucketMap = mock.itemsByUser.get('ui-user');
+      assert.ok(bucketMap && bucketMap.size >= 5, 'expected multiple partitioned buckets pushed');
+      for (const [, row] of bucketMap) {
+        assert.ok(row.ciphertext.startsWith('e2e:v1:'), 'every bucket must be client-side E2EE');
+      }
+      await page.evaluate(() => document.getElementById('cloudSyncCard')?.scrollIntoView({ block: 'start' }));
+      await page.screenshot({ path: path.join(OUT, '02-cloud-sync-connected.png') });
+    });
+
+    await check('Second device update merges into live Deck on Sync now', async () => {
+      // Simulate another laptop pushing a new Watch Later entry to Supabase
+      const meta = mock.metaByUser.get('ui-user');
+      const keyBuf = await sb.deriveKeyAsync('my-deck-sync-passphrase', meta.kdf_salt, meta.kdf_params);
+      const remotePlaylists = {
+        deck_watchlater_v1: JSON.stringify([{ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', label: 'Synced From 3050 Laptop', addedAt: Date.now() + 5000 }])
+      };
+      const enc = sb.encryptPayload(remotePlaylists, keyBuf);
+      const hash = require('node:crypto').createHash('sha256').update(JSON.stringify(remotePlaylists)).digest('hex');
+      mock.itemsByUser.get('ui-user').set('playlists', {
+        user_id: 'ui-user',
+        bucket: 'playlists',
+        revision: 99,
+        content_hash: hash,
+        ciphertext: enc.ciphertext,
+        byte_size: enc.byteSize,
+        updated_by: 'laptop-3050',
+        updated_at: new Date().toISOString()
+      });
+
+      const syncRes = await page.evaluate(() => window.__deck25.cloudSync.syncNow({ force: false }));
+      const wlRaw = await page.evaluate(() => localStorage.getItem('deck_watchlater_v1') || '');
+      assert.ok(wlRaw.includes('Synced From 3050 Laptop'), 'Watch Later entry from second laptop must arrive locally (syncRes=' + JSON.stringify(syncRes) + ', wlRaw=' + wlRaw.slice(0, 120) + ')');
+    });
+
+    await check('Local files in Library stay per-device on both push and pull while online items sync live', async () => {
+      // Seed a local file + an online video in localStorage library and push
+      await page.evaluate(() => {
+        localStorage.setItem('deck_yt_queue_v1', JSON.stringify({
+          items: [
+            { url: 'file:///C:/Videos/LocalOnly.mkv', label: 'LocalOnly.mkv', kind: 'local-video' },
+            { url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ', label: 'Online Synced Video', kind: 'youtube' }
+          ],
+          index: 0
+        }));
+      });
+      await page.evaluate(() => window.__deck25.cloudSync.syncNow({ force: true }));
+      const meta = mock.metaByUser.get('ui-user');
+      const keyBuf = await sb.deriveKeyAsync('my-deck-sync-passphrase', meta.kdf_salt, meta.kdf_params);
+      const libRow = mock.itemsByUser.get('ui-user').get('library');
+      assert.ok(libRow, 'library bucket must be pushed');
+      const pushedLib = sb.decryptPayload(libRow.ciphertext, keyBuf);
+      const pushedItems = JSON.parse(pushedLib.deck_yt_queue_v1).items;
+      assert.equal(pushedItems.some(x => /LocalOnly\.mkv/i.test(x.url || x.label || '')), false, 'local file must NOT be uploaded to Supabase');
+      assert.equal(pushedItems.some(x => x.url === 'https://www.youtube.com/watch?v=aqz-KE-bpKQ'), true, 'online video must be uploaded');
+
+      // Now simulate another laptop pushing a different online video + a stray local file
+      const remoteLib = {
+        deck_yt_queue_v1: JSON.stringify({
+          items: [
+            { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', label: 'From 3050 Library', kind: 'youtube' },
+            { url: 'file:///F:/OtherLaptop/Private.mp4', label: 'Private.mp4', kind: 'local-video' }
+          ],
+          index: 0
+        })
+      };
+      const enc = sb.encryptPayload(remoteLib, keyBuf);
+      const hash = require('node:crypto').createHash('sha256').update(JSON.stringify(remoteLib)).digest('hex');
+      mock.itemsByUser.get('ui-user').set('library', {
+        user_id: 'ui-user',
+        bucket: 'library',
+        revision: (libRow.revision || 1) + 5,
+        content_hash: hash,
+        ciphertext: enc.ciphertext,
+        byte_size: enc.byteSize,
+        updated_by: 'laptop-3050',
+        updated_at: new Date().toISOString()
+      });
+
+      await page.evaluate(() => window.__deck25.cloudSync.syncNow({ force: false }));
+      const after = await page.evaluate(() => ({
+        stored: JSON.parse(localStorage.getItem('deck_yt_queue_v1') || '{"items":[]}').items,
+        domText: document.getElementById('queueList')?.textContent || ''
+      }));
+      assert.equal(after.stored.some(x => x.url === 'file:///C:/Videos/LocalOnly.mkv'), true, 'this device local file must be preserved after pull');
+      assert.equal(after.stored.some(x => x.url === 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'), true, 'remote online video must arrive');
+      assert.equal(after.stored.some(x => /Private\.mp4/i.test(x.url || x.label || '')), false, 'other device local file must be stripped on pull');
+      assert.ok(after.domText.includes('From 3050 Library') || after.domText.includes('LocalOnly.mkv'), 'Library DOM must immediately re-render without restart');
+    });
+
+    await check('Hard reload preserves connected state with 0 page errors', async () => {
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => window.__deckReady === true, null, { timeout: 30000 });
+      await page.waitForTimeout(600);
+      const st = await page.evaluate(() => window.__deck25.cloudSync.status());
+      assert.equal(st.signedIn, true);
+      assert.equal(st.unlocked, true);
+      assert.equal(st.enabled, true);
+      assert.deepEqual(errors, []);
+    });
+
+    fs.writeFileSync(path.join(OUT, 'verification.json'), JSON.stringify({ ok: true, passed: checks.length, checks, errors }, null, 2));
+    console.log('PASS ' + checks.length + ' Supabase cloud sync UI checks');
+  } catch (e) {
+    failed = true;
+    await page.screenshot({ path: path.join(OUT, 'failure.png') }).catch(() => {});
+    console.error(e);
+  } finally {
+    const closed = await Promise.race([
+      app.close().then(() => true).catch(() => true),
+      new Promise(r => setTimeout(() => r(false), 12000))
+    ]);
+    if (!closed) { try { app.process().kill('SIGKILL'); } catch (_) {} }
+    await mock.close();
+    fs.rmSync(PROFILE, { recursive: true, force: true });
+    process.exit(failed ? 1 : 0);
+  }
+})();

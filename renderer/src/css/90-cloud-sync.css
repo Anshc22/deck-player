@@ -1,0 +1,78 @@
+/* Cloud sync (Supabase free tier) inside Settings ▸ Backups */
+.cs-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  margin: 8px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-soft, rgba(255, 255, 255, 0.03));
+}
+.cs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cs-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.cs-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: var(--fs-12, 12px);
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--fg);
+  white-space: nowrap;
+}
+.cs-pill.cs-ok { background: rgba(46, 204, 113, 0.18); color: #6ee7b7; }
+.cs-pill.cs-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+.cs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+}
+.cs-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cs-field label {
+  font-size: var(--fs-12, 12px);
+  color: var(--muted);
+}
+.cs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.cs-msg { margin: 0; }
+.cs-msg.cs-err { color: #f87171; }
+.cs-details {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  font-size: var(--fs-12, 12px);
+  color: var(--muted);
+}
+.cs-details summary {
+  cursor: pointer;
+  color: var(--fg);
+  font-weight: 500;
+}
+.cs-details ul {
+  margin: 6px 0 0 18px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

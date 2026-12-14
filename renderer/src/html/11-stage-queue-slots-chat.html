@@ -1,0 +1,259 @@
+  <div class="stage-wrap">
+    <div class="stage" id="stage">
+      <div class="queue-panel" id="queuePanel">
+        <div class="q-head">
+          <span>LIBRARY</span>
+          <button type="button" class="library-toggle" id="queueAddBtn">Add current</button>
+          <button type="button" class="library-toggle" id="queueClearBtn">Clear</button>
+          <button type="button" class="library-toggle" id="queueToolsBtn" title="Library tools: reorder, playlists, share, import" aria-label="Library tools"></button>
+          <label style="display:none" aria-hidden="true">
+            <input type="checkbox" id="queueAutoplay" aria-label="Autoplay next" checked> Autoplay next
+          </label>
+        </div>
+        <div class="q-head q-tools">
+          <button type="button" class="library-toggle" id="qTopBtn" title="Move selected to top">⇑ Top</button>
+          <button type="button" class="library-toggle" id="qBottomBtn" title="Move selected to bottom">⇓ Bottom</button>
+          <button type="button" class="library-toggle" id="qRemoveSelBtn" title="Remove selected">× Sel</button>
+          <button type="button" class="library-toggle" id="qSavePlBtn" title="Save queue (or selected items) as a named playlist">Save playlist</button>
+          <select id="plSelect" aria-label="Named playlists"><option value="">Playlists…</option></select>
+          <button type="button" class="library-toggle" id="plLoadBtn" title="Replace queue with playlist">Load</button>
+          <button type="button" class="library-toggle" id="plShareBtn" title="Copy playlist share code to clipboard">Share</button>
+          <button type="button" class="library-toggle" id="plImportBtn" title="Import playlist from JSON file or pasted share code">Import</button>
+        </div>
+        <div class="queue-list" id="queueList"></div>
+      </div>
+      <div class="queue-panel rel-panel" id="relatedPanel" style="display:none">
+        <div class="q-head">
+          <span>UP NEXT</span>
+          <button type="button" class="library-toggle icon-btn" id="relatedRefresh" title="Refresh suggestions" aria-label="Refresh suggestions"></button>
+          <button type="button" class="library-toggle" id="relatedClose" style="margin-left:auto">Close</button>
+        </div>
+        <div class="rel-filters" id="relatedFilters" role="group" aria-label="Up next content filters">
+          <button type="button" class="library-toggle" data-rel-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="library-toggle" data-rel-filter="live" aria-pressed="false">Live</button>
+          <button type="button" class="library-toggle" data-rel-filter="past-live" aria-pressed="false">Past live</button>
+          <button type="button" class="library-toggle" data-rel-filter="vod" aria-pressed="false" title="Uploaded videos and clips">VODs</button>
+        </div>
+        <div class="queue-list" id="relatedList"></div>
+      </div>
+      <div class="players" id="players">
+
+        <div class="screen-frame active-slot" data-slot="0" draggable="true">
+          <span class="slot-label">1</span>
+          <span class="health" id="health0"></span>
+          <div class="slot-controls">
+            <button type="button" class="focus-btn" data-slot="0" title="Focus this slot">⧉</button>
+            <button type="button" class="restart-slot" data-slot="0" title="Restart stream">↻</button>
+            <button type="button" class="mute-slot" data-slot="0" title="Mute">🔊</button>
+            <button type="button" class="close-slot" data-slot="0" aria-label="Close slot 1">×</button>
+          </div>
+          <div class="vol-row"><span>Vol</span><input type="range" class="vol-slider" data-slot="0" aria-label="Volume for slot 1" min="0" max="100" value="100"><span class="vol-val">100</span></div>
+          <div class="screen" id="screen0"><div class="screen-empty"><p>Slot 1 empty</p><p class="hint">Paste a YouTube, Twitch, Kick, Rumble, Trovo or Facebook link below · drop a favorite · Alt+1</p></div></div>
+        </div>
+        <div class="screen-frame" data-slot="1" draggable="true" style="display:none">
+          <span class="slot-label">2</span>
+          <span class="health" id="health1"></span>
+          <div class="slot-controls">
+            <button type="button" class="focus-btn" data-slot="1" title="Focus this slot">⧉</button>
+            <button type="button" class="restart-slot" data-slot="1" title="Restart stream">↻</button>
+            <button type="button" class="mute-slot" data-slot="1" title="Mute">🔊</button>
+            <button type="button" class="close-slot" data-slot="1" aria-label="Close slot 2">×</button>
+          </div>
+          <div class="vol-row"><span>Vol</span><input type="range" class="vol-slider" data-slot="1" aria-label="Volume for slot 2" min="0" max="100" value="100"><span class="vol-val">100</span></div>
+          <div class="screen" id="screen1"><div class="screen-empty"><p>Slot 2 empty</p><p class="hint">Paste a link below or drop a favorite / queue item · Alt+2</p></div></div>
+        </div>
+        <div class="screen-frame" data-slot="2" draggable="true" style="display:none">
+          <span class="slot-label">3</span>
+          <span class="health" id="health2"></span>
+          <div class="slot-controls">
+            <button type="button" class="focus-btn" data-slot="2" title="Focus this slot">⧉</button>
+            <button type="button" class="restart-slot" data-slot="2" title="Restart stream">↻</button>
+            <button type="button" class="mute-slot" data-slot="2" title="Mute">🔊</button>
+            <button type="button" class="close-slot" data-slot="2" aria-label="Close slot 3">×</button>
+          </div>
+          <div class="vol-row"><span>Vol</span><input type="range" class="vol-slider" data-slot="2" aria-label="Volume for slot 3" min="0" max="100" value="100"><span class="vol-val">100</span></div>
+          <div class="screen" id="screen2"><div class="screen-empty"><p>Slot 3 empty</p><p class="hint">Paste a link below or drop a favorite / queue item · Alt+3</p></div></div>
+        </div>
+        <div class="screen-frame" data-slot="3" draggable="true" style="display:none">
+          <span class="slot-label">4</span>
+          <span class="health" id="health3"></span>
+          <div class="slot-controls">
+            <button type="button" class="focus-btn" data-slot="3" title="Focus this slot">⧉</button>
+            <button type="button" class="restart-slot" data-slot="3" title="Restart stream">↻</button>
+            <button type="button" class="mute-slot" data-slot="3" title="Mute">🔊</button>
+            <button type="button" class="close-slot" data-slot="3" aria-label="Close slot 4">×</button>
+          </div>
+          <div class="vol-row"><span>Vol</span><input type="range" class="vol-slider" data-slot="3" aria-label="Volume for slot 4" min="0" max="100" value="100"><span class="vol-val">100</span></div>
+          <div class="screen" id="screen3"><div class="screen-empty"><p>Slot 4 empty</p><p class="hint">Paste a link below or drop a favorite / queue item · Alt+4</p></div></div>
+        </div>
+        <div class="screen-frame" data-slot="4" draggable="true" style="display:none">
+          <span class="slot-label">5</span>
+          <span class="health" id="health4"></span>
+          <div class="slot-controls">
+            <button type="button" class="focus-btn" data-slot="4" title="Focus this slot">⧉</button>
+            <button type="button" class="restart-slot" data-slot="4" title="Restart stream">↻</button>
+            <button type="button" class="mute-slot" data-slot="4" title="Mute">🔊</button>
+            <button type="button" class="close-slot" data-slot="4" aria-label="Close slot 5">×</button>
+          </div>
+          <div class="vol-row"><span>Vol</span><input type="range" class="vol-slider" data-slot="4" aria-label="Volume for slot 5" min="0" max="100" value="100"><span class="vol-val">100</span></div>
+          <div class="screen" id="screen4"><div class="screen-empty"><p>Slot 5 empty</p><p class="hint">Paste a link below or drop a favorite / queue item · Alt+5</p></div></div>
+        </div>
+        <div class="screen-frame" data-slot="5" draggable="true" style="display:none">
+          <span class="slot-label">6</span>
+          <span class="health" id="health5"></span>
+          <div class="slot-controls">
+            <button type="button" class="focus-btn" data-slot="5" title="Focus this slot">⧉</button>
+            <button type="button" class="restart-slot" data-slot="5" title="Restart stream">↻</button>
+            <button type="button" class="mute-slot" data-slot="5" title="Mute">🔊</button>
+            <button type="button" class="close-slot" data-slot="5" aria-label="Close slot 6">×</button>
+          </div>
+          <div class="vol-row"><span>Vol</span><input type="range" class="vol-slider" data-slot="5" aria-label="Volume for slot 6" min="0" max="100" value="100"><span class="vol-val">100</span></div>
+          <div class="screen" id="screen5"><div class="screen-empty"><p>Slot 6 empty</p><p class="hint">Paste a link below or drop a favorite / queue item · Alt+6</p></div></div>
+        </div>
+        <div class="screen-frame" data-slot="6" draggable="true" style="display:none">
+          <span class="slot-label">7</span>
+          <span class="health" id="health6"></span>
+          <div class="slot-controls">
+            <button type="button" class="focus-btn" data-slot="6" title="Focus this slot">⧉</button>
+            <button type="button" class="restart-slot" data-slot="6" title="Restart stream">↻</button>
+            <button type="button" class="mute-slot" data-slot="6" title="Mute">🔊</button>
+            <button type="button" class="close-slot" data-slot="6" aria-label="Close slot 7">×</button>
+          </div>
+          <div class="vol-row"><span>Vol</span><input type="range" class="vol-slider" data-slot="6" aria-label="Volume for slot 7" min="0" max="100" value="100"><span class="vol-val">100</span></div>
+          <div class="screen" id="screen6"><div class="screen-empty"><p>Slot 7 empty</p><p class="hint">Paste a link below or drop a favorite / queue item · Alt+7</p></div></div>
+        </div>
+        <div class="screen-frame" data-slot="7" draggable="true" style="display:none">
+          <span class="slot-label">8</span>
+          <span class="health" id="health7"></span>
+          <div class="slot-controls">
+            <button type="button" class="focus-btn" data-slot="7" title="Focus this slot">⧉</button>
+            <button type="button" class="restart-slot" data-slot="7" title="Restart stream">↻</button>
+            <button type="button" class="mute-slot" data-slot="7" title="Mute">🔊</button>
+            <button type="button" class="close-slot" data-slot="7" aria-label="Close slot 8">×</button>
+          </div>
+          <div class="vol-row"><span>Vol</span><input type="range" class="vol-slider" data-slot="7" aria-label="Volume for slot 8" min="0" max="100" value="100"><span class="vol-val">100</span></div>
+          <div class="screen" id="screen7"><div class="screen-empty"><p>Slot 8 empty</p><p class="hint">Paste a link below or drop a favorite / queue item · Alt+8</p></div></div>
+        </div>
+        <div class="screen-frame" data-slot="8" draggable="true" style="display:none">
+          <span class="slot-label">9</span>
+          <span class="health" id="health8"></span>
+          <div class="slot-controls">
+            <button type="button" class="focus-btn" data-slot="8" title="Focus this slot">⧉</button>
+            <button type="button" class="restart-slot" data-slot="8" title="Restart stream">↻</button>
+            <button type="button" class="mute-slot" data-slot="8" title="Mute">🔊</button>
+            <button type="button" class="close-slot" data-slot="8" aria-label="Close slot 9">×</button>
+          </div>
+          <div class="vol-row"><span>Vol</span><input type="range" class="vol-slider" data-slot="8" aria-label="Volume for slot 9" min="0" max="100" value="100"><span class="vol-val">100</span></div>
+          <div class="screen" id="screen8"><div class="screen-empty"><p>Slot 9 empty</p><p class="hint">Paste a link below or drop a favorite / queue item · Alt+9</p></div></div>
+        </div>
+        <div class="screen-frame" data-slot="9" draggable="true" style="display:none">
+          <span class="slot-label">10</span>
+          <span class="health" id="health9"></span>
+          <div class="slot-controls">
+            <button type="button" class="focus-btn" data-slot="9" title="Focus this slot">⧉</button>
+            <button type="button" class="restart-slot" data-slot="9" title="Restart stream">↻</button>
+            <button type="button" class="mute-slot" data-slot="9" title="Mute">🔊</button>
+            <button type="button" class="close-slot" data-slot="9" aria-label="Close slot 10">×</button>
+          </div>
+          <div class="vol-row"><span>Vol</span><input type="range" class="vol-slider" data-slot="9" aria-label="Volume for slot 10" min="0" max="100" value="100"><span class="vol-val">100</span></div>
+          <div class="screen" id="screen9"><div class="screen-empty"><p>Slot 10 empty</p><p class="hint">Paste a link below or drop a favorite / queue item</p></div></div>
+        </div>
+        <div class="screen-frame" data-slot="10" draggable="true" style="display:none">
+          <span class="slot-label">11</span>
+          <span class="health" id="health10"></span>
+          <div class="slot-controls">
+            <button type="button" class="focus-btn" data-slot="10" title="Focus this slot">⧉</button>
+            <button type="button" class="restart-slot" data-slot="10" title="Restart stream">↻</button>
+            <button type="button" class="mute-slot" data-slot="10" title="Mute">🔊</button>
+            <button type="button" class="close-slot" data-slot="10" aria-label="Close slot 11">×</button>
+          </div>
+          <div class="vol-row"><span>Vol</span><input type="range" class="vol-slider" data-slot="10" aria-label="Volume for slot 11" min="0" max="100" value="100"><span class="vol-val">100</span></div>
+          <div class="screen" id="screen10"><div class="screen-empty"><p>Slot 11 empty</p><p class="hint">Paste a link below or drop a favorite / queue item</p></div></div>
+        </div>
+        <div class="screen-frame" data-slot="11" draggable="true" style="display:none">
+          <span class="slot-label">12</span>
+          <span class="health" id="health11"></span>
+          <div class="slot-controls">
+            <button type="button" class="focus-btn" data-slot="11" title="Focus this slot">⧉</button>
+            <button type="button" class="restart-slot" data-slot="11" title="Restart stream">↻</button>
+            <button type="button" class="mute-slot" data-slot="11" title="Mute">🔊</button>
+            <button type="button" class="close-slot" data-slot="11" aria-label="Close slot 12">×</button>
+          </div>
+          <div class="vol-row"><span>Vol</span><input type="range" class="vol-slider" data-slot="11" aria-label="Volume for slot 12" min="0" max="100" value="100"><span class="vol-val">100</span></div>
+          <div class="screen" id="screen11"><div class="screen-empty"><p>Slot 12 empty</p><p class="hint">Paste a link below or drop a favorite / queue item</p></div></div>
+        </div>
+        <div class="screen-frame" data-slot="12" draggable="true" style="display:none">
+          <span class="slot-label">13</span>
+          <span class="health" id="health12"></span>
+          <div class="slot-controls">
+            <button type="button" class="focus-btn" data-slot="12" title="Focus this slot">⧉</button>
+            <button type="button" class="restart-slot" data-slot="12" title="Restart stream">↻</button>
+            <button type="button" class="mute-slot" data-slot="12" title="Mute">🔊</button>
+            <button type="button" class="close-slot" data-slot="12" aria-label="Close slot 13">×</button>
+          </div>
+          <div class="vol-row"><span>Vol</span><input type="range" class="vol-slider" data-slot="12" aria-label="Volume for slot 13" min="0" max="100" value="100"><span class="vol-val">100</span></div>
+          <div class="screen" id="screen12"><div class="screen-empty"><p>Slot 13 empty</p><p class="hint">Paste a link below or drop a favorite / queue item</p></div></div>
+        </div>
+        <div class="screen-frame" data-slot="13" draggable="true" style="display:none">
+          <span class="slot-label">14</span>
+          <span class="health" id="health13"></span>
+          <div class="slot-controls">
+            <button type="button" class="focus-btn" data-slot="13" title="Focus this slot">⧉</button>
+            <button type="button" class="restart-slot" data-slot="13" title="Restart stream">↻</button>
+            <button type="button" class="mute-slot" data-slot="13" title="Mute">🔊</button>
+            <button type="button" class="close-slot" data-slot="13" aria-label="Close slot 14">×</button>
+          </div>
+          <div class="vol-row"><span>Vol</span><input type="range" class="vol-slider" data-slot="13" aria-label="Volume for slot 14" min="0" max="100" value="100"><span class="vol-val">100</span></div>
+          <div class="screen" id="screen13"><div class="screen-empty"><p>Slot 14 empty</p><p class="hint">Paste a link below or drop a favorite / queue item</p></div></div>
+        </div>
+        <div class="screen-frame" data-slot="14" draggable="true" style="display:none">
+          <span class="slot-label">15</span>
+          <span class="health" id="health14"></span>
+          <div class="slot-controls">
+            <button type="button" class="focus-btn" data-slot="14" title="Focus this slot">⧉</button>
+            <button type="button" class="restart-slot" data-slot="14" title="Restart stream">↻</button>
+            <button type="button" class="mute-slot" data-slot="14" title="Mute">🔊</button>
+            <button type="button" class="close-slot" data-slot="14" aria-label="Close slot 15">×</button>
+          </div>
+          <div class="vol-row"><span>Vol</span><input type="range" class="vol-slider" data-slot="14" aria-label="Volume for slot 15" min="0" max="100" value="100"><span class="vol-val">100</span></div>
+          <div class="screen" id="screen14"><div class="screen-empty"><p>Slot 15 empty</p><p class="hint">Paste a link below or drop a favorite / queue item</p></div></div>
+        </div>
+        <div class="screen-frame" data-slot="15" draggable="true" style="display:none">
+          <span class="slot-label">16</span>
+          <span class="health" id="health15"></span>
+          <div class="slot-controls">
+            <button type="button" class="focus-btn" data-slot="15" title="Focus this slot">⧉</button>
+            <button type="button" class="restart-slot" data-slot="15" title="Restart stream">↻</button>
+            <button type="button" class="mute-slot" data-slot="15" title="Mute">🔊</button>
+            <button type="button" class="close-slot" data-slot="15" aria-label="Close slot 16">×</button>
+          </div>
+          <div class="vol-row"><span>Vol</span><input type="range" class="vol-slider" data-slot="15" aria-label="Volume for slot 16" min="0" max="100" value="100"><span class="vol-val">100</span></div>
+          <div class="screen" id="screen15"><div class="screen-empty"><p>Slot 16 empty</p><p class="hint">Paste a link below or drop a favorite / queue item</p></div></div>
+        </div>
+      </div>
+      <div class="resizer" id="resizer" aria-label="Resize chat width"></div>
+      <div class="chat-panel" id="chatPanel">
+        <div class="chat-header">
+          <div class="chat-tabs" id="chatTabs"></div>
+          <input type="search" id="chatSearch" placeholder="Search chats…" autocomplete="off" aria-label="Search chats">
+          <span class="opacity-row"><input type="range" id="chatOpacity" min="30" max="100" value="92" aria-label="Chat panel opacity"></span>
+        </div>
+        <div class="chat-body" id="chatBody">
+          <div class="chat-placeholder">Load a live Twitch, YouTube or Kick channel for chat — or a Twitch / Kick VOD for its chat replay.</div>
+        </div>
+        <div class="chat-filter-row" id="chatFilterRow" title="Filters apply to VOD replay rows">
+          <label><input type="checkbox" id="cfBots" aria-label="Hide likely bots">no-bots</label>
+          <label><input type="checkbox" id="cfEmote" aria-label="Hide emote-only spam">no-spam</label>
+          <label><input type="checkbox" id="cfNew" aria-label="Hide chatters first seen here under a minute ago">hide-new</label>
+          <input type="text" id="cfMute" placeholder="mute words…" autocomplete="off" aria-label="Comma-separated words/phrases to hide">
+          <input type="text" id="cfHi" placeholder="highlight words…" autocomplete="off" aria-label="Comma-separated words/phrases to highlight + notify">
+        </div>
+        <div class="chat-rate-graph" id="chatRateGraph" title="Messages per minute across loaded replays"></div>
+        <div class="chat-send" id="chatSend" style="display:none">
+          <input type="text" id="chatSendInput" aria-label="Send a message" placeholder="Send a message..." maxlength="500" autocomplete="off">
+          <button type="button" id="chatSendBtn">Send</button>
+        </div>
+      </div>
+      </div>
+    <div class="v-resizer" id="vResizer" title="Stage height"></div>
+

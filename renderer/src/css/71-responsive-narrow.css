@@ -1,0 +1,68 @@
+﻿  /* â€”â€”â€” Narrow windows: the stage always stacks â€”â€”â€”
+     A real window can be narrowed to 520px. The dragged panel order used to
+     force a row at every width (deck-custom-order), so the queue kept its
+     desktop width and squeezed the players down to a few pixels: at 760 and
+     520 the stage was a row, the queue was 730px wide and every slot was
+     9.3px. Below 900px the stage is a column whatever the saved order, the
+     video keeps a usable height, and the panels below it are full width. */
+  @media (max-width: 900px) {
+    .stage,
+    .stage.deck-custom-order,
+    .stage.snap-chat-left,
+    .stage.snap-chat-bottom,
+    .stage.has-fixed-height {
+      flex-direction: column !important;
+      height: auto !important;
+      min-height: 0 !important;
+      overflow: visible;
+    }
+    .stage > .players {
+      order: 1 !important;
+      flex: 0 0 auto !important;
+      width: 100%;
+      min-width: 0;
+      min-height: clamp(200px, 56vw, 480px);
+    }
+    .stage > .chat-panel {
+      order: 2 !important;
+      width: 100% !important;
+      max-width: none !important;
+      min-width: 0 !important;
+      flex: 0 0 auto !important;
+      height: clamp(220px, 38vh, 320px);
+      max-height: 320px;
+    }
+    .stage > .queue-panel,
+    .stage > .queue-panel#queuePanel,
+    .stage > .queue-panel#relatedPanel {
+      order: 3 !important;
+      width: 100% !important;
+      max-width: none !important;
+      min-width: 0 !important;
+      flex: 0 0 auto !important;
+      max-height: 240px;
+    }
+    .stage > .queue-panel#relatedPanel { order: 4 !important; }
+    .stage > .xf-panel {
+      order: 5 !important;
+      flex: 0 0 auto !important;
+      width: 100% !important;
+      min-width: 0;
+      height: clamp(260px, 46vh, 420px);
+      max-height: 420px;
+    }
+    .stage > .resizer,
+    .stage > .lay-rz,
+    .stage > .xf-resizer { display: none !important; }
+    .stage > .players.audio-only { min-height: 0; }
+  }
+
+  /* Phones and half-screen windows: two tiles per row keep a 6/9-slot wall
+     legible (three columns leave each tile about 150px wide). */
+  @media (max-width: 640px) {
+    @layer layout {
+      .players.layout-6 { grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, minmax(0, 1fr)); }
+      .players.layout-9 { grid-template-columns: 1fr 1fr; grid-template-rows: repeat(5, minmax(0, 1fr)); }
+    }
+    .players.layout-6 .dk-empty .hint, .players.layout-9 .dk-empty .hint { display: none; }
+  }

@@ -1,0 +1,17 @@
+  /* Toasts with an action button (dead-end messages, see js/165): clickable,
+     fully visible under the pointer, unlike plain click-through toasts. */
+  #deckToasts .deck-toast.has-act { pointer-events: auto !important; display: flex; align-items: center; gap: 10px; }
+  #deckToasts.ghost .deck-toast.has-act.in { opacity: 1; }
+  #deckToasts .deck-toast .toast-act {
+    pointer-events: auto !important; cursor: pointer; flex-shrink: 0; white-space: nowrap;
+    background: var(--focus); color: var(--bg, #0b0e0f); border: 0; border-radius: 6px;
+    padding: 5px 10px; font: inherit; font-size: var(--fs-12); font-weight: 600;
+  }
+  #deckToasts .deck-toast .toast-act:hover { filter: brightness(1.12); }
+  /* The action icon must use the button's text colour, not the accent: on the
+     filled button the accent icon was invisible and left an empty gap. */
+  #deckToasts .deck-toast .toast-act > svg.dk-ic { color: currentColor !important; stroke: currentColor !important; }
+  #deckToasts .deck-toast .toast-act.has-action-icon { column-gap: .35em; }
+  /* Settings fields reached from a toast button flash once. */
+  .dk-flash { outline: 2px solid var(--focus) !important; outline-offset: 3px; border-radius: 6px; animation: dk-flash 0.6s ease 3; }
+  @keyframes dk-flash { 50% { outline-color: transparent; } }

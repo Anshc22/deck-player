@@ -1,0 +1,694 @@
+  // ═══ Supabase Multi-Device Encrypted Cloud Sync ═══
+  // Delta-syncs partitioned buckets (settings, library, queue, favorites,
+  // playlists, history, resume, layouts, ai_meta, plus main-process extras,
+  // E2EE static secrets & OAuth tokens with refresh-rotation safeguard).
+  // Per-device settings (uiScale, window bounds, folder paths, local REST token,
+  // website cookies, local media files) stay local by design.
+  const CS_PER_DEVICE_SETTINGS = new Set([
+    'uiScale', 'startWithWindows', 'openAtLogin', 'startMinimized', 'minimizeToTray',
+    'mediaSaveDir', 'mediaAskLastDir', 'localFolders', 'watchedFolders', 'restApiToken'
+  ]);
+  const CS_SECRET_SETTINGS = new Set([
+    'twitchClientSecret', 'youtubeApiKey', 'youtubeClientSecret',
+    'spotifyClientSecret', 'kickClientSecret', 'aiKey', 'aiVaultJson'
+  ]);
+  const CS_SKIP_LOCAL_KEYS = new Set([
+    'deck_ai_key', 'deck_ai_vault_v1', 'deck_rest_token', 'deck_dir_meta_v1'
+  ]);
+  const CS_URL_ARRAY_KEYS = new Set([
+    'deck_yt_queue_v1', 'deck_play_queue_v1', 'deck_favorites_v1',
+    'deck_watchlater_v1', 'deck_recent_v1'
+  ]);
+  const CS_TS_MAP_KEYS = new Set([
+    'deck_resume_v1', 'deck_watched_v1', 'deck_series_pos_v1',
+    'deck_speed_mem_v1', 'deck_viewed_channels_v1'
+  ]);
+
+  const CS_LOCAL_MEDIA_FILTER_KEYS = new Set([
+    'deck_yt_queue_v1', 'deck_play_queue_v1', 'deck_favorites_v1',
+    'deck_watchlater_v1', 'deck_recent_v1', 'deck_playlists_v1'
+  ]);
+
+  function csIsLocalMediaUrl(u) {
+    const s = String(u || '').trim();
+    if (!s) return false;
+    if (/^(file|blob|local):/i.test(s)) return true;
+    if (/^[A-Za-z]:[\\/]/.test(s) || /^\\\\/.test(s)) return true;
+    if (/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/__media\//i.test(s) || /^\/__media\//i.test(s)) return true;
+    return false;
+  }
+
+  function csIsLocalMediaItem(item) {
+    if (!item) return false;
+    if (typeof item === 'string') return csIsLocalMediaUrl(item);
+    if (typeof item === 'object') {
+      if (item.blobUrl || item.localPath || item.filePath) return true;
+      if (typeof item.kind === 'string' && /^local/i.test(item.kind)) return true;
+      if (item.parsed && typeof item.parsed === 'object' && (item.parsed.blobUrl || /^local/i.test(String(item.parsed.kind || '')))) return true;
+      return csIsLocalMediaUrl(item.url || item.src || '');
+    }
+    return false;
+  }
+
+  function csStripLocalItems(key, raw) {
+    if (!CS_LOCAL_MEDIA_FILTER_KEYS.has(key) || typeof raw !== 'string') return raw;
+    try {
+      const parsed = JSON.parse(raw);
+      if ((key === 'deck_yt_queue_v1' || key === 'deck_play_queue_v1') && parsed && typeof parsed === 'object' && Array.isArray(parsed.items)) {
+        const items = parsed.items.filter(it => !csIsLocalMediaItem(it));
+        const maxIdx = items.length ? items.length - 1 : (key === 'deck_play_queue_v1' ? -1 : 0);
+        const idx = typeof parsed.index === 'number' ? Math.min(parsed.index, maxIdx) : (key === 'deck_play_queue_v1' ? -1 : 0);
+        return JSON.stringify(Object.assign({}, parsed, { items, index: idx }));
+      }
+      if (Array.isArray(parsed)) {
+        return JSON.stringify(parsed.filter(it => !csIsLocalMediaItem(it)));
+      }
+      if (key === 'deck_playlists_v1' && parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const out = {};
+        for (const [name, list] of Object.entries(parsed)) {
+          out[name] = Array.isArray(list) ? list.filter(it => !csIsLocalMediaItem(it)) : list;
+        }
+        return JSON.stringify(out);
+      }
+    } catch (_) {}
+    return raw;
+  }
+
+  function csPreserveLocalItems(key, localRaw, incomingRaw) {
+    if (!CS_LOCAL_MEDIA_FILTER_KEYS.has(key) || typeof incomingRaw !== 'string') return incomingRaw;
+    try {
+      const inc = JSON.parse(incomingRaw);
+      const cur = localRaw ? JSON.parse(localRaw) : null;
+      const appendUnique = (cleanList, localList) => {
+        const seen = new Set(cleanList.map(csItemKey).filter(Boolean));
+        const out = cleanList.slice();
+        for (const it of localList) {
+          const k = csItemKey(it);
+          if (k && seen.has(k)) continue;
+          if (k) seen.add(k);
+          out.push(it);
+        }
+        return out;
+      };
+      if ((key === 'deck_yt_queue_v1' || key === 'deck_play_queue_v1') && inc && typeof inc === 'object' && Array.isArray(inc.items)) {
+        const clean = inc.items.filter(it => !csIsLocalMediaItem(it));
+        const localOnly = (cur && Array.isArray(cur.items)) ? cur.items.filter(csIsLocalMediaItem) : [];
+        return JSON.stringify(Object.assign({}, inc, { items: appendUnique(clean, localOnly) }));
+      }
+      if (Array.isArray(inc)) {
+        const clean = inc.filter(it => !csIsLocalMediaItem(it));
+        const localOnly = Array.isArray(cur) ? cur.filter(csIsLocalMediaItem) : [];
+        return JSON.stringify(appendUnique(clean, localOnly));
+      }
+      if (key === 'deck_playlists_v1' && inc && typeof inc === 'object' && !Array.isArray(inc)) {
+        const out = {};
+        const names = new Set([...Object.keys(inc), ...(cur && typeof cur === 'object' && !Array.isArray(cur) ? Object.keys(cur) : [])]);
+        for (const name of names) {
+          const incList = Array.isArray(inc[name]) ? inc[name].filter(it => !csIsLocalMediaItem(it)) : [];
+          const curLocal = (cur && Array.isArray(cur[name])) ? cur[name].filter(csIsLocalMediaItem) : [];
+          if (inc[name] !== undefined || curLocal.length) out[name] = appendUnique(incList, curLocal);
+        }
+        return JSON.stringify(out);
+      }
+    } catch (_) {}
+    return incomingRaw;
+  }
+
+  function csMainWindow() {
+    try {
+      if (typeof deckSessionMainWindow === 'function') return !!deckSessionMainWindow() && !/[?&]panel=/.test(location.search);
+    } catch (_) {}
+    return !/[?&](panel|deckwindow|pip|workspace)=/.test(location.search);
+  }
+
+  function csBucketForLocalKey(key) {
+    if (key === 'deck_yt_queue_v1') return 'library';
+    if (key === 'deck_play_queue_v1') return 'queue';
+    if (key === 'deck_favorites_v1' || /^deck_(fav_|groups)/i.test(key)) return 'favorites';
+    if (key === 'deck_watchlater_v1' || key === 'deck_playlists_v1' || key === 'deck_recent_v1') return 'playlists';
+    if (key === 'deck_watched_v1' || key === 'deck_viewed_channels_v1' || /(^|_)hist/i.test(key)) return 'history';
+    if (key === 'deck_resume_v1' || key === 'deck_series_pos_v1' || key === 'deck_speed_mem_v1' || key === 'deck_speed_defaults_v1') return 'resume';
+    if (key === 'deck_layout_presets_v1' || key === 'deck_resident_workspaces_v2' || key === 'deck_crash_layout_v1' || /^deck_(shortcut|pin|theme|custom_theme)/i.test(key)) return 'layouts';
+    return 'ai_meta';
+  }
+
+  function csCollectRendererState() {
+    try { if (typeof deckPrefsFlush === 'function') deckPrefsFlush(); } catch (_) {}
+    const buckets = {
+      settings: {},
+      library: {},
+      queue: {},
+      favorites: {},
+      playlists: {},
+      history: {},
+      resume: {},
+      layouts: {},
+      ai_meta: {}
+    };
+    const subsSecrets = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith('deck_') || CS_SKIP_LOCAL_KEYS.has(key)) continue;
+      const raw = localStorage.getItem(key);
+      if (raw == null) continue;
+      if (key === 'deck_subs_v1') {
+        try {
+          const parsed = JSON.parse(raw || '{}');
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            if (parsed.pass) subsSecrets.pass = String(parsed.pass);
+            if (parsed.key) subsSecrets.key = String(parsed.key);
+            const clean = Object.assign({}, parsed);
+            delete clean.pass;
+            delete clean.key;
+            buckets.ai_meta[key] = JSON.stringify(clean);
+            continue;
+          }
+        } catch (_) {}
+      }
+      const b = csBucketForLocalKey(key);
+      buckets[b][key] = csStripLocalItems(key, raw);
+    }
+    const cleanSettings = {};
+    const srcSettings = (typeof appSettings === 'object' && appSettings) ? appSettings : {};
+    for (const [k, v] of Object.entries(srcSettings)) {
+      if (CS_PER_DEVICE_SETTINGS.has(k) || CS_SECRET_SETTINGS.has(k)) continue;
+      if (['__proto__', 'constructor', 'prototype'].includes(k)) continue;
+      cleanSettings[k] = v;
+    }
+    buckets.settings = cleanSettings;
+    return { rendererBuckets: buckets, subsSecrets };
+  }
+
+  function csItemKey(it) {
+    if (typeof it === 'string') return it;
+    if (it && typeof it === 'object') return String(it.url || it.id || it.key || '');
+    return '';
+  }
+
+  function csItemTs(it) {
+    if (!it || typeof it !== 'object') return 0;
+    return Number(it.updatedAt || it.at || it.ts || it.addedAt || it.watchedAt || it.t || 0) || 0;
+  }
+
+  function csMergeLocalValue(key, localRaw, remoteRaw) {
+    if (localRaw == null) return remoteRaw;
+    if (remoteRaw == null) return localRaw;
+    if (localRaw === remoteRaw) return localRaw;
+    try {
+      const l = JSON.parse(localRaw);
+      const r = JSON.parse(remoteRaw);
+      const mergeUrlArr = (la, ra) => {
+        const byKey = new Map();
+        const order = [];
+        const add = (item, fromRemote) => {
+          const k = csItemKey(item);
+          if (!k) return;
+          if (!byKey.has(k)) { byKey.set(k, item); order.push(k); return; }
+          const prev = byKey.get(k);
+          if (csItemTs(item) > csItemTs(prev) || (fromRemote && csItemTs(item) === csItemTs(prev))) {
+            byKey.set(k, item);
+          }
+        };
+        ra.forEach(it => add(it, true));
+        la.forEach(it => add(it, false));
+        return order.map(k => byKey.get(k));
+      };
+      if (CS_URL_ARRAY_KEYS.has(key) && Array.isArray(l) && Array.isArray(r)) {
+        return JSON.stringify(mergeUrlArr(l, r));
+      }
+      if ((key === 'deck_yt_queue_v1' || key === 'deck_play_queue_v1') && l && r && typeof l === 'object' && typeof r === 'object' && Array.isArray(l.items) && Array.isArray(r.items)) {
+        return JSON.stringify(Object.assign({}, l, r, { items: mergeUrlArr(l.items, r.items) }));
+      }
+      if (CS_TS_MAP_KEYS.has(key) && l && r && typeof l === 'object' && typeof r === 'object' && !Array.isArray(l) && !Array.isArray(r)) {
+        const out = Object.assign({}, l);
+        for (const [k, rv] of Object.entries(r)) {
+          const lv = out[k];
+          if (lv == null) { out[k] = rv; continue; }
+          if (typeof lv === 'object' && typeof rv === 'object') {
+            const lt = csItemTs(lv), rt = csItemTs(rv);
+            if (rt > lt || (rt === lt && Number(rv.t || rv.secs || 0) > Number(lv.t || lv.secs || 0))) out[k] = rv;
+          } else if (typeof lv === 'number' && typeof rv === 'number') {
+            out[k] = Math.max(lv, rv);
+          } else {
+            out[k] = rv;
+          }
+        }
+        return JSON.stringify(out);
+      }
+      if (/(^|_)hist/i.test(key) && Array.isArray(l) && Array.isArray(r)) {
+        const seen = new Map();
+        for (const it of [...r, ...l]) {
+          const k = csItemKey(it) + '|' + csItemTs(it);
+          if (!seen.has(k)) seen.set(k, it);
+        }
+        const merged = Array.from(seen.values()).sort((a, b) => csItemTs(b) - csItemTs(a)).slice(0, 5000);
+        return JSON.stringify(merged);
+      }
+    } catch (_) {}
+    return remoteRaw;
+  }
+
+  async function csApplyPulled(res) {
+    const pulled = (res && res.pulled) || {};
+    const mergedToPush = {};
+    let localChanged = false;
+    let settingsChanged = false;
+
+    for (const [bucket, val] of Object.entries(pulled)) {
+      const isConflict = !!(val && typeof val === 'object' && val.__conflict === true);
+      const remoteData = isConflict ? val.remote : val;
+      if (!remoteData || typeof remoteData !== 'object') continue;
+
+      if (bucket === 'settings') {
+        const nextSettings = {};
+        for (const [k, v] of Object.entries(remoteData)) {
+          if (CS_PER_DEVICE_SETTINGS.has(k) || CS_SECRET_SETTINGS.has(k)) continue;
+          if (['__proto__', 'constructor', 'prototype'].includes(k)) continue;
+          nextSettings[k] = v;
+        }
+        if (Object.keys(nextSettings).length && window.deck && window.deck.setSettings) {
+          await window.deck.setSettings(nextSettings);
+          if (typeof appSettings === 'object' && appSettings) Object.assign(appSettings, nextSettings);
+          settingsChanged = true;
+        }
+        if (isConflict) {
+          const merged = Object.assign({}, csCollectRendererState().rendererBuckets.settings, nextSettings);
+          mergedToPush.settings = { data: merged, remoteRevision: val.remoteRevision, remoteHash: val.remoteHash };
+        }
+        continue;
+      }
+
+      const mergedBucket = {};
+      if (isConflict) {
+        const cur = csCollectRendererState().rendererBuckets[bucket] || {};
+        const keys = new Set([...Object.keys(cur), ...Object.keys(remoteData)]);
+        for (const k of keys) {
+          if (!k.startsWith('deck_') || CS_SKIP_LOCAL_KEYS.has(k)) continue;
+          const m = csMergeLocalValue(k, cur[k], remoteData[k]);
+          if (typeof m === 'string') {
+            mergedBucket[k] = csStripLocalItems(k, m);
+            const nextLocal = csPreserveLocalItems(k, localStorage.getItem(k), m);
+            if (localStorage.getItem(k) !== nextLocal) {
+              csWriteLocalKey(k, nextLocal);
+              localChanged = true;
+            }
+          }
+        }
+        mergedToPush[bucket] = { data: mergedBucket, remoteRevision: val.remoteRevision, remoteHash: val.remoteHash };
+      } else {
+        for (const [k, v] of Object.entries(remoteData)) {
+          if (!k.startsWith('deck_') || CS_SKIP_LOCAL_KEYS.has(k) || typeof v !== 'string') continue;
+          const nextLocal = csPreserveLocalItems(k, localStorage.getItem(k), v);
+          if (localStorage.getItem(k) !== nextLocal) {
+            csWriteLocalKey(k, nextLocal);
+            localChanged = true;
+          }
+        }
+      }
+    }
+
+    if (res && res.subsSecrets && (res.subsSecrets.pass || res.subsSecrets.key)) {
+      try {
+        const cur = JSON.parse(localStorage.getItem('deck_subs_v1') || '{}');
+        if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
+          if (res.subsSecrets.pass) cur.pass = res.subsSecrets.pass;
+          if (res.subsSecrets.key) cur.key = res.subsSecrets.key;
+          localStorage.setItem('deck_subs_v1', JSON.stringify(cur));
+          localChanged = true;
+        }
+      } catch (_) {}
+    }
+
+    if (Object.keys(mergedToPush).length && window.deck && window.deck.cloudSyncPushMerged) {
+      await window.deck.cloudSyncPushMerged(mergedToPush);
+    }
+    if (settingsChanged) {
+      try { if (typeof applyAppSettings === 'function') applyAppSettings(); } catch (_) {}
+    }
+    if (localChanged) {
+      try { if (typeof deckPanelResync === 'function') deckPanelResync(); } catch (_) {}
+      try { window.dispatchEvent(new CustomEvent('deck-cloud-sync-applied')); } catch (_) {}
+      try { if (typeof renderQueue === 'function') renderQueue(); } catch (_) {}
+      try { if (typeof renderFavorites === 'function') renderFavorites(); } catch (_) {}
+      try { if (typeof renderChips === 'function') renderChips(); } catch (_) {}
+      try { if (typeof renderWL === 'function') renderWL(); } catch (_) {}
+      try { if (typeof deckPlRenderReel === 'function') deckPlRenderReel(); } catch (_) {}
+      try { if (typeof deckPlWin === 'object' && deckPlWin && deckPlWin.name && typeof deckPlRenderWin === 'function') deckPlRenderWin(); } catch (_) {}
+    }
+    return { localChanged, settingsChanged };
+  }
+
+  function csWriteLocalKey(k, v) {
+    if (k === 'deck_subs_v1') {
+      try {
+        const inc = JSON.parse(v || '{}');
+        const cur = JSON.parse(localStorage.getItem(k) || '{}');
+        if (inc && typeof inc === 'object' && cur && typeof cur === 'object') {
+          if (!inc.key && cur.key) inc.key = cur.key;
+          if (!inc.pass && cur.pass) inc.pass = cur.pass;
+          localStorage.setItem(k, JSON.stringify(inc));
+          return;
+        }
+      } catch (_) {}
+    }
+    try { localStorage.setItem(k, v); } catch (_) {}
+  }
+
+  const CS = {
+    status: null,
+    schemaSql: '',
+    busy: false,
+    lastAutoAt: 0,
+    debounceT: 0,
+    pollT: 0
+  };
+
+  function csFmtBytes(n) {
+    const b = Math.max(0, Number(n) || 0);
+    if (b < 1024) return b + ' B';
+    if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+    return (b / 1048576).toFixed(2) + ' MB';
+  }
+
+  function csFmtAgo(ts) {
+    if (!ts) return 'never';
+    const sec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (sec < 10) return 'just now';
+    if (sec < 60) return sec + 's ago';
+    if (sec < 3600) return Math.floor(sec / 60) + 'm ago';
+    return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+
+  function csMsg(text, isErr) {
+    const el = document.getElementById('csMessage');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'hint cs-msg' + (isErr ? ' cs-err' : '');
+    el.hidden = !text;
+  }
+
+  function csPaint(st) {
+    if (st) CS.status = st;
+    const s = CS.status;
+    if (!s) return;
+    const pill = document.getElementById('csStatusPill');
+    const summary = document.getElementById('csStatusText');
+    const bw = document.getElementById('csBandwidth');
+    const urlEl = document.getElementById('csUrl');
+    const keyEl = document.getElementById('csAnonKey');
+    const emailEl = document.getElementById('csEmail');
+    const authBox = document.getElementById('csAuthBox');
+    const signedBox = document.getElementById('csSignedInBox');
+    const signedEmail = document.getElementById('csSignedEmail');
+    const vaultBox = document.getElementById('csVaultBox');
+    const vaultUnlocked = document.getElementById('csVaultUnlocked');
+    const syncBtn = document.getElementById('csSyncNowBtn');
+    const autoCb = document.getElementById('csAutoSync');
+    const secCb = document.getElementById('csIncludeSecrets');
+    const oauthCb = document.getElementById('csIncludeOAuth');
+    const torCb = document.getElementById('csIncludeTorrentLogins');
+    const aiUseCb = document.getElementById('csIncludeAiUsage');
+
+    if (urlEl && document.activeElement !== urlEl && s.url && !urlEl.value) urlEl.value = s.url;
+    if (keyEl && document.activeElement !== keyEl && s.anonKeySet && !keyEl.value) keyEl.placeholder = 'Saved — enter new Anon key to replace';
+    if (emailEl && document.activeElement !== emailEl && s.email && !emailEl.value) emailEl.value = s.email;
+    if (autoCb) autoCb.checked = !!s.enabled;
+    if (secCb) secCb.checked = !!s.includeSecrets;
+    if (oauthCb) oauthCb.checked = !!s.includeOAuth;
+    if (torCb) torCb.checked = !!s.includeTorrentLogins;
+    if (aiUseCb) aiUseCb.checked = !!s.includeAiUsage;
+
+    let badge = 'Not set up', cls = 'cs-pill';
+    if (s.paused) { badge = 'Paused (7d)'; cls += ' cs-warn'; }
+    else if (s.offline) { badge = 'Offline'; cls += ' cs-warn'; }
+    else if (!s.configured) { badge = 'Not set up'; }
+    else if (!s.signedIn) { badge = 'Signed out'; }
+    else if (!s.unlocked) { badge = 'Vault locked'; cls += ' cs-warn'; }
+    else if (CS.busy) { badge = 'Syncing…'; cls += ' cs-ok'; }
+    else if (s.enabled) { badge = 'Connected'; cls += ' cs-ok'; }
+    else { badge = 'Paused locally'; }
+
+    if (pill) { pill.textContent = badge; pill.className = cls; }
+    if (summary) {
+      if (s.lastError) summary.textContent = s.lastError;
+      else if (s.signedIn && s.unlocked) summary.textContent = 'Last synced: ' + csFmtAgo(s.lastSyncedAt) + (s.dirtyCount ? ' · ' + s.dirtyCount + ' queued' : '');
+      else if (s.signedIn) summary.textContent = 'Signed in as ' + (s.email || 'user') + ' — enter your sync passphrase below.';
+      else if (s.configured) summary.textContent = 'Project configured — sign in with your email or Google.';
+      else summary.textContent = 'Link multiple laptops using your own free Supabase project with passphrase encryption.';
+    }
+    if (bw && s.stats) {
+      bw.textContent = 'This month (' + s.stats.monthKey + '): ↑ ' + csFmtBytes(s.stats.bytesUp) + ' · ↓ ' + csFmtBytes(s.stats.bytesDown) + ' of 5 GB free cap';
+    }
+    if (authBox) authBox.hidden = !s.configured || s.signedIn;
+    if (signedBox) signedBox.hidden = !s.signedIn;
+    if (signedEmail) signedEmail.textContent = s.email || s.userId || 'Signed in';
+    if (vaultBox) vaultBox.hidden = !s.signedIn || s.unlocked;
+    if (vaultUnlocked) vaultUnlocked.hidden = !s.signedIn || !s.unlocked;
+    if (syncBtn) syncBtn.disabled = !(s.signedIn && s.unlocked) || CS.busy;
+    csResetPoll();
+  }
+
+  async function csRefreshStatus() {
+    if (!window.deck || !window.deck.cloudSyncStatus) return null;
+    try {
+      const r = await window.deck.cloudSyncStatus();
+      if (r && r.ok) {
+        if (r.schemaSql) CS.schemaSql = r.schemaSql;
+        csPaint(r.status);
+        return r.status;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  async function csRunSync(opts) {
+    if (!window.deck || !window.deck.cloudSyncNow) return { ok: false, error: 'Cloud sync IPC unavailable' };
+    if (CS.busy) return { ok: false, busy: true };
+    const st = CS.status || await csRefreshStatus();
+    if (!st || !st.signedIn || !st.unlocked) return { ok: false, error: 'Sign in and unlock your sync passphrase first.' };
+    if (opts && opts.auto && !st.enabled) return { ok: false, skipped: true };
+    CS.busy = true;
+    if (!(opts && opts.auto)) csMsg('Syncing…', false);
+    csPaint();
+    try {
+      const collected = csCollectRendererState();
+      const res = await window.deck.cloudSyncNow({
+        rendererBuckets: collected.rendererBuckets,
+        subsSecrets: collected.subsSecrets,
+        force: !!(opts && opts.force)
+      });
+      if (res && res.status) csPaint(res.status);
+      if (res && res.ok) {
+        await csApplyPulled(res);
+        const pulledCount = Object.keys(res.pulled || {}).length;
+        const pushedCount = (res.pushed || []).length;
+        if (!(opts && opts.auto)) {
+          csMsg('Sync complete — pushed ' + pushedCount + ', pulled ' + pulledCount + ', unchanged ' + (res.unchanged || []).length + '.', false);
+        }
+      } else if (res && res.error && !(opts && opts.auto)) {
+        csMsg(res.error, true);
+      }
+      return res;
+    } catch (e) {
+      const msg = String((e && e.message) || e);
+      if (!(opts && opts.auto)) csMsg(msg, true);
+      return { ok: false, error: msg };
+    } finally {
+      CS.busy = false;
+      csPaint();
+    }
+  }
+
+  function csScheduleDebouncedSync() {
+    if (!csMainWindow() || !CS.status || !CS.status.enabled || !CS.status.signedIn || !CS.status.unlocked) return;
+    clearTimeout(CS.debounceT);
+    CS.debounceT = setTimeout(() => { csRunSync({ auto: true }); }, 4000);
+  }
+
+  function csResetPoll() {
+    clearInterval(CS.pollT);
+    CS.pollT = 0;
+    if (!csMainWindow() || !CS.status || !CS.status.enabled || !CS.status.signedIn || !CS.status.unlocked) return;
+    const ms = Math.max(15000, (Number(CS.status.autoSyncSec) || 60) * 1000);
+    CS.pollT = setInterval(() => {
+      if (document.hidden || CS.busy) return;
+      csRunSync({ auto: true });
+    }, ms);
+  }
+
+  function csWireUi() {
+    const byId = (id) => document.getElementById(id);
+    const saveCfgBtn = byId('csSaveProjectBtn');
+    const testBtn = byId('csTestBtn');
+    const copySqlBtn = byId('csCopySqlBtn');
+    const sendOtpBtn = byId('csSendOtpBtn');
+    const verifyOtpBtn = byId('csVerifyOtpBtn');
+    const pwSignInBtn = byId('csPwSignInBtn');
+    const pwSignUpBtn = byId('csPwSignUpBtn');
+    const googleBtn = byId('csGoogleBtn');
+    const signOutBtn = byId('csSignOutBtn');
+    const unlockBtn = byId('csUnlockBtn');
+    const resetVaultBtn = byId('csResetVaultBtn');
+    const syncBtn = byId('csSyncNowBtn');
+
+    if (saveCfgBtn) saveCfgBtn.addEventListener('click', async () => {
+      const url = (byId('csUrl')?.value || '').trim();
+      const anonKey = (byId('csAnonKey')?.value || '').trim();
+      const patch = { url };
+      if (anonKey) patch.anonKey = anonKey;
+      const r = await window.deck.cloudSyncConfigure(patch);
+      if (r && r.ok) { csPaint(r.status); csMsg('Supabase project saved.', false); }
+      else csMsg((r && r.error) || 'Could not save Supabase config.', true);
+    });
+
+    if (testBtn) testBtn.addEventListener('click', async () => {
+      const url = (byId('csUrl')?.value || '').trim();
+      const anonKey = (byId('csAnonKey')?.value || '').trim();
+      if (url || anonKey) {
+        const cfg = await window.deck.cloudSyncConfigure(anonKey ? { url, anonKey } : { url });
+        if (!cfg || !cfg.ok) { csMsg((cfg && cfg.error) || 'Invalid URL.', true); return; }
+      }
+      csMsg('Testing Supabase connection…', false);
+      const r = await window.deck.cloudSyncTest();
+      if (r && r.ok) { csPaint(r.status); csMsg('Supabase project is reachable and awake.', false); }
+      else csMsg((r && r.error) || 'Could not reach Supabase.', true);
+    });
+
+    if (copySqlBtn) copySqlBtn.addEventListener('click', async () => {
+      if (!CS.schemaSql) await csRefreshStatus();
+      try {
+        await navigator.clipboard.writeText(CS.schemaSql || '');
+        csMsg('Copied SQL setup schema — paste and run it once in Supabase Dashboard ▸ SQL Editor.', false);
+      } catch (_) { csMsg('Could not access clipboard.', true); }
+    });
+
+    if (sendOtpBtn) sendOtpBtn.addEventListener('click', async () => {
+      const email = (byId('csEmail')?.value || '').trim();
+      csMsg('Sending 6-digit sign-in code…', false);
+      const r = await window.deck.cloudSyncSendOtp(email);
+      if (r && r.ok) {
+        const otpRow = byId('csOtpRow');
+        if (otpRow) otpRow.hidden = false;
+        csMsg(r.message || 'Check your email for the 6-digit code.', false);
+      } else csMsg((r && r.error) || 'Could not send code.', true);
+    });
+
+    if (verifyOtpBtn) verifyOtpBtn.addEventListener('click', async () => {
+      const email = (byId('csEmail')?.value || '').trim();
+      const code = (byId('csOtpCode')?.value || '').trim();
+      csMsg('Verifying code…', false);
+      const r = await window.deck.cloudSyncVerifyOtp(email, code);
+      if (r && r.ok) { csPaint(r.status); csMsg('Signed in — enter your sync passphrase to unlock.', false); }
+      else csMsg((r && r.error) || 'Invalid or expired code.', true);
+    });
+
+    const handlePw = async (createAccount) => {
+      const email = (byId('csEmail')?.value || '').trim();
+      const pw = byId('csPassword')?.value || '';
+      csMsg(createAccount ? 'Creating account…' : 'Signing in…', false);
+      const r = await window.deck.cloudSyncSignInPassword(email, pw, createAccount);
+      if (r && r.ok) {
+        if (byId('csPassword')) byId('csPassword').value = '';
+        csPaint(r.status);
+        csMsg(r.message || 'Signed in — enter your sync passphrase to unlock.', false);
+      } else csMsg((r && r.error) || 'Sign-in failed.', true);
+    };
+    if (pwSignInBtn) pwSignInBtn.addEventListener('click', () => handlePw(false));
+    if (pwSignUpBtn) pwSignUpBtn.addEventListener('click', () => handlePw(true));
+
+    if (googleBtn) googleBtn.addEventListener('click', async () => {
+      csMsg('Opening Google sign-in window…', false);
+      const r = await window.deck.cloudSyncSignInGoogle();
+      if (r && r.ok) { csPaint(r.status); csMsg('Signed in with Google — enter your sync passphrase to unlock.', false); }
+      else csMsg((r && r.error) || 'Google sign-in failed.', true);
+    });
+
+    if (signOutBtn) signOutBtn.addEventListener('click', async () => {
+      const r = await window.deck.cloudSyncSignOut();
+      if (r && r.ok) { csPaint(r.status); csMsg('Signed out of cloud sync (local data untouched).', false); }
+    });
+
+    if (unlockBtn) unlockBtn.addEventListener('click', async () => {
+      const pw = byId('csPassphrase')?.value || '';
+      csMsg('Deriving encryption key & verifying vault…', false);
+      const r = await window.deck.cloudSyncUnlock(pw);
+      if (r && r.ok) {
+        if (byId('csPassphrase')) byId('csPassphrase').value = '';
+        csPaint(r.status);
+        csMsg(r.created ? 'Encrypted cloud vault created — running first sync…' : 'Vault unlocked — syncing now…', false);
+        await csRunSync({ force: false });
+      } else csMsg((r && r.error) || 'Could not unlock vault.', true);
+    });
+
+    const handleResetVault = async () => {
+      const ok = typeof deckConfirm === 'function'
+        ? await deckConfirm({ title: 'Reset encrypted cloud vault?', message: 'This deletes all encrypted cloud rows in Supabase so you can start fresh with a new passphrase. Your local Deck data stays untouched.', okLabel: 'Reset cloud vault', danger: true })
+        : false;
+      if (!ok) return;
+      const r = await window.deck.cloudSyncReset();
+      if (r && r.ok) { csPaint(r.status); csMsg('Cloud vault cleared. Enter a new passphrase to initialize again.', false); }
+      else csMsg((r && r.error) || 'Could not reset vault.', true);
+    };
+    if (resetVaultBtn) resetVaultBtn.addEventListener('click', handleResetVault);
+    const resetVaultBtnUnlocked = byId('csResetVaultBtnUnlocked');
+    if (resetVaultBtnUnlocked) resetVaultBtnUnlocked.addEventListener('click', handleResetVault);
+
+    if (syncBtn) syncBtn.addEventListener('click', () => csRunSync({ force: false }));
+
+    const bindToggle = (id, key) => {
+      const el = byId(id);
+      if (!el) return;
+      el.addEventListener('change', async () => {
+        const r = await window.deck.cloudSyncConfigure({ [key]: !!el.checked });
+        if (r && r.ok) csPaint(r.status);
+      });
+    };
+    bindToggle('csAutoSync', 'enabled');
+    bindToggle('csIncludeSecrets', 'includeSecrets');
+    bindToggle('csIncludeOAuth', 'includeOAuth');
+    bindToggle('csIncludeTorrentLogins', 'includeTorrentLogins');
+    bindToggle('csIncludeAiUsage', 'includeAiUsage');
+  }
+
+  try {
+    if (window.deck && window.deck.cloudSyncStatus) {
+      csWireUi();
+      if (window.deck.onCloudSyncStatus) window.deck.onCloudSyncStatus((st) => csPaint(st));
+      const modal = document.getElementById('settingsModal');
+      if (modal) {
+        new MutationObserver(() => { if (modal.classList.contains('open')) csRefreshStatus(); })
+          .observe(modal, { attributes: true, attributeFilter: ['class'] });
+      }
+      if (csMainWindow()) {
+        setTimeout(async () => {
+          const st = await csRefreshStatus();
+          if (st && st.enabled && st.signedIn && st.unlocked) csRunSync({ auto: true });
+        }, 3000);
+        window.addEventListener('focus', () => {
+          if (Date.now() - CS.lastAutoAt < 15000) return;
+          CS.lastAutoAt = Date.now();
+          if (CS.status && CS.status.enabled && CS.status.signedIn && CS.status.unlocked) csRunSync({ auto: true });
+        });
+        window.addEventListener('online', () => {
+          if (CS.status && CS.status.enabled && CS.status.signedIn && CS.status.unlocked) csRunSync({ auto: true });
+        });
+        document.addEventListener('deck-settings-saved', csScheduleDebouncedSync);
+        window.addEventListener('deck-collections-changed', csScheduleDebouncedSync);
+      }
+      if (typeof DECK_PALETTE_EXTRA !== 'undefined' && Array.isArray(DECK_PALETTE_EXTRA)) {
+        DECK_PALETTE_EXTRA.push({
+          title: 'Cloud sync: Sync now (Supabase)',
+          category: 'Backups',
+          run: () => csRunSync({ force: false })
+        });
+      }
+      Object.assign(window.__deck25 || (window.__deck25 = {}), {
+        cloudSync: {
+          status: csRefreshStatus,
+          syncNow: csRunSync,
+          collect: csCollectRendererState,
+          mergeLocalValue: csMergeLocalValue
+        }
+      });
+    }
+  } catch (e) { if (typeof deckWarn === 'function') deckWarn('290-cloud-sync:boot', e); }

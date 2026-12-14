@@ -1,0 +1,20 @@
+  /* ═══ Per-slot play history: back / forward buttons ═══
+     They sit first in the slot bar (before mute) and stay available on narrow
+     tiles; only empty slots hide them. */
+  .slot-controls .slot-hist-btn { order: 0; }
+  .slot-controls .slot-hist-btn .dk-ic { width: 14px; height: 14px; }
+  .slot-controls .slot-hist-btn:disabled {
+    opacity: .38; cursor: default; color: var(--text-faint);
+    border-color: color-mix(in srgb, var(--line) 70%, transparent);
+  }
+  .slot-controls .slot-hist-btn:disabled:hover {
+    color: var(--text-faint);
+    border-color: color-mix(in srgb, var(--line) 70%, transparent);
+  }
+  .slot-controls .slot-hist-btn[hidden] { display: none !important; }
+  /* Compact bar keeps the same glyph size as the other slot buttons. */
+  .players:not(.audio-only) > .screen-frame > .slot-controls .slot-hist-btn .dk-ic { width: 13px; height: 13px; }
+  /* Fullscreen uses the larger 34px bar buttons. */
+  .screen-frame:fullscreen .slot-controls .slot-hist-btn .dk-ic { width: 17px; height: 17px; }
+  /* Touch mode's 40px targets (mirrors the other slot controls). */
+  html.touch-mode .slot-controls .slot-hist-btn { min-width: 40px; min-height: 40px; }

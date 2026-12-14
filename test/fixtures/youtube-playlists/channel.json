@@ -1,0 +1,256 @@
+{
+  "ok": true,
+  "channel": {
+    "id": "UC8butISFwT-Wl7EV0hUK0BQ",
+    "title": "freeCodeCamp.org",
+    "avatar": "https://yt3.googleusercontent.com/ytc/AIdro_lGRc-05M2OoE1ejQdxeFhyP7OkJg9h4Y-7CK_5je3QqFI=s900-c-k-c0x00ffffff-no-rj",
+    "handle": "@freecodecamp",
+    "url": "https://www.youtube.com/channel/UC8butISFwT-Wl7EV0hUK0BQ",
+    "hasLive": true,
+    "hasShorts": true
+  },
+  "items": [
+    {
+      "id": "PLV90vMozRcH0",
+      "url": "https://www.youtube.com/playlist?list=PLV90vMozRcH0",
+      "title": "Documentaries",
+      "thumb": "https://i.ytimg.com/vi/FVN0t1vb7k8/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLAs2q_OUlclLNANu4MNds61WZB94A",
+      "count": "1 video",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAblKO_wHAvlpZwAYvYPbHKOp",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAblKO_wHAvlpZwAYvYPbHKOp",
+      "title": "Front End Web Development",
+      "thumb": "https://i.ytimg.com/pl_c/PLWKjhJtqVAblKO_wHAvlpZwAYvYPbHKOp/studio_square_thumbnail.jpg?sqp=CKWHsdcG-oaymwEICKoDEPABSFqi85f_AwYIyveJwAY=&rs=AOn4CLBJ3YWG8LWQ3bAxtMU5kbJsWH6mJQ",
+      "count": "7 episodes",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbm04DK8TSUCRheRjW2P9TR7",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbm04DK8TSUCRheRjW2P9TR7",
+      "title": "the freeCodeCamp.org podcast",
+      "thumb": "https://i.ytimg.com/pl_c/PLWKjhJtqVAbm04DK8TSUCRheRjW2P9TR7/studio_square_thumbnail.jpg?sqp=COPFsNcG-oaymwEICPABEPABSFqi85f_AwYIsr_yugY=&rs=AOn4CLDv5DuVWQsZJvPxBkO3IMQk4zdYNQ",
+      "count": "110 episodes",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbn21gs5UnLhCQ82f923WCgM",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbn21gs5UnLhCQ82f923WCgM",
+      "title": "Back End Developer Learning Path",
+      "thumb": "https://i.ytimg.com/vi/tN6oJu2DqCM/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLAI1qwL3oYWOUiBLmq5Fp0YMdR6dw",
+      "count": "17 lessons",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbmMuZ3saqRIBimAKIMYkt0E",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbmMuZ3saqRIBimAKIMYkt0E",
+      "title": "Front End Developer Learning Path",
+      "thumb": "https://i.ytimg.com/vi/9He4UBLyk8Y/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLCmwbjtmMDfZ-e7K9NTp3nVjUQ5FQ",
+      "count": "22 lessons",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbmUE5IqyfGYEYjrZBYzaT4m",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbmUE5IqyfGYEYjrZBYzaT4m",
+      "title": "C / C++",
+      "thumb": "https://i.ytimg.com/vi/KJgsSFOSQv0/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLCWjam6BESEa4rlwyAhic8RCWyqEQ",
+      "count": "8 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbm5dir5TLEy2aZQMG7cHEZp",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbm5dir5TLEy2aZQMG7cHEZp",
+      "title": "Deep Learning with PyTorch Course - December 2020",
+      "thumb": "https://i.ytimg.com/vi/5ioMqzMRFgM/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLCcYZnQwzl7qMQp6GAlp1DbPa-aOw",
+      "count": "4 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAblvI1i46ScbKV2jH1gdL7VQ",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAblvI1i46ScbKV2jH1gdL7VQ",
+      "title": "Data Analysis with Python Course",
+      "thumb": "https://i.ytimg.com/vi/EsDFiZPljYo/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLAY_Hm_AgHfqY7a_QCFTdFgyvzLlA",
+      "count": "6 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbkPX-lJHxjXdsw19vbXIZpz",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbkPX-lJHxjXdsw19vbXIZpz",
+      "title": "Vue.js Live Coding with Gwen",
+      "thumb": "https://i.ytimg.com/vi/nbzvNKAd1As/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLBH-zKvWn5TzFlwl74dYKEstDoeNQ",
+      "count": "8 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbl5SlE6aBHzUVZ1e6q1Wz0v",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbl5SlE6aBHzUVZ1e6q1Wz0v",
+      "title": "Mathematics",
+      "thumb": "https://i.ytimg.com/vi/i7vOAcUo5iA/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLCPOlSQQwe4inQpsZ0akI3hZiLsMQ",
+      "count": "10 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbkmRvnFmOd4KhDdlK1oIq23",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbkmRvnFmOd4KhDdlK1oIq23",
+      "title": "Python Basics with Sam",
+      "thumb": "https://i.ytimg.com/vi/z2k9Jh3jDVU/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLDRl6RUWX0GGeul29Yrnq96CPGZ8Q",
+      "count": "14 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbkzvvpY12KkfiIGso9A_Ixs",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbkzvvpY12KkfiIGso9A_Ixs",
+      "title": "DevOps Courses",
+      "thumb": "https://i.ytimg.com/vi/SOTamWNgDKc/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLBBIeZ2WEo_wSHxs8Lsi9xcp_um6g",
+      "count": "18 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbm3T2Eq1_KgloC7ogdXxdRa",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbm3T2Eq1_KgloC7ogdXxdRa",
+      "title": "Deep Learning with PyTorch Live Course",
+      "thumb": "https://i.ytimg.com/vi/vo_fUOk-IKk/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLCnRrYX4eUHOy3gNhGPAZCROsZIxg",
+      "count": "6 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbmR4Wi1LxJsx0Tnx3qugnrU",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbmR4Wi1LxJsx0Tnx3qugnrU",
+      "title": "Brain Computer App with React Native - Live Coding with Jesse",
+      "thumb": "https://i.ytimg.com/vi/pPwE-I2be7E/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLADt9jjwaj1JNr2qQXEiKTY4dLQYQ",
+      "count": "7 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAblfum5WiQblKPwIbqYXkDoC",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAblfum5WiQblKPwIbqYXkDoC",
+      "title": "Popular Programming Courses",
+      "thumb": "https://i.ytimg.com/vi/8mAITcNt710/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLDCXxR64eFCKpZ1HfvphDT-Dg6B1w",
+      "count": "13 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbnRT_hue-3zyiuIYj0OlpyG",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbnRT_hue-3zyiuIYj0OlpyG",
+      "title": "Java Tutorials",
+      "thumb": "https://i.ytimg.com/vi/GoXwIVyNvX0/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLASscAnAT_fpN1VsV6uteNXJweILg",
+      "count": "7 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbkPz27wpMpBdNbF8wzH_lWh",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbkPz27wpMpBdNbF8wzH_lWh",
+      "title": "App Development Tutorials",
+      "thumb": "https://i.ytimg.com/vi/AvbuIRg8_Jg/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLAIIytyrwkR69w8d18_9Q7XE_TVHw",
+      "count": "1 video",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbkoMsX4hgwxbJZW4aB0cbaB",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbkoMsX4hgwxbJZW4aB0cbaB",
+      "title": "PHP Tutorials",
+      "thumb": "https://i.ytimg.com/vi/ImtZ5yENzgE/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLDRo9a7pDuSquPMzoq2na1aw6HDEQ",
+      "count": "3 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAblFnET3DbnAik--u4CBz62G",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAblFnET3DbnAik--u4CBz62G",
+      "title": "Django Tutorials",
+      "thumb": "https://i.ytimg.com/vi/JIFqqdRxmVo/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLBBFnlTdYT0bhmdj0-3M-0zx1YPBA",
+      "count": "3 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAblv09G3sFgRMSeR0jnKQmJ9",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAblv09G3sFgRMSeR0jnKQmJ9",
+      "title": "Coding Interview",
+      "thumb": "https://i.ytimg.com/vi/iAHQopLuZ4Q/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLBfdTSudAmrUjQfr5IysiFbAAll5g",
+      "count": "6 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbkq5Oh8ERRJ1aPZK2NKBSRx",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbkq5Oh8ERRJ1aPZK2NKBSRx",
+      "title": "C# Tutorials",
+      "thumb": "https://i.ytimg.com/vi/wfWxdh-_k_4/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLDdlr-RF4_TXDq83Fk-CKkzeKJ4lQ",
+      "count": "2 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbkE0Or3HVMRTy-mq_wFUNVv",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbkE0Or3HVMRTy-mq_wFUNVv",
+      "title": "Vue.js",
+      "thumb": "https://i.ytimg.com/vi/4deVCNJq3qc/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLC2Q1naBMs9wl6QJHNsDjoir59_MA",
+      "count": "2 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbnon7MZndnKeGEfQbXjwOqd",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbnon7MZndnKeGEfQbXjwOqd",
+      "title": "WordPress",
+      "thumb": "https://i.ytimg.com/vi/KibbYf9avko/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLCzTlMlkY0HVQQMadpu2L9U2gOlPg",
+      "count": "3 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbluXJKKbCIb4xd7fcRkpzoz",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbluXJKKbCIb4xd7fcRkpzoz",
+      "title": "CS50's Introduction to Game Development",
+      "thumb": "https://i.ytimg.com/vi/jZqYXSmgDuM/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLBsYf0GRUVTeFdmxcPZ7Vjgm8k5GQ",
+      "count": "12 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAblQe2CCWqV4Zy3LY01Z8aF1",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAblQe2CCWqV4Zy3LY01Z8aF1",
+      "title": "Data Science",
+      "thumb": "https://i.ytimg.com/vi/ua-CiDNNj30/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLBRwgjS0oi8ufbTiJT41ap7giYGgQ",
+      "count": "20 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbmGw5fN5BQlwuug-8bDmabi",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbmGw5fN5BQlwuug-8bDmabi",
+      "title": "Introduction to Computer Science - Harvard's CS50",
+      "thumb": "https://i.ytimg.com/vi/F0WoVEr0-44/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLCwmdNLTIVRwdE3I-UMi3ws1ARA1g",
+      "count": "9 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAblh4QvUtzEq4qgs_bnvBrw2",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAblh4QvUtzEq4qgs_bnvBrw2",
+      "title": "React Native Web (Project 7) - Live Coding with Jesse",
+      "thumb": "https://i.ytimg.com/vi/T6e1GnlW8-g/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLCXlLSNdvY774dqsTW0MScsFy3yqA",
+      "count": "13 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAbnklGh3FNRLECx_2D_vK3mu",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAbnklGh3FNRLECx_2D_vK3mu",
+      "title": "Ethical Hacking",
+      "thumb": "https://i.ytimg.com/vi/3Kq1MIfTWCE/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLCq0xx2jFsoa5rasmmh0mrCSn4oHw",
+      "count": "7 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAblStefaz_YOVpDWqcRScc2s",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAblStefaz_YOVpDWqcRScc2s",
+      "title": "Machine Learning",
+      "thumb": "https://i.ytimg.com/vi/i_LwzRVP7bg/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLDse382p8DNjkgL3fn5w7Cr3fbr3Q",
+      "count": "18 videos",
+      "kind": "youtube-playlist"
+    },
+    {
+      "id": "PLWKjhJtqVAblNvGKk6aQVPAJHxrRXxHTs",
+      "url": "https://www.youtube.com/playlist?list=PLWKjhJtqVAblNvGKk6aQVPAJHxrRXxHTs",
+      "title": "Angular Tutorials",
+      "thumb": "https://i.ytimg.com/vi/2OHbjep_WjQ/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLDUgm02fN2Zl5Tw1VWNW8LdJDbu5w",
+      "count": "8 videos",
+      "kind": "youtube-playlist"
+    }
+  ],
+  "continuation": "4qmFsgJ4EhhVQzhidXRJU0Z3VC1XbDdFVjBoVUswQlEaKkVnbHdiR0Y1YkdsemRITVlBeUFBTUFFNEFlb0RCME5uVGtSUmFsRSUzRJoCL2Jyb3dzZS1mZWVkVUM4YnV0SVNGd1QtV2w3RVYwaFVLMEJRcGxheWxpc3RzMTA0",
+  "sorts": {}
+}

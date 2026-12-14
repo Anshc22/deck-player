@@ -1,0 +1,27 @@
+/* Shared audit fixes: keep media and dialog actions readable at every scale. */
+.modal.deck-dialog-scroll{scroll-padding-block:72px 110px}
+.modal>.deck-dialog-footer{position:sticky;bottom:0;z-index:13;flex-shrink:0;flex-wrap:wrap;align-items:center;gap:8px;background:var(--bg-raised);padding:12px 0 0;border-top:1px solid var(--line);max-height:38dvh;overflow:auto;overscroll-behavior:contain}
+.modal>.deck-dialog-footer button{min-height:34px;white-space:normal;overflow-wrap:anywhere}
+.net-tile.ok b{color:var(--good,var(--text))}.net-tile.warn b{color:var(--warning,var(--text))}.net-tile.bad b{color:var(--danger,var(--text))}
+.slot-color-dot{display:block;width:10px;height:10px;border-radius:50%;background:currentColor}
+.slot-popup-opts .sw{display:inline-grid;place-items:center}.slot-popup-opts .sw .slot-color-dot{color:var(--text)}
+#evModal .row,#wdModal .row,#smartFavModal .sf-bar{flex-wrap:wrap;min-width:0}
+#evModal .row>* ,#wdModal .row>* ,#smartFavModal .sf-bar>*{min-width:0;max-width:100%}
+#wdModal .wd-d{white-space:normal;overflow-wrap:anywhere}
+#smartFavModal .sf-bar label{flex-wrap:wrap;line-height:1.5}
+#deckNativeEngine .fx-body>p{line-height:1.6;overflow-wrap:anywhere}
+#deckNativeEngine .wu-inline{margin-block:12px;align-items:center}
+#deckNativeEngine .fx-body>button{min-height:34px;width:auto;align-self:flex-start;padding-inline:16px}
+#deckNativeEngine .fx-body>label{gap:10px;margin-block:14px;line-height:1.5}
+#deckNativeEngine input[type=range]{min-height:28px}
+@media(max-width:700px){
+ #settingsModal .row:has(>input[type=checkbox]){display:grid;grid-template-columns:minmax(0,1fr) 28px;align-items:center;gap:8px 12px}
+ #settingsModal .row:has(>input[type=checkbox])>label{grid-column:1;grid-row:1;margin:0;min-width:0}
+ #settingsModal .row>input[type=checkbox]{grid-column:2;grid-row:1;justify-self:center;align-self:center;margin:0;width:18px;height:18px}
+ #settingsModal .row:has(>input[type=checkbox])>.set-reset{grid-column:2}
+ #settingsModal .row:has(>input[type=checkbox])>.hint{grid-column:1/-1;white-space:normal}
+ #evModal .row>input,#evModal .row>select{flex:1 1 150px;width:auto}
+ #wdModal .row>label{flex-basis:calc(100% - 42px);overflow-wrap:anywhere}
+ .modal>.deck-dialog-footer{gap:7px;padding-top:10px}
+ .modal>.deck-dialog-footer button{flex:1 1 110px}
+}

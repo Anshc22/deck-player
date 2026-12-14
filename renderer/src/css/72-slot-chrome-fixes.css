@@ -1,0 +1,121 @@
+  /* ═══ Slot chrome collision + error card + loading (audit 30 Oct) ═══
+     Loaded last so these rules win without !important where possible. */
+
+  /* Header: the ON AIR readout belongs right after the Deck wordmark, not
+     floating in the middle of the bar. Actions keep the right edge at every
+     width (the old space-between centring and the ≤980px auto margin both
+     pushed the pill away from the brand). */
+  header { justify-content: flex-start; }
+  header > .brand { flex: 0 0 auto; }
+  header > .status-readout { margin-left: 0; }
+  header > .header-actions { margin-left: auto; }
+  @media (max-width: 980px) {
+    header > .status-readout { margin-left: 0; }
+    header > .header-actions { margin-left: auto; }
+  }
+
+  /* The slot number is a small pill in the reserved strip, never a strip of
+     its own. If another surface unsets positioning, a static label becomes a
+     full-width bar across the top of the video. */
+  .players:not(.audio-only) > .screen-frame > .slot-label {
+    position: absolute !important;
+    width: auto !important;
+    right: auto !important;
+  }
+
+  /* A problem pill (⚠ / AD / Q↓) sits at 34px / 6px, which used to land on
+     the same row as the playback pills (40px / 12px). Put the pills beside
+     the problem pill instead of on top of it. */
+  .screen-frame:has(> .health.show) > .pb-pills {
+    top: 34px; left: 76px; max-width: calc(100% - 84px);
+  }
+  .health { z-index: 5; }
+  .screen-frame > .health.show { opacity: 1 !important; }
+  .pb-pills { z-index: 4; }
+
+  /* Slot bar: stats and ⋯ belong after the mute/restart/settings group, not
+     between the slot number and the transport controls. */
+  .slot-controls .slot-stats-btn { order: 8; }
+  .slot-controls .slot-more-btn { order: 9; }
+
+  /* Error card: no inner scrollbar. Long hints are trimmed on narrow tiles
+     and the message is clamped, so every action button stays visible. */
+  .slot-offline { overflow: hidden !important; background: var(--bg-inset) !important; }
+  .slot-offline [hidden] { display: none !important; }
+  .slot-offline .so-msg {
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .slot-offline .so-hints li:nth-child(n+4) { display: none; }
+  @container slot (max-width: 380px) {
+    .slot-offline .so-hints { display: none; }
+    .slot-offline { gap: 5px; padding: 8px; }
+    .slot-offline .so-row { gap: 4px; }
+    .slot-offline button { padding: 4px 7px; }
+  }
+
+  /* Loading overlay: below the watchdog card (z 5) so a failure card is never
+     dimmed by a spinner that has outlived its embed. */
+  .deck-slot-loading { z-index: 3 !important; flex-direction: column; gap: 8px; }
+  .deck-slot-loading .dsl-tx { font: var(--fs-12) var(--font-ui); color: var(--text-dim); }
+  .deck-slot-loading .dsl-retry {
+    pointer-events: auto; padding: 4px 10px; border-radius: 7px; cursor: pointer;
+    background: color-mix(in srgb, var(--bg-raised) 92%, transparent);
+    color: var(--text); border: 1px solid var(--line); font: var(--fs-12) var(--font-ui);
+  }
+  .deck-slot-loading .dsl-retry:hover { border-color: var(--focus); }
+  .deck-slot-loading.slow .deck-spin { opacity: .55; }
+
+  /* Broken artwork: the JS swaps in a neutral data-URI glyph; the class keeps
+     the frame quiet while that happens. */
+  img.deck-img-broken { background: var(--bg-inset); object-fit: cover; }
+
+  /* Auto-add block list (More ▸ Auto-add block list…). */
+  .sab-body { min-height: 80px; }
+  .sab-summary { color: var(--text-dim); font-size: var(--fs-12); line-height: 1.5; margin: 0 0 8px; }
+  .sab-list { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow: auto; }
+  .sab-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-inset); }
+  .sab-name { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .sab-name b { font-size: var(--fs-12); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sab-name small { color: var(--text-faint); font-size: var(--fs-10_5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sab-allow { flex: none; padding: 4px 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg-raised); color: var(--text); font: var(--fs-12) var(--font-ui); cursor: pointer; }
+  .sab-allow:hover { border-color: var(--focus); color: var(--focus-ink, var(--focus)); }
+
+  /* Primary actions (Done, Close, OK, Save, Connect, Apply, Retry…) use the
+     standard button surface. The old tally-red fill made a neutral Done look
+     destructive beside its siblings. The accent stays on hover/focus instead. */
+  .modal button.primary,
+  .modal .actions button.primary,
+  .slot-offline button.primary,
+  .lg-empty button.primary,
+  .sub-modal .sub-search button.primary,
+  .sub-modal .sub-keyrow button.primary,
+  .ms-bar button.primary {
+    background: var(--bg-inset);
+    color: var(--text);
+    border: 1px solid var(--line);
+    font-weight: 600;
+  }
+  .modal button.primary:hover,
+  .modal .actions button.primary:hover,
+  .slot-offline button.primary:hover,
+  .lg-empty button.primary:hover,
+  .sub-modal .sub-search button.primary:hover,
+  .sub-modal .sub-keyrow button.primary:hover,
+  .ms-bar button.primary:hover {
+    background: var(--bg-raised);
+    border-color: var(--focus);
+    color: var(--text);
+  }
+  .modal button.primary:disabled,
+  .modal .actions button.primary:disabled { opacity: .45; cursor: default; }
+  /* Destructive confirmation keeps the warning fill; Done/Save/Connect do not. */
+  .modal button.primary.danger,
+  .modal .actions button.primary.danger {
+    background: var(--tally);
+    color: var(--on-tally, #1a0d08);
+    border: 0;
+    font-weight: 600;
+  }
+  .modal button.primary.danger:hover,
+  .modal .actions button.primary.danger:hover { filter: brightness(1.08); }

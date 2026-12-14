@@ -1,0 +1,50 @@
+
+/* 59-ads-v2.js */
+.pb-pill.ad { color:#fff; background:#d13438; border-color:#ff6369; font-weight:700; font-variant-numeric:tabular-nums; min-width:54px; text-align:center; animation: ev-pulse 1.2s ease-in-out 2; }
+
+/* 189-slot-autoclose-loop-views-dupe-import-pitch-codec-health-costream.js */
+.deck189-views{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0;font-size:var(--fs-12)}.deck189-views-t{color:var(--text-dim)}.deck189-views select{background:var(--bg-inset);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:3px 6px;max-width:190px}.deck189-views button{background:var(--bg-inset);border:1px solid var(--line);color:var(--text-dim);border-radius:6px;padding:3px 8px;cursor:pointer}.deck189-views button.on{color:var(--text);border-color:var(--focus)}.deck189-row .slot-popup-opts button.on{outline:1px solid var(--focus)}.deck189-score{font-variant-numeric:tabular-nums;font-weight:700}.deck189-co{margin:8px 0}.fi-health{white-space:nowrap}
+
+/* 190-pack-new2.js */
+.deck190-thumb-prev canvas{max-width:100%;border-radius:8px;background:#000}.deck190-spoiler .q-label,.deck190-spoiler .cc-label,.deck190-spoiler .rel-label,.deck190-spoiler .rel-title,.deck190-spoiler .vod-t,.deck190-spoiler .dk-home-t{filter:blur(7px);user-select:none}.deck190-spoiler img{filter:blur(9px)}.deck190-spoiler:hover .q-label,.deck190-spoiler:hover .cc-label,.deck190-spoiler:hover .rel-label,.deck190-spoiler:hover .rel-title,.deck190-spoiler:hover .vod-t,.deck190-spoiler:hover .dk-home-t,.deck190-spoiler:hover img{filter:none}.queue-item{position:relative}.queue-item .deck190-tdel{display:none;position:absolute;right:4px;top:50%;transform:translateY(-50%);background:#a33;color:#fff;border:0;border-radius:6px;padding:8px 12px;font-size:var(--fs-13)}.queue-item.deck190-swipe .deck190-tdel{display:block}body.deck190-small .queue-item button{padding:9px 12px;font-size:var(--fs-14)}body.deck190-small .slot-controls button{padding:8px 10px;font-size:var(--fs-15)}body.deck190-small #chatTabs .chat-tab{padding:9px 12px;font-size:var(--fs-13)}body.deck190-small #chatSend button,body.deck190-small #chatSend input{padding:9px 10px;font-size:var(--fs-14)}.deck190-wallcard{min-height:220px;display:flex;align-items:center;justify-content:center}.deck190-wallcard video{display:none}.mp-card.deck190-card{gap:8px}
+
+/* 203-auto-layout.js */
+@layer layout { .players.al-auto{grid-auto-flow:dense}.players.al-auto .screen-frame.al-tall{grid-row:span 2}.players.al-auto .screen-frame.al-wide{grid-column:span 2} }
+
+body.wall .slot-controls, body.wall .slot-label, body.wall .health, body.wall .vol-row,body.wall .grid-handle, body.wall .slot-offline, body.wall .mini-transport { display: none !important; }body.wall .players { gap: 6px; align-content: center; }html:has(body.wall), body.wall { overflow: hidden; }body.wall .screen-frame > .screen { flex: 1 1 auto !important; height: auto !important; max-height: none !important; min-height: 0; }body.wall .screen .nv-wrap, body.wall .screen > iframe, body.wall .screen > webview { height: 100% !important; }body.wall .screen .nv-wrap > video { width: 100%; height: 100% !important; object-fit: contain; }body.wall .screen-frame { padding: 0; border-radius: 6px; }
+
+body.panel-mem #panelBar #pbSlot { display: none; }
+/* Skip style/layout work on closed modals and popovers (thousands of hidden DOM nodes). */
+#settingsModal:not(.open), .modal-backdrop:not(.open), .palette-backdrop:not(.open), #moreMenu:not(.open) { content-visibility: hidden; }
+#settingsModal > .set-shell > .modal, #paletteList, #favChips, #queueList, #continueList { contain: layout style; }
+
+/* Font tokens derive from the single root scale (--font-scale x --ui-scale).
+   Sub-12 tokens floor at 12px nominal so status/hint text stays readable
+   (audit #29); explicit user scaling below 1 still applies on top. */
+:root {
+  --font-scale: 1;
+  --ui-scale: 1;
+  --fs-8: calc(12px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-8_5: calc(12px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-9: calc(12px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-10: calc(12px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-10_5: calc(12px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-11: calc(12px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-11_5: calc(12px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-12: calc(12px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-12_5: calc(12.5px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-13: calc(13px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-13_5: calc(13.5px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-14: calc(14px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-15: calc(15px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-16: calc(16px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-17: calc(17px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-18: calc(18px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-20: calc(20px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-21: calc(21px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-22: calc(22px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-24: calc(24px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-28: calc(28px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-34: calc(34px * var(--font-scale, 1) * var(--ui-scale, 1));
+  --fs-44: calc(44px * var(--font-scale, 1) * var(--ui-scale, 1));
+}

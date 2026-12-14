@@ -1,0 +1,45 @@
+  .mem-row:has(> .mem-art) { grid-template-columns:76px minmax(0,1fr) minmax(70px,120px) auto; }
+  .mem-art { position:relative; width:76px; height:48px; display:block; }
+  .mem-thumb { display:grid; place-items:center; width:72px; height:42px; border-radius:6px; overflow:hidden; background:var(--bg-raised); color:var(--text-dim); }
+  .mem-thumb > img { width:100%; height:100%; object-fit:cover; grid-area:1/1; }
+  .mem-thumb > svg { width:24px; height:24px; grid-area:1/1; }
+  .mem-avatar { position:absolute; right:0; bottom:0; display:grid; place-items:center; width:24px; height:24px; border:2px solid var(--bg-inset); border-radius:50%; overflow:visible; background:var(--bg-raised); }
+  .mem-avatar > img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:50%; }
+  .mem-avatar > .dk-ic { font-size:12px; }
+  .mem-avatar .mem-plat-badge { position:absolute; right:-3px; bottom:-3px; display:grid; place-items:center; width:12px; height:12px; border-radius:3px; background:var(--bg-raised); box-shadow:0 0 0 1.5px var(--bg-raised); pointer-events:none; }
+  .mem-avatar .mem-plat-badge svg { width:10px !important; height:10px !important; min-width:10px; }
+  .vb-pick-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .vb-channel-count { display:inline-flex; justify-content:center; flex:0 0 auto; min-width:1.35em; margin-left:3px; padding:0 5px; border-radius:999px; background:var(--bg-raised); color:var(--text-dim); font:inherit; font-size:.85em; font-variant-numeric:tabular-nums; }
+  .vb-pick.on .vb-channel-count { color:var(--focus-ink,var(--focus)); }
+  .esports-modal .dt-filters { min-width:0; max-width:100%; }
+  .esports-modal .dt-filters select { min-width:0; max-width:100%; flex:1 1 140px; }
+  .dk-home-rowwrap { position:relative; overflow:hidden; }
+  .dk-home-slide-ghost { position:absolute!important; pointer-events:none!important; z-index:1; margin:0!important; }
+  .rumble-player { width:100%; height:100%; min-height:0; background:var(--bg-inset); }
+  .rumble-player > iframe { display:block; width:100%; height:100%; border:0; }
+  .rumble-player > p { padding:16px; }
+  .rumble-player > button { margin:8px; }
+  .queue-hover-guard { position:fixed; inset:0; z-index:43; background:transparent; }
+  /* Belt-and-braces: even if a guard is re-added a frame late, it must never
+     intercept a drag heading for a slot, playlist or the queue itself. */
+  body.deck-dragging .queue-hover-guard,
+  body.queue-hover-dragging .queue-hover-guard { pointer-events:none!important; }
+  body.queue-hover-open #qResizer { display:none!important; }
+  body.queue-hover-open .du-edge { z-index:45; }
+  body.queue-hover-open:not(.panelwin) #stage > #queuePanel,
+  body.queue-hover-open.du-window-narrow:not(.panelwin) #stage > #queuePanel:not(.in-slot-dock) {
+    display:flex!important; position:fixed!important; z-index:44!important;
+    inset:var(--queue-hover-top) auto auto var(--queue-hover-left)!important;
+    width:min(var(--queue-hover-width,calc(320px * var(--font-scale,1))),calc(100vw - 56px))!important;
+    min-width:0!important; max-width:none!important; height:var(--queue-hover-height)!important; max-height:none!important;
+    box-shadow:0 8px 32px #0008; background:var(--bg-raised); overflow:hidden;
+  }
+  @media(max-width:560px) {
+    .mem-row:has(> .mem-art) { grid-template-columns:60px minmax(0,1fr) auto; gap:8px; }
+    .mem-art { width:60px; }
+    .mem-thumb { width:56px; }
+    .mem-row:has(> .mem-art) .mem-row-m { grid-column:2 / -1; }
+    .mem-row:has(> .mem-art) .mem-row-v { grid-column:2 / -1; text-align:left; }
+    .mem-row:has(> .mem-art) .mem-row-v em { text-align:left; }
+    .mem-row:has(> .mem-art) .mem-row-b { grid-column:2 / -1; grid-row:3; justify-content:flex-end; }
+  }

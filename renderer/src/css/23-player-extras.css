@@ -1,0 +1,37 @@
+  /* ═══ Player extras (110): idle cursor, audio menu, subtitle style ═══ */
+  body.px-cursor-idle :fullscreen, body.px-cursor-idle :fullscreen * { cursor: none !important; }
+  .pl-menu.px-aud { width: 300px; }
+  .px-aud .px-h { font-size: var(--fs-11); font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 6px; }
+  .px-aud .px-trk { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 8px; margin-bottom: 4px; text-align: left; background: var(--bg-inset); border: 1px solid var(--line); border-radius: 8px; color: var(--text); cursor: pointer; font: inherit; }
+  .px-aud .px-trk:hover { border-color: var(--focus); }
+  .px-aud .px-trk i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--text-dim); flex-shrink: 0; box-sizing: border-box; }
+  .px-aud .px-trk.on { border-color: var(--focus); }
+  .px-aud .px-trk.on i { border-color: var(--focus); background: radial-gradient(var(--focus) 0 40%, transparent 45%); }
+  .px-aud .px-trk span { display: flex; flex-direction: column; min-width: 0; }
+  .px-aud .px-trk b { font-weight: 600; font-size: var(--fs-12_5); }
+  .px-aud .px-trk em { font-style: normal; font-size: var(--fs-11); color: var(--text-dim); }
+  .px-aud .px-note { font-size: var(--fs-11_5); color: var(--text-dim); line-height: 1.4; margin: 2px 0 6px; }
+  .sub-modal .px-style .sub-sec-t { display: flex; align-items: center; justify-content: space-between; }
+  .sub-modal .px-reset { font: inherit; font-size: var(--fs-11); letter-spacing: 0; text-transform: none; padding: 3px 9px; background: var(--bg-inset); color: var(--text-dim); border: 1px solid var(--line); border-radius: 7px; cursor: pointer; }
+  .sub-modal .px-reset:hover { color: var(--text); border-color: var(--focus); }
+  .sub-modal .px-prev { display: flex; align-items: center; justify-content: center; min-height: 64px; padding: 10px; margin-bottom: 10px; border-radius: 10px; overflow: hidden;
+    background: linear-gradient(135deg, #3b4a5a, #6b5b4a 55%, #2a3440); }
+  .sub-modal .px-prev span { padding: 1px 6px; color: #fff; text-align: center; }
+  .sub-modal .px-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+  .sub-modal .px-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: var(--fs-12); color: var(--text-dim); }
+  .sub-modal .px-f select { width: 100%; height: 30px; background: var(--bg-inset); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 0 6px; font: inherit; font-size: var(--fs-12_5); }
+  .sub-modal .px-rng { display: flex; align-items: center; gap: 8px; }
+  .sub-modal .px-rng input { flex: 1; accent-color: var(--focus); min-width: 0; }
+  .sub-modal .px-rng em { font-style: normal; color: var(--text); min-width: 58px; text-align: right; font-variant-numeric: tabular-nums; }
+  .sub-modal .px-sw { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .sub-modal .px-sw button { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; padding: 0; }
+  .sub-modal .px-sw button.on { border-color: var(--focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 40%, transparent); }
+  .sub-modal .px-f input[type=color] { width: 30px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-inset); cursor: pointer; }
+  .sub-modal .px-row { display: flex; gap: 6px; align-items: center; }
+  .sub-modal .px-row select { flex: 1; }
+  .sub-modal .px-tg { display: flex; gap: 6px; }
+  .sub-modal .px-tg button { flex: 1; height: 30px; background: var(--bg-inset); color: var(--text); border: 1px solid var(--line); border-radius: 7px; cursor: pointer; font: inherit; font-size: var(--fs-12_5); }
+  .sub-modal .px-tg button.on { border-color: var(--focus); background: color-mix(in srgb, var(--focus) 18%, var(--bg-inset)); }
+  .sub-modal .px-fontnote { font-size: var(--fs-11); color: var(--text-faint, var(--text-dim)); margin-top: 6px; }
+  .sub-modal .px-fontnote:empty { display: none; }
+  @media (max-width: 620px) { .sub-modal .px-grid { grid-template-columns: 1fr; } }

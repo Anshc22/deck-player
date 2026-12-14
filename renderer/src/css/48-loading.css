@@ -1,0 +1,57 @@
+/* ═══ Unified loading states: spinners, skeletons, slot overlay ═══
+   Theme-aware (uses --bg-raised/--line/--text-faint/--focus). All animation
+   stops under prefers-reduced-motion. */
+@keyframes deck-spin-rot { to { transform: rotate(360deg); } }
+@keyframes deck-shimmer-x { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes deck-fade-up { from { opacity: 0; } to { opacity: 1; } }
+
+.deck-spin {
+  display: inline-block; flex: none; vertical-align: -3px;
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid var(--line); border-top-color: var(--focus);
+  animation: deck-spin-rot 0.9s linear infinite;
+}
+.deck-spin.sm { width: 11px; height: 11px; border-width: 2px; }
+.deck-spin.lg { width: 26px; height: 26px; border-width: 3px; }
+.deck-spin-btn { margin-right: 7px; }
+
+/* Skeleton rows/cards/lines: shimmering placeholders wiped by real paint. */
+.deck-skel {
+  border-radius: 8px;
+  background: linear-gradient(100deg, var(--bg-raised) 40%, var(--line) 50%, var(--bg-raised) 60%);
+  background-size: 200% 100%;
+  animation: deck-shimmer-x 1.4s linear infinite;
+}
+.deck-skel-row { display: flex; gap: 10px; align-items: center; padding: 7px 4px; }
+.deck-skel-thumb { width: 64px; height: 36px; border-radius: 6px; flex: none; }
+.deck-skel-line { height: 12px; border-radius: 6px; flex: 1; }
+.deck-skel-line.short { flex: 0.45; }
+.deck-skel-card { display: flex; gap: 10px; align-items: center; padding: 8px 4px; }
+.deck-skel-avatar { width: 30px; height: 30px; border-radius: 50%; flex: none; }
+.deck-skel-chat { height: 13px; border-radius: 6px; margin: 7px 8px; }
+.deck-skel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 4px 0; }
+.deck-skel-tile { aspect-ratio: 16/9; border-radius: 8px; }
+.deck-skel-fade { animation: deck-fade-up 0.25s ease-out, deck-shimmer-x 1.4s linear infinite; }
+
+/* Slot loading overlay: above media, below chrome, never intercepts input. */
+.screen-frame { position: relative; }
+.deck-slot-loading {
+  position: absolute; inset: 0; z-index: 6;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.42); border-radius: inherit;
+  pointer-events: none;
+  animation: deck-fade-up 0.3s ease-out;
+}
+.deck-slot-loading .deck-spin { width: 30px; height: 30px; border-width: 3px; }
+
+/* Hover-preview tooltip: shimmer behind the image until it paints. */
+.tip-thumb {
+  background: linear-gradient(100deg, var(--bg-inset) 40%, var(--line) 50%, var(--bg-inset) 60%);
+  background-size: 200% 100%;
+  animation: deck-shimmer-x 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-anim-reduce="off"]) :is(.deck-spin, .deck-skel, .deck-skel-fade, .tip-thumb, .deck-slot-loading) { animation: none; }
+  html:not([data-anim-reduce="off"]) :is(.deck-skel, .tip-thumb) { background: var(--bg-raised); }
+}

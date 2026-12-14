@@ -1,0 +1,111 @@
+  /* ═══ UX refresh (Oct 2026 audit) ═══ */
+
+  /* One top row. The app header sits inside the frameless titlebar (see
+     144-titlebar.js), so the window no longer stacks "Deck" twice and the
+     stage gains the height of the old second bar. */
+  #deckTitlebar.tb-merged { height: 42px; padding-left: 0; gap: 0; }
+  #deckTitlebar.tb-merged > .tb-brand, #deckTitlebar.tb-merged > .tb-drag { display: none; }
+  #deckTitlebar.tb-merged .tb-btns button { height: 41px; }
+  #deckTitlebar.tb-merged > header {
+    position: static; top: auto; z-index: auto; flex: 1 1 auto; min-width: 0; align-self: stretch;
+    margin: 0; padding: 0 6px 0 12px; border: 0; background: none; backdrop-filter: none;
+    flex-wrap: nowrap; gap: 10px; align-items: center;
+  }
+  #deckTitlebar.tb-merged > header > * { align-self: center; }
+  #deckTitlebar.tb-merged > header .brand { gap: 8px; flex-shrink: 0; }
+  #deckTitlebar.tb-merged > header h1 { font-size: var(--fs-14); font-weight: 700; letter-spacing: .01em; }
+  #deckTitlebar.tb-merged > header .header-actions { flex-wrap: nowrap; min-width: 0; }
+  #deckTitlebar.tb-merged > header :is(.pin-btn, .more-wrap > button) { min-height: 28px; height: 28px; }
+  /* Content scrolls under one 42px bar instead of 34 + 47. */
+  html:has(#deckTitlebar.tb-merged) { scroll-padding-top: 52px; }
+
+  /* Audio-only cards: the native transport row used to be pinned into a
+     fixed 48px strip, so a narrow slot wrapped it up over the title row.
+     The card now grows with its controls; the picture stays invisible. */
+  @layer state {
+    .players.audio-only .screen-frame.has-nvbar { height: auto !important; max-height: none !important; min-height: 96px !important; padding-top: 48px !important; }
+    .players.audio-only .screen-frame.has-nvbar > .screen { position: relative !important; inset: auto !important; height: auto !important; max-height: none !important; min-height: 0 !important; aspect-ratio: auto !important; flex: 0 0 auto !important; overflow: visible; }
+    .players.audio-only .screen-frame.has-nvbar .nv-wrap { position: relative !important; inset: auto !important; height: auto !important; }
+    .players.audio-only .screen-frame.has-nvbar .nv-main { position: absolute !important; inset: 0 auto auto 0; width: 2px !important; height: 2px !important; }
+    .players.audio-only .screen-frame.has-nvbar .nv-bar { position: relative !important; inset: auto !important; flex-wrap: wrap; row-gap: 4px; min-height: 48px; box-sizing: border-box; }
+    .players.audio-only .screen-frame.has-nvbar .nv-bar .nv-progress { flex: 1 1 140px; min-width: 120px; }
+    /* Title never runs under the slot buttons (restart, solo, stats, settings, more + close). */
+    .players.audio-only .screen-frame .ao-card { padding-right: 236px; }
+    /* The centred PRIVATE pill collided with the card's buttons: in audio-only
+       it becomes a tag right after the title instead. */
+    .players.audio-only .screen-frame > .priv-pill { display: none; }
+    .players.audio-only .screen-frame:has(> .priv-pill) .ao-card::after {
+      content: 'PRIVATE'; flex-shrink: 0; font-family: var(--font-ui); font-size: var(--fs-10_5); letter-spacing: .08em;
+      color: var(--focus-ink, var(--focus)); border: 1px solid var(--focus); border-radius: 6px; padding: 1px 6px;
+    }
+  }
+
+  /* Empty queue: just the header and the empty message. */
+  #queuePanel.q-is-empty > :is(.du-queue-summary, .deck-bulk-bar, .fx-queue-estimate, .deck189-views) { display: none !important; }
+  #queuePanel > .du-queue-summary { gap: 5px; padding: 0 0 4px; }
+  #queuePanel > .du-queue-summary > .deck-bulk-bar:not([hidden]) { display: contents; }
+  #queuePanel > .du-queue-summary > .deck-bulk-bar > .deck-bulk-acts { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  #queuePanel > .du-queue-summary > .deck-bulk-bar > .deck-bulk-acts:empty,
+  #queuePanel > .du-queue-summary > .deck-bulk-bar > .deck-bulk-acts[hidden] { display: none; }
+  #queuePanel > .du-queue-summary :is(button) { min-height: 24px; padding: 2px 8px; font-size: var(--fs-11_5, 11.5px); }
+  #queuePanel > .fx-queue-estimate { padding: 0 2px 6px; font-size: var(--fs-11_5, 11.5px); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  #queuePanel > .du-queue-summary { font-family: var(--font-ui); }
+  #queuePanel > .du-queue-summary :is(button) { font-family: var(--font-ui); }
+  #queuePanel > .deck189-views { gap: 4px; margin: 0 0 6px; }
+  #queuePanel > .deck189-views > .deck189-views-t { display: none; }
+  #queuePanel > .deck189-views > :is(button, select) { min-height: 24px; padding: 2px 6px; font-size: var(--fs-11, 11px); }
+
+  /* Settings: reset icons only on customised rows (see 228-ux-refresh.js). */
+  #settingsModal .row:not(.ux-set-custom) > .du-setting-reset { visibility: hidden; }
+  #settingsModal .row.ux-set-custom > .du-setting-reset { color: var(--focus-ink, var(--focus)); border-color: color-mix(in srgb, var(--focus) 45%, var(--line)); }
+
+  /* Mixer header: title · Speech ducking · Reset · close (close was wedged
+     between Reset and Speech ducking); the hint wraps underneath. */
+  #mixerPanel > .q-head > .du-btn { order: 1; margin-left: auto; }
+  #mixerPanel > .q-head > #mixerReset { order: 2; margin-left: 0; }
+  #mixerPanel > .q-head > #mixerClose { order: 3; }
+  #mixerPanel > .q-head > .mixer-hint { order: 5; }
+  /* VOICE / TOOLS matched to the row's other small toggles (NORM, NIGHT, EQ). */
+  #mixerList :is(.mix-dlg, .mix-audio-tools) {
+    background: transparent; border: 1px solid var(--line); color: var(--text-dim); border-radius: 6px;
+    padding: 3px 5px; min-height: 20px; font-family: var(--font-ui); font-size: var(--fs-10_5); cursor: pointer; flex-shrink: 0;
+  }
+  #mixerList :is(.mix-dlg, .mix-audio-tools):hover { color: var(--text); border-color: var(--text-faint); }
+  #mixerList :is(.mix-dlg, .mix-audio-tools).on { color: var(--focus-ink, var(--focus)); border-color: var(--focus); }
+
+  /* Watch history: close button last in the header, after "Search speech". */
+  #histSearchModal .hs-head > .intelligence-open { margin-left: auto; }
+  #histSearchModal .hs-head > .hs-close { order: 9; margin-left: 6px !important; }
+
+  /* X feed sign-in card: in a short dock it was centred past its own top
+     edge, painting the X logo and heading over the toolbar. Keep it inside
+     the stage and let it scroll. */
+  .xf-stage { overflow: hidden; }
+  .xf-signin { justify-content: safe center; overflow-y: auto; }
+
+  /* Narrow windows: the link box keeps a usable width on the first row
+     (with the slot picker), and the buttons share the second row with Play
+     taking the slack — instead of a 200px sliver and a lone Play underneath. */
+  @media (max-width: 720px) {
+    #loadForm > .input-slot { flex: 1 1 0; min-width: 120px; }
+    #loadForm > .slot-picker.sp-face { max-width: 42%; }
+    #loadForm::after { content: ''; order: 1; flex: 0 0 100%; height: 0; }
+    #loadForm > :is(#pasteBtn, #openFileBtn, #favAddBtn, .load, #stopBtn, #undoCloseBtn) { order: 2; }
+    #loadForm > .load { flex: 1 1 auto; }
+  }
+
+  /* Header countdown chip: steady width while the seconds tick. */
+  .ev-chip { font-variant-numeric: tabular-nums; }
+
+  /* Resource meter: the action column was `auto` (empty in the header, a
+     button in each row), so header labels drifted left of their values. */
+  .res-grid { grid-template-columns: minmax(0, 1.6fr) 1fr 1.2fr 1fr 90px 84px; }
+  .res-grid > .res-b { justify-self: end; }
+
+  /* Library "Bulk select" lives in each section's title row. */
+  #libraryBody .reel > .reel-label { flex-wrap: wrap; row-gap: 6px; }
+  #libraryBody .reel-label > .deck-bulk-bar.ux-in-title:not([hidden]) { display: contents; }
+  #libraryBody .reel-label > .deck-bulk-bar.ux-in-title > button:first-child { order: 50; font-size: var(--fs-11, 11px); min-height: 24px; padding: 2px 8px; }
+  #libraryBody .reel-label > .deck-bulk-bar.ux-in-title > .deck-bulk-acts { order: 60; flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  #libraryBody .reel-label > .deck-bulk-bar.ux-in-title > .deck-bulk-acts[hidden] { display: none; }
+  #libraryBody .reel.reel-collapsed > .reel-label > .deck-bulk-bar.ux-in-title { display: none !important; }

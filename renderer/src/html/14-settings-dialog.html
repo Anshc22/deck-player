@@ -1,0 +1,641 @@
+<div class="modal-backdrop" id="settingsModal">
+  <div class="modal">
+    <h2>Settings</h2>
+    <div class="settings-search-wrap">
+      <input type="search" id="settingsSearch" aria-label="Filter settings" placeholder="Filter settings…" title="Filter settings (e.g. spotify, speed, shortcut)" autocomplete="off">
+    </div>
+    <div id="settingsNoMatch" class="hint" style="display:none">No settings match.</div>
+    <div class="settings-section">General</div>
+    <div class="row"><label for="setAutoResume">Resume last URL on launch</label><input type="checkbox" id="setAutoResume"></div>
+    <div class="row"><label for="setStartMin">Start minimized to tray</label><input type="checkbox" id="setStartMin"></div>
+    <div class="row"><label for="setMinTray">Minimize to tray <small class="set-hint">Minimizing hides Deck to the tray icon (play/pause/next stay there).</small></label><input type="checkbox" id="setMinTray"></div>
+    <div class="row"><label for="setStartBoot">Start when you sign in to your computer</label><input type="checkbox" id="setStartBoot"></div>
+    <div class="row"><label for="setRestoreLayout">Restore last multi-slot layout on launch</label><input type="checkbox" id="setRestoreLayout"></div>
+    <div class="row"><label for="setAutoLive">Auto-start only if a favorite is live <small class="set-hint">Needs a Twitch Client ID or YouTube API key (Settings ▸ Accounts).</small></label><input type="checkbox" id="setAutoLive"></div>
+    <div class="row"><label for="setMinLivePop">Pop up when a favorite goes live <small class="set-hint">Starts minimized and appears only when a favorite goes live.</small></label><input type="checkbox" id="setMinLivePop"></div>
+    <div class="row"><label for="setReadOnly">Read-only chat mode (banner)</label><input type="checkbox" id="setReadOnly"></div>
+    <div class="row"><label for="setChatFollow">Chat follows the focused slot <small class="set-hint">Clicking or switching to a slot also shows its chat (tabbed chat view).</small></label><input type="checkbox" id="setChatFollow" checked></div>
+    <div class="row"><label for="setEscStops">Escape stops every stream <small class="set-hint">Only when nothing else is open. Stop all can be undone.</small></label><input type="checkbox" id="setEscStops"></div>
+    <div class="row"><label for="setClipChip">Offer to play a stream link you just copied</label><input type="checkbox" id="setClipChip" checked></div>
+    <div class="row"><label for="setQueueRail">Slim library when empty <small class="set-hint">Shrink the Media library to a slim rail while it is empty.</small></label><input type="checkbox" id="setQueueRail" checked></div>
+    <div class="set-sub">Performance</div>
+    <label for="setLayout">Default layout</label>
+    <select id="setLayout"><option value="1">1 stream</option><option value="2">2 streams</option><option value="4">4 streams</option><option value="6">6 streams</option><option value="9">9 streams</option><option value="12">12 streams</option><option value="16">16 streams</option></select>
+    <label for="setMax">Max concurrent streams <small class="set-hint">Bandwidth guard.</small></label>
+    <input type="number" id="setMax" min="1" max="16" value="4">
+    <div class="row"><label for="setAutoQuality">Auto quality <small class="set-hint">Cap background slots at 480p first; drop to 480p on stutter.</small></label><input type="checkbox" id="setAutoQuality" checked></div>
+    <label for="setBgMode">When the window is hidden</label>
+    <select id="setBgMode"><option value="pause-all">Pause all (resume on return)</option><option value="pause-bg">Pause background slots only</option><option value="always">Keep playing</option></select>
+    <div class="row"><label for="setChatAutopause">Pause slots whose chat tab isn't selected <small class="set-hint">Native players only.</small></label><input type="checkbox" id="setChatAutopause"></div>
+    <div class="set-sub">Integrated browser</div>
+    <div class="row set-web-engine-row">
+      <label id="setWebSearchLabel">Address-bar search engine <small class="set-hint">Used when you type a search in the integrated browser address bar.</small></label>
+      <div class="set-web-engine-picker" id="setWebSearchEngine" role="radiogroup" aria-labelledby="setWebSearchLabel">
+        <button type="button" class="set-web-engine-opt" role="radio" aria-checked="true" data-engine="google" data-no-action-icon>
+          <span class="set-web-engine-ico" aria-hidden="true"><svg viewBox="0 0 18 18" width="16" height="16"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.33-1.58-5.04-3.71H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.96 10.71A5.41 5.41 0 0 1 3.68 9c0-.59.1-1.17.28-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.82.96 4.04l3-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3 2.33C4.67 5.16 6.66 3.58 9 3.58z"/></svg></span>
+          <span>Google</span>
+        </button>
+        <button type="button" class="set-web-engine-opt" role="radio" aria-checked="false" data-engine="duckduckgo" data-no-action-icon>
+          <span class="set-web-engine-ico" aria-hidden="true"><svg viewBox="0 0 18 18" width="16" height="16"><circle cx="9" cy="9" r="8.5" fill="#DE5833"/><path fill="#fff" d="M8.9 3.8c-2.5 0-4.3 1.7-4.3 4.4 0 1.6.7 3.2 1.8 4.4l.7 1.6h4.2l.4-1.5c.9-.9 1.6-2.2 1.6-3.9 0-2.9-1.9-5-4.4-5z"/><ellipse cx="7.7" cy="7.7" rx="1" ry="1.15" fill="#1D2B36"/><ellipse cx="10.7" cy="7.7" rx="1" ry="1.15" fill="#1D2B36"/><path fill="#F5B335" d="M8.6 9.5c1.5-.3 3.7-.2 4.3.7.4.6-.3 1.3-1.4 1.4-1.4.1-2.7-.2-3.4-.7-.5-.4-.3-1.2.5-1.4z"/><path fill="#45853B" d="M6.8 12.6l2.2 1.1 2.2-1.1v1.7l-2.2-.8-2.2.8z"/></svg></span>
+          <span>DuckDuckGo</span>
+        </button>
+        <button type="button" class="set-web-engine-opt" role="radio" aria-checked="false" data-engine="bing" data-no-action-icon>
+          <span class="set-web-engine-ico" aria-hidden="true"><svg viewBox="0 0 18 18" width="16" height="16"><path fill="#008373" d="M3.6 1.5l3.1 1.1v9.5l4.4-2.5-1.8-.9-1.1-2.8 5.9 2.1v3L6.7 16.5l-3.1-1.7z"/><path fill="#00B294" d="M6.7 12.1l4.4-2.5 3-1.7v3l-7.4 5.6z"/></svg></span>
+          <span>Bing</span>
+        </button>
+        <button type="button" class="set-web-engine-opt" role="radio" aria-checked="false" data-engine="brave" data-no-action-icon>
+          <span class="set-web-engine-ico" aria-hidden="true"><svg viewBox="0 0 18 18" width="16" height="16"><path fill="#FB542B" d="M14.6 3.5l-.8-1.4-2.2.5L9 1.6 6.4 2.6l-2.2-.5-.8 1.4-1.2 2.4 1.5 5.4c.5 1.8 1.6 3.1 3.3 4.1L9 16.6l2-1.2c1.7-1 2.8-2.3 3.3-4.1l1.5-5.4-1.2-2.4z"/><path fill="#fff" d="M9 5.3L6 6.6l.8 2.7 1.3-.6-.6 2.1L9 12.1l1.5-1.3-.6-2.1 1.3.6.8-2.7L9 5.3z"/></svg></span>
+          <span>Brave</span>
+        </button>
+        <button type="button" class="set-web-engine-opt" role="radio" aria-checked="false" data-engine="startpage" data-no-action-icon>
+          <span class="set-web-engine-ico" aria-hidden="true"><svg viewBox="0 0 18 18" width="16" height="16"><circle cx="9" cy="9" r="8.2" fill="#6573FF"/><circle cx="8.2" cy="8.2" r="3.6" fill="none" stroke="#fff" stroke-width="2"/><path fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" d="M10.9 10.9l3.1 3.1"/></svg></span>
+          <span>Startpage</span>
+        </button>
+        <button type="button" class="set-web-engine-opt" role="radio" aria-checked="false" data-engine="custom" data-no-action-icon>
+          <span class="set-web-engine-ico" aria-hidden="true"><svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="7"/><path d="M2.5 9h13M9 2a10.5 10.5 0 0 1 0 14M9 2a10.5 10.5 0 0 0 0 14"/></svg></span>
+          <span>Custom</span>
+        </button>
+      </div>
+      <div class="set-web-custom-wrap" id="setWebSearchCustomRow" hidden>
+        <label for="setWebSearchCustom">Custom search URL <small class="set-hint">Include %s where the query goes (e.g. https://kagi.com/search?q=%s).</small></label>
+        <input type="url" id="setWebSearchCustom" placeholder="https://example.com/search?q=%s" title="Custom search URL with %s placeholder" autocomplete="off" spellcheck="false">
+      </div>
+    </div>
+
+    <div class="settings-section">Playback</div>
+    <p class="hint">Speed applies to YouTube and local media — Twitch, Kick and Spotify embeds have no reliable speed control. Per slot: Ctrl+K → set speed.</p>
+    <div class="row"><label for="setItemMem">Remember settings for each video <small class="set-hint">Speed, volume, mute, quality, captions, theater and zoom per video, VOD and stream. The defaults below apply to everything else.</small></label><input type="checkbox" id="setItemMem" checked></div>
+    <div class="row set-info" data-dep="setItemMem"><span class="hint" id="itemMemCount"></span><button type="button" class="pin-btn" id="itemMemClear">Forget all</button></div>
+    <div class="row"><label for="setChanLearn">Learn each channel's volume and quality <small class="set-hint">The volume and quality you pick on one video become how that channel's other videos, VODs and streams open (speed is learned per channel under Playback speed). A video with its own saved settings keeps them.</small></label><input type="checkbox" id="setChanLearn" checked></div>
+    <div class="row set-info" data-dep="setChanLearn"><span class="hint" id="chanMemCount"></span><button type="button" class="pin-btn" id="chanMemClear">Forget all</button></div>
+    <label for="setSpeedYoutube">YouTube default speed</label>
+    <select id="setSpeedYoutube">
+      <option value="0.5">0.5×</option><option value="0.75">0.75×</option>
+      <option value="1" selected>1×</option><option value="1.25">1.25×</option>
+      <option value="1.5">1.5×</option><option value="1.75">1.75×</option>
+      <option value="2">2×</option><option value="2.25">2.25×</option><option value="2.5">2.5×</option><option value="2.75">2.75×</option><option value="3">3×</option>
+    </select>
+    <label for="setSpeedLocal">Local files default speed</label>
+    <select id="setSpeedLocal">
+      <option value="0.5">0.5×</option><option value="0.75">0.75×</option>
+      <option value="1" selected>1×</option><option value="1.25">1.25×</option>
+      <option value="1.5">1.5×</option><option value="1.75">1.75×</option>
+      <option value="2">2×</option><option value="2.25">2.25×</option><option value="2.5">2.5×</option><option value="2.75">2.75×</option><option value="3">3×</option>
+    </select>
+    <div class="row"><label for="setDvrRate">Live DVR catch-up speed</label><select id="setDvrRate"><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="2.25">2.25×</option><option value="2.5">2.5×</option><option value="2.75">2.75×</option><option value="3">3×</option></select></div>
+    <label for="pbWheelStep">Shift+wheel over a slot changes its speed by</label>
+    <select id="pbWheelStep"><option value="0.01">0.01×</option><option value="0.05">0.05×</option><option value="0.1">0.1×</option><option value="0.25">0.25×</option></select>
+    <div class="set-sub">Per platform</div>
+    <p class="hint">Which speed a video opens at: the speed you gave that video › its channel’s speed (for local files, its series’ speed) › its platform’s speed (below) › the defaults above.</p>
+    <label for="pbPlatSpeed-youtube">YouTube videos</label>
+    <select id="pbPlatSpeed-youtube"><option value="">Use the default above</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option><option value="2.25">2.25×</option><option value="2.5">2.5×</option><option value="2.75">2.75×</option><option value="3">3×</option></select>
+    <label for="pbPlatSpeed-twitch">Twitch VODs</label>
+    <select id="pbPlatSpeed-twitch"><option value="">Use the default above</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option><option value="2.25">2.25×</option><option value="2.5">2.5×</option><option value="2.75">2.75×</option><option value="3">3×</option></select>
+    <label for="pbPlatSpeed-kick">Kick VODs</label>
+    <select id="pbPlatSpeed-kick"><option value="">Use the default above</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option><option value="2.25">2.25×</option><option value="2.5">2.5×</option><option value="2.75">2.75×</option><option value="3">3×</option></select>
+    <label for="pbPlatSpeed-local">Local files</label>
+    <select id="pbPlatSpeed-local"><option value="">Use the default above</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option><option value="2.25">2.25×</option><option value="2.5">2.5×</option><option value="2.75">2.75×</option><option value="3">3×</option></select>
+    <div class="set-sub">Per channel</div>
+    <div class="row"><label for="pbChanSpeedAuto">Learn channel speeds <small class="set-hint">When you change a video's speed, its channel — or, for local files, its series — opens at that speed next time (or set it in slot ⚙ ▸ Default).</small></label><input type="checkbox" id="pbChanSpeedAuto" checked></div>
+    <div class="row set-info"><span class="hint" id="pbChanSpeedCount"></span><button type="button" class="pin-btn" id="pbChanSpeedClear">Forget channel speeds</button></div>
+
+    <div class="set-sub">Default starting quality</div>
+    <p class="hint">Which quality a stream or video starts at: saved video quality › remembered channel quality › platform default (below). Defaults to Auto for all platforms.</p>
+    <label for="setDefaultQualityYoutube">YouTube default quality</label>
+    <select id="setDefaultQualityYoutube"><option value="auto" selected>Auto</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select>
+    <label for="setDefaultQualityTwitch">Twitch default quality</label>
+    <select id="setDefaultQualityTwitch"><option value="auto" selected>Auto</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select>
+    <label for="setDefaultQualityKick">Kick default quality</label>
+    <select id="setDefaultQualityKick"><option value="auto" selected>Auto</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select>
+
+    <div class="set-sub">Player &amp; audio</div>
+    <label for="pbYtNative">YouTube player</label>
+    <select id="pbYtNative">
+      <option value="off">YouTube’s embed (default)</option>
+      <option value="live">Deck’s native player for live streams</option>
+      <option value="all">Deck’s native player whenever YouTube offers a stream</option>
+    </select>
+    <p class="hint">The native player plays YouTube’s HLS stream directly: real speed (up to 4×), mixer volume, EQ, seek preview, frame step, skip silence. YouTube doesn’t offer it for every video — those stay on the embed automatically. Per slot: ⚙ ▸ Player.</p>
+    <div class="row"><label for="setSeekBack" data-sc-id="seek-back" data-sc-base="Seek back" data-sc-mode="text">Seek back (J)</label><input type="number" id="setSeekBack" min="1" max="120" value="10"><span class="hint">seconds</span></div>
+    <div class="row"><label for="setSeekFwd" data-sc-id="seek-fwd" data-sc-base="Seek forward" data-sc-mode="text">Seek forward (L)</label><input type="number" id="setSeekFwd" min="1" max="120" value="10"><span class="hint">seconds</span></div>
+    <div class="row"><label for="pbLadderDefault">Quality ladder for every slot <small class="set-hint">Start at 1080p, step to 720 / 480 under bandwidth pressure or stalls, back up when there is room. Per slot: ⚙ ▸ Quality.</small></label><input type="checkbox" id="pbLadderDefault"></div>
+    <div class="row"><label for="setMutedSegs">Muted parts of Twitch VODs <small class="set-hint">Copyright-muted audio.</small></label><select id="setMutedSegs"><option value="skip">Skip past them</option><option value="mark">Tell me, keep playing</option><option value="off">Do nothing</option></select></div>
+    <div class="row"><label for="setSkipIntro">Skip saved intros and recaps <small class="set-hint">Ranges saved for a series (Ctrl+K → “Skip intro for this series…”).</small></label><input type="checkbox" id="setSkipIntro" checked></div>
+    <p class="hint">A-B loop: Alt+[ sets the start, Alt+] the end (it loops), Alt+Shift+] clears — remembered per video / VOD. Alt+, / Alt+. nudge the loop edges ±1s. Frame step: , / . on a paused VOD (Shift+, / Shift+. change speed). Alt+I shows playback stats on every slot.</p>
+    <div class="set-sub">When a video ends</div>
+    <div class="row"><label for="setEndAction">What plays next <small class="set-hint">After a video, VOD or stream ends.</small></label><select id="setEndAction"><option value="default">Next in queue or series</option><option value="next">Play next in the Media queue only</option><option value="close">Close the slot</option><option value="loop">Loop it (videos and VODs)</option><option value="nothing">Do nothing</option></select></div>
+    <div class="row"><label for="setQueueEnd">When the queue runs dry <small class="set-hint">Nothing left to autoplay anywhere: sleep, shut down, or close Deck.</small></label><select id="setQueueEnd"><option value="off">Do nothing extra</option><option value="sleep">Sleep the PC</option><option value="shutdown">Shut down the PC (30 s timer)</option><option value="close">Close Deck</option></select></div>
+    <div class="row"><label for="setHoverMode">Hover previews on thumbnails <small class="set-hint">Muted video inside the thumbnail. Live embeds are skipped on metered connections.</small></label><select id="setHoverMode"><option value="all">Everything, incl. live embeds</option><option value="video">Video files only (no live embeds)</option><option value="off">Off</option></select></div>
+    <div class="row"><label for="setBinge2">Auto-play next from the same channel <small class="set-hint">Plays the channel's next unwatched video.</small></label><input type="checkbox" id="setBinge2" checked></div>
+    <div class="row"><label for="setBinge">Binge mode <small class="set-hint">After two videos / VODs in a row from one channel, auto-add its next one to the Media library.</small></label><input type="checkbox" id="setBinge" checked></div>
+    <div class="row"><label for="setUpNextDef">Up Next autoplay <small class="set-hint">Slots set to Auto follow this.</small></label><select id="setUpNextDef"><option value="on">On</option><option value="off">Off</option></select></div>
+    <div class="row set-child"><label for="setUpNextYoutube">YouTube</label><select class="upnext-plat" id="setUpNextYoutube" data-plat="youtube"><option value="">Follow Up Next autoplay</option><option value="on">On</option><option value="off">Off</option></select></div>
+    <div class="row set-child"><label for="setUpNextTwitch">Twitch</label><select class="upnext-plat" id="setUpNextTwitch" data-plat="twitch"><option value="">Follow Up Next autoplay</option><option value="on">On</option><option value="off">Off</option></select></div>
+    <div class="row set-child"><label for="setUpNextKick">Kick</label><select class="upnext-plat" id="setUpNextKick" data-plat="kick"><option value="">Follow Up Next autoplay</option><option value="on">On</option><option value="off">Off</option></select></div>
+    <div class="row set-child"><label for="setUpNextLocal">Local files</label><select class="upnext-plat" id="setUpNextLocal" data-plat="local"><option value="">Follow Up Next autoplay</option><option value="on">On</option><option value="off">Off</option></select></div>
+    <div class="set-sub">Queue transitions</div>
+    <div class="row"><label for="pbPreload">Pre-buffer the next queue item <small class="set-hint">Loads it muted so it starts instantly.</small></label><input type="checkbox" id="pbPreload" checked></div>
+    <div class="row set-row" data-dep="pbPreload"><label for="pbPreloadLead">Start pre-buffering before the end</label><select id="pbPreloadLead"><option value="15">15 s</option><option value="30">30 s</option><option value="60">60 s</option><option value="120">2 min</option></select></div>
+    <div class="row" data-dep="pbPreload"><label for="setMeteredPreload">Pause pre-buffering on metered connections</label><input type="checkbox" id="setMeteredPreload" checked></div>
+    <label for="pbXfade">Crossfade between queue items</label>
+    <select id="pbXfade"><option value="0">Off (gapless)</option><option value="0.5">0.5 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option><option value="8">8 s (music)</option><option value="12">12 s (DJ-style)</option></select>
+    <div class="set-sub">Skip silence</div>
+    <div class="row"><label for="pbSilence">Skip silence <small class="set-hint">Speed through quiet parts in native players (local files, Kick / Twitch VODs, native YouTube).</small></label><input type="checkbox" id="pbSilence"></div>
+    <div class="row set-row" data-dep="pbSilence"><label for="pbSilenceDb">Counts as silence below</label><select id="pbSilenceDb"><option value="-60">−60 dB (only true silence)</option><option value="-50">−50 dB</option><option value="-45">−45 dB</option><option value="-40">−40 dB (quiet talk too)</option></select></div>
+    <div class="row set-row" data-dep="pbSilence"><label for="pbSilenceMs">Quiet for at least</label><select id="pbSilenceMs"><option value="400">0.4 s</option><option value="700">0.7 s</option><option value="1200">1.2 s</option><option value="2000">2 s</option></select></div>
+    <div class="row set-row" data-dep="pbSilence"><label for="pbSilenceRate">Speed through at</label><select id="pbSilenceRate"><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option></select></div>
+    <div class="set-sub">SponsorBlock</div>
+    <div class="row"><label for="pbSbOn">SponsorBlock on YouTube videos <small class="set-hint">Only a 4-character hash of the video id is sent to sponsor.ajay.app.</small></label><input type="checkbox" id="pbSbOn"></div>
+    <div id="pbSbCats" data-dep="pbSbOn"></div>
+    <div class="row set-row" data-dep="pbSbOn"><label for="pbSbMode">SponsorBlock segments</label><select id="pbSbMode"><option value="auto">Skip automatically (with Undo)</option><option value="manual">Show a “Skip” button</option></select></div>
+    <div class="set-sub">Sleep &amp; audio</div>
+    <div class="row"><label for="setSleepFade">Sleep timer fade-out <small class="set-hint">Volume ramps down first. 0 cuts straight away.</small></label><input type="number" id="setSleepFade" min="0" max="120" step="1" value="8"><span class="hint">seconds</span></div>
+    <div class="row"><label for="setSleepSndVol">Sleep sounds volume <small class="set-hint">Rain / brown noise.</small></label><input type="number" id="setSleepSndVol" min="0" max="100" step="1" value="25"><span class="hint">%</span></div>
+    <div class="row"><label for="setPersonalEQ">Personal EQ from the hearing test <small class="set-hint">Lifts quiet bands on every slot.</small></label><input type="checkbox" id="setPersonalEQ"></div>
+    <div class="row"><label for="setAutoDuck">Auto-duck other slots when the active slot has speech</label><input type="checkbox" id="setAutoDuck"></div>
+    <div class="row"><label for="setLevelSlots">Level all slots to one loudness <small class="set-hint">ReplayGain-style.</small></label><input type="checkbox" id="setLevelSlots"></div>
+
+    <div class="set-sub">Subtitles</div>
+    <p class="hint">Search and download subtitles from OpenSubtitles in Subtitles &amp; audio. Sidecar .srt / .vtt files and the file picker need no key.</p>
+    <div class="row"><label for="setSubsKey">OpenSubtitles API key <small class="set-hint">Free at opensubtitles.com ▸ API consumers.</small></label><input type="password" id="setSubsKey" placeholder="Optional" autocomplete="off"></div>
+    <div class="row"><label for="setSubsUser">Username <small class="set-hint">Optional — a free account raises the daily download limit.</small></label><input type="text" id="setSubsUser" placeholder="Optional" autocomplete="off"></div>
+    <div class="row"><label for="setSubsPass">Password</label><input type="password" id="setSubsPass" placeholder="Optional" autocomplete="off"></div>
+    <div class="row"><label for="setSubsLimit">Results to show <small class="set-hint">Most relevant first.</small></label><input type="number" id="setSubsLimit" min="1" max="100" step="1" value="10"></div>
+
+    <div class="settings-section">Audio</div>
+
+    <div class="settings-section">Live &amp; channels</div>
+    <div class="row"><label for="setLivePoll">Live check interval <small class="set-hint">Favorites on Twitch, Kick and YouTube. 20–900 seconds.</small></label><input type="number" id="setLivePoll" min="20" max="900" value="60"><span class="hint">seconds</span></div>
+    <div class="row"><label for="setEventsOn">Upcoming events <small class="set-hint">Countdown cards, auto-open and notifications for scheduled streams and premieres. Off disables all checking.</small></label><input type="checkbox" id="setEventsOn" checked></div>
+    <div class="row"><label for="setEventsMins">Events check interval <small class="set-hint">How often Deck looks for upcoming events. 5–1440 minutes.</small></label><input type="number" id="setEventsMins" min="5" max="1440" value="60"><span class="hint">minutes</span></div>
+    <div class="row"><label for="setViewersEvery" title="Slots, chat, queue, Up Next, favorites, live dashboard, VOD browser">Refresh live viewer counts</label><select id="setViewersEvery"><option value="15">Every 15 s</option><option value="30">Every 30 s</option><option value="60">Every minute</option><option value="0">Off</option></select></div>
+    <div class="row"><label for="setLiveWall">Live wall at launch <small class="set-hint">Tile every live followed channel in a grid, busiest first.</small></label><input type="checkbox" id="setLiveWall"></div>
+    <div class="row"><label for="setChanPreview">Channel card on hover <small class="set-hint">Hovering a favorite shows its banner, subscribers, latest uploads and live status.</small></label><input type="checkbox" id="setChanPreview" checked></div>
+    <div class="row"><label for="setKickNative">Native Kick chat <small class="set-hint">Deck’s emotes, filters and search instead of Kick’s page.</small></label><input type="checkbox" id="setKickNative" checked></div>
+    <div class="row"><label for="setTwitchNative">Native Twitch chat <small class="set-hint">Twitch, 7TV, BTTV and FFZ emotes with Deck’s filters and search.</small></label><input type="checkbox" id="setTwitchNative" checked></div>
+    <div class="row"><label for="setLowLatency">Prefer low latency (Twitch)</label><input type="checkbox" id="setLowLatency"></div>
+    <div class="row"><label for="setEsportSpoiler">Esports spoiler mode <small class="set-hint">Hide finished scores (? – ?) until you reveal them.</small></label><input type="checkbox" id="setEsportSpoiler" checked></div>
+    <div class="row"><label for="setDggMode">Chat for destiny streams <small class="set-hint">DGG chat is read-only in Deck — sending happens on destiny.gg.</small></label><select id="setDggMode"><option value="platform">Platform chat</option><option value="dgg">DGG chat</option><option value="both">Both together</option></select></div>
+
+    <div class="set-sub">X (Twitter)</div>
+    <p class="hint">See posts from the accounts you follow in a separate X feed panel. Chat and X can stay open together; each has its own visibility, width and dock control. You can also pop X out into its own window. Deck shows the real x.com: your sign-in stays on this PC, in its own cookie jar. Video links in posts play in a slot; other links open in your browser.</p>
+    <div class="row"><label for="setXFeedTab">Show X feed button</label><input type="checkbox" id="setXFeedTab" checked></div>
+    <div class="row"><label for="setXFeedMode">X opens on</label><select id="setXFeedMode"><option value="following">Following (accounts you follow)</option><option value="foryou">For you</option><option value="keep">Whatever X last showed</option></select></div>
+    <div class="row"><label for="setXFeedTheme">X appearance <small class="set-hint">Applies to the X feed and X pages in slots.</small></label><select id="setXFeedTheme"><option value="auto">Follow Deck</option><option value="dark">Dark</option><option value="light">Light</option></select></div>
+    <div class="row"><label for="setXFeedCompact">Compact X layout <small class="set-hint">Hides X's side columns so posts use the full width.</small></label><input type="checkbox" id="setXFeedCompact" checked></div>
+    <div class="row set-info"><span class="hint" id="xFeedState">Open the X feed to sign in with your own account.</span><span class="set-actions"><button type="button" class="pin-btn" id="xFeedOpenBtn">Open X feed</button><button type="button" class="pin-btn" id="xFeedSignOutBtn">Sign out of X</button></span></div>
+
+    <div class="set-sub">Reddit</div>
+    <p class="hint">The real reddit.com in a side panel, signed in with your own account in its own cookie jar. Home is your front page; Popular needs no sign-in.</p>
+    <div class="row"><label for="setRedditFeedTab">Show Reddit feed button</label><input type="checkbox" id="setRedditFeedTab" checked></div>
+    <div class="row"><label for="setRedditFeedMode">Reddit opens on</label><select id="setRedditFeedMode"><option value="following">Home (your front page)</option><option value="foryou">Popular</option><option value="keep">Whatever Reddit last showed</option></select></div>
+    <div class="row"><label for="setRedditFeedTheme">Reddit appearance <small class="set-hint">Stored preference; Reddit keeps its own account theme.</small></label><select id="setRedditFeedTheme"><option value="auto">Follow Deck</option><option value="dark">Dark</option><option value="light">Light</option></select></div>
+    <div class="row"><label for="setRedditFeedCompact">Compact Reddit layout <small class="set-hint">Hides Reddit's side rails so posts use the full width.</small></label><input type="checkbox" id="setRedditFeedCompact" checked></div>
+    <div class="row set-info"><span class="hint" id="redditFeedState">Open the Reddit feed to sign in with your own account.</span><span class="set-actions"><button type="button" class="pin-btn" id="RedditFeedOpenBtn">Open Reddit feed</button><button type="button" class="pin-btn" id="RedditFeedSignOutBtn">Sign out of Reddit</button></span></div>
+
+    <div class="set-sub">Bluesky</div>
+    <p class="hint">The real bsky.app in a side panel, signed in with your own account in its own storage jar. Following is your timeline; Discover needs no sign-in for browsing.</p>
+    <div class="row"><label for="setBlueskyFeedTab">Show Bluesky feed button</label><input type="checkbox" id="setBlueskyFeedTab" checked></div>
+    <div class="row"><label for="setBlueskyFeedMode">Bluesky opens on</label><select id="setBlueskyFeedMode"><option value="following">Following</option><option value="foryou">Discover</option><option value="keep">Whatever Bluesky last showed</option></select></div>
+    <div class="row"><label for="setBlueskyFeedTheme">Bluesky appearance <small class="set-hint">Stored preference; Bluesky keeps its own account theme.</small></label><select id="setBlueskyFeedTheme"><option value="auto">Follow Deck</option><option value="dark">Dark</option><option value="light">Light</option></select></div>
+    <div class="row"><label for="setBlueskyFeedCompact">Compact Bluesky layout <small class="set-hint">Hides Bluesky's navigation column so posts use the full width.</small></label><input type="checkbox" id="setBlueskyFeedCompact" checked></div>
+    <div class="row set-info"><span class="hint" id="blueskyFeedState">Open the Bluesky feed to use your own account.</span><span class="set-actions"><button type="button" class="pin-btn" id="BlueskyFeedOpenBtn">Open Bluesky feed</button><button type="button" class="pin-btn" id="BlueskyFeedSignOutBtn">Sign out of Bluesky</button></span></div>
+
+    <div class="set-sub">Custom streams (m3u8, mpd, files)</div>
+    <p class="hint">Paste any <code>.m3u8</code> / <code>.mpd</code> / <code>.mp4</code> / <code>.mkv</code> / <code>.webm</code> / <code>.mp3</code> link (or a <code>file://</code> path) and it plays in Deck’s native player. Sites that check the Referer / User-Agent need a rule — one per line: <code>host | Header: value | Header: value</code> (e.g. <code>*.example.com | Referer: https://example.com/</code>; <code>*</code> = every host). A Kodi-style suffix works too: <code>https://…/live.m3u8|Referer=https://example.com/&amp;User-Agent=Foo</code>.</p>
+    <label for="dirHeaderRules">Header rules</label>
+    <textarea id="dirHeaderRules" rows="4" spellcheck="false" placeholder="*.example.com | Referer: https://example.com/ | User-Agent: Mozilla/5.0 …" style="width:100%;font-family:var(--font-mono);font-size:calc(13px * var(--font-scale, 1))"></textarea>
+    <div class="row set-info"><span class="hint">Applies instantly. Folders, network shares, DLNA and podcasts: More ▸ Media sources / Podcasts.</span><button type="button" class="pin-btn" id="dirHeaderTest">Test a URL…</button></div>
+
+    <div class="set-sub">Any web page</div>
+    <p class="hint">Links to sites Deck doesn’t know are read for a video or audio file. If none is listed, Deck can load the page in a hidden, muted window and catch the stream its player requests. yt-dlp (free, open source, about 18 MB from github.com/yt-dlp) adds dedicated support for 1,800+ sites. DRM services (Netflix, Prime, Disney+) can’t play outside their site.</p>
+    <div class="row set-info"><span class="hint" id="ytdlpState">yt-dlp: checking…</span><span class="set-actions"><button type="button" class="pin-btn" id="ytdlpInstallBtn">Install</button><button type="button" class="pin-btn" id="ytdlpUpdateBtn">Update</button><button type="button" class="pin-btn" id="ytdlpRemoveBtn">Remove</button></span></div>
+    <div class="row"><label for="webYtdlpOn">Use yt-dlp for unknown sites <small class="set-hint">When installed.</small></label><input type="checkbox" id="webYtdlpOn" checked></div>
+    <div class="row"><label for="webSniffOn">Load pages to find their stream <small class="set-hint">Up to 25 s per link, nothing is shown or played aloud.</small></label><input type="checkbox" id="webSniffOn" checked></div>
+
+    <div class="settings-section">Library</div>
+    <div class="row"><label for="setWatchedPct">Count a video as fully watched at</label><input type="number" id="setWatchedPct" min="50" max="100" step="1" value="95"><span class="hint">% (50–100)</span></div>
+    <p class="hint">Per video / VOD: right-click it ▸ <i>Finish threshold…</i> to set when it counts as watched (overrides this setting).</p>
+    <div class="set-sub">Watched video rules by section</div>
+    <div class="row"><label for="setHideWatched">Up Next — hide fully watched videos <small class="set-hint">Applies only to Up Next recommendations.</small></label><input type="checkbox" id="setHideWatched" checked></div>
+    <div class="row"><label for="setHideWatchedVod">VOD browser — hide fully watched videos <small class="set-hint">Applies only to the VOD browser.</small></label><input type="checkbox" id="setHideWatchedVod" checked></div>
+    <div class="row"><label for="setQueueAutoRm">Media library — remove fully watched videos <small class="set-hint">Automatically removes finished items from the Media library after playback moves on.</small></label><input type="checkbox" id="setQueueAutoRm" checked></div>
+    <div class="row"><label for="setPlayQueueAutoRm">Media queue — remove fully watched videos <small class="set-hint">Automatically removes finished items from the manual Media queue after playback moves on.</small></label><input type="checkbox" id="setPlayQueueAutoRm" checked></div>
+    <div class="row"><label for="setShowShorts">Show YouTube Shorts <small class="set-hint">In Up Next, new-video badges and the VOD browser.</small></label><input type="checkbox" id="setShowShorts"></div>
+    <div class="row"><label for="setRememberChannels">Remember channels I watch <small class="set-hint">Suggest their videos in Up Next.</small></label><input type="checkbox" id="setRememberChannels" checked></div>
+    <div class="row set-info"><span class="hint" id="setChannelsInfo"></span><button type="button" class="pin-btn" id="setForgetChannels">Forget remembered channels</button></div>
+    <div class="row"><label for="setManualQueue">Manual library only <small class="set-hint">Nothing fills the Media library except you — overrides Smart fill, Binge mode and upload auto-add.</small></label><input type="checkbox" id="setManualQueue" checked></div>
+    <div class="row"><label for="setSmartFill">Smart library fill <small class="set-hint">When the Media library runs low, auto-add fresh videos from your most-watched channels (infinite radio).</small></label><input type="checkbox" id="setSmartFill" checked></div>
+    <div class="row"><label for="setAutoQueueUploads">Auto-add new uploads from favorites <small class="set-hint">Checks favorites every minute and adds new YouTube uploads to the Media library; Manual library only must be off.</small></label><input type="checkbox" id="setAutoQueueUploads"></div>
+    <div class="row"><label for="setArrivals">Add watched-folder newcomers to “New arrivals” <small class="set-hint">The playlist too, not just the Media library.</small></label><input type="checkbox" id="setArrivals" checked></div>
+    <div class="row"><label for="setRatings">Show like / dislike ratings on thumbnails <small class="set-hint">YouTube, via Return YouTube Dislike.</small></label><input type="checkbox" id="setRatings" checked></div>
+
+    <div class="set-sub">Offline library</div>
+    <div class="row"><label for="setOfflineAuto">Delete downloads after watching <small class="set-hint">Unless you marked them Kept.</small></label><input type="checkbox" id="setOfflineAuto"></div>
+    <div class="row set-info"><span class="hint">Finished VODs and audio on this machine play without a connection. More ▸ Offline library manages files.</span><button type="button" class="pin-btn" id="offlineOpenBtn">Open library…</button></div>
+
+    <div class="settings-section">Layout &amp; behavior</div>
+    <label for="setLayoutStyle">Layout style</label>
+    <select id="setLayoutStyle">
+      <option value="default">Default</option>
+      <option value="compact">Compact broadcast desk</option>
+    </select>
+    <div class="row"><label for="setSlotArrange">Slot arrangement <small class="set-hint">For portrait monitors: vertical stack or sidebar.</small></label><select id="setSlotArrange"><option value="grid">Grid</option><option value="stack">Vertical stack</option><option value="sidebar">Sidebar (one big + the rest)</option></select></div>
+    <label for="setChatSnap">Chat position</label>
+    <select id="setChatSnap">
+      <option value="right">Right</option>
+      <option value="left">Left</option>
+      <option value="bottom">Bottom</option>
+    </select>
+    <label for="setChatMode">Chat panel style</label>
+    <select id="setChatMode">
+      <option value="side">Side panel</option>
+      <option value="overlay">Overlay on video</option>
+    </select>
+    <div class="row"><label for="setTouchMode">Touch mode <small class="set-hint">Bigger buttons and targets for tablets and touch screens.</small></label><select id="setTouchMode"><option value="auto">Auto (touch screens)</option><option value="on">On</option><option value="off">Off</option></select></div>
+    <div class="row"><label for="setGestures">Mouse and touch gestures <small class="set-hint">Right-drag on a slot.</small></label><input type="checkbox" id="setGestures" checked></div>
+    <div class="row"><label for="setSlotTpl">New slots use the saved slot template <small class="set-hint">Speed, volume and zoom.</small></label><input type="checkbox" id="setSlotTpl" checked></div>
+    <div class="row"><label for="setAudioFocus">Audio focus rule <small class="set-hint">Applies when switching slots.</small></label><select id="setAudioFocus"><option value="off">Off</option><option value="solo">Solo active slot (mute the rest)</option><option value="duck">Duck other slots to 30%</option></select></div>
+    <div class="row"><label for="setMidi">MIDI controller for slot mute / solo <small class="set-hint">Notes → mute slots 1–9; +16 → solo.</small></label><input type="checkbox" id="setMidi"></div>
+    <div class="row" data-dep="setMidi"><label for="setMidiBase">MIDI base note <small class="set-hint" id="midiStatus"></small></label><input type="number" id="setMidiBase" min="0" max="100" value="36"><span class="hint">36 = C2</span></div>
+    <div class="set-sub">Window</div>
+    <div class="row"><label for="setRememberBounds">Remember window position &amp; size per layout preset</label><input type="checkbox" id="setRememberBounds" checked></div>
+    <div class="row set-info">
+      <span class="hint">Move the window</span>
+      <span class="set-actions"><button type="button" class="pin-btn" id="setSnapLeft">Snap left</button><button type="button" class="pin-btn" id="setSnapRight">Snap right</button><button type="button" class="pin-btn" id="setSnapCenter">Center 80%</button><button type="button" class="pin-btn" id="setSnapRemember">Restore saved</button><button type="button" class="pin-btn" id="setSnapSave">Remember this position</button></span>
+    </div>
+
+    <div class="settings-section">Appearance</div>
+    <label for="setTheme">Theme <small class="set-hint">140+ themes. Theme gallery previews them; Theme editor makes your own.</small></label>
+    <select id="setTheme">
+      <option value="default">Default</option>
+      <option value="midnight">Midnight</option>
+      <option value="ember">Ember</option>
+      <option value="forest">Forest</option>
+      <option value="mono">Mono</option>
+      <option value="slate">Slate</option>
+      <option value="sunset">Sunset</option>
+      <option value="ocean">Ocean</option>
+      <option value="rose">Rose</option>
+      <option value="day">Day (light)</option>
+      <option value="paper">Paper (light)</option>
+    </select>
+    <label for="setThemeAuto">Auto day / night theme</label>
+    <select id="setThemeAuto">
+      <option value="off">Off — use the theme above</option>
+      <option value="time">By time of day (07:00 → 19:00)</option>
+      <option value="system">Follow system light/dark</option>
+    </select>
+    <div class="row set-row" data-dep="setThemeAuto"><label for="setThemeDay">Day theme</label><select id="setThemeDay">
+      <option value="day">Day (light)</option>
+      <option value="paper">Paper (light)</option>
+      <option value="default">Default</option>
+      <option value="mono">Mono</option>
+    </select></div>
+    <div class="row set-row" data-dep="setThemeAuto"><label for="setThemeNight">Night theme</label><select id="setThemeNight">
+      <option value="default">Default</option>
+      <option value="midnight">Midnight</option>
+      <option value="ember">Ember</option>
+      <option value="forest">Forest</option>
+      <option value="mono">Mono</option>
+      <option value="slate">Slate</option>
+      <option value="sunset">Sunset</option>
+      <option value="ocean">Ocean</option>
+      <option value="rose">Rose</option>
+    </select></div>
+    <div class="row"><label for="setAccent">Accent color <small class="set-hint">Tints focus rings, active slots, sliders and the tally glow. Each theme brings a matching accent.</small></label>
+      <input type="color" id="setAccent" value="#ffb64a" data-tip="Accent color — tints focus rings, the active slot and sliders">
+      <span class="set-actions"><button type="button" class="pin-btn" id="setAccentReset">Reset</button><button type="button" class="pin-btn" id="themeGalleryBtn" title="Preview every theme, then save">Theme gallery…</button><button type="button" class="pin-btn" id="themeEditorBtn" title="Make your own theme, or edit one of yours">Theme editor…</button></span>
+    </div>
+    <div class="row"><label for="setContrast">High contrast</label><input type="checkbox" id="setContrast"></div>
+    <label for="setScale">UI scale</label>
+    <select id="setScale"><option value="0.9">90%</option><option value="1">100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option></select>
+    <label for="setFontScale">Font size <small class="set-hint">Independent of UI scale.</small></label>
+    <select id="setFontScale">
+      <option value="0.85">85%</option>
+      <option value="0.92">92%</option>
+      <option value="1">100%</option>
+      <option value="1.1">110%</option>
+      <option value="1.2">120%</option>
+      <option value="1.35">135%</option>
+    </select>
+    <label for="setUiFont">UI font <small class="set-hint">Previews right away. Save keeps it; Cancel restores your font.</small></label>
+    <select id="setUiFont"><option value="">Default (Inter / Segoe UI)</option></select>
+    <label for="setDensity">Density <small class="set-hint">For small windows.</small></label>
+    <select id="setDensity">
+      <option value="comfortable">Comfortable</option>
+      <option value="compact">Compact</option>
+      <option value="ultra">Ultra compact</option>
+      <option value="auto">Auto (compact under 1000px)</option>
+    </select>
+    <label for="setListDensity">List density <small class="set-hint">Favorites, Media library and history.</small></label>
+    <select id="setListDensity">
+      <option value="comfortable">Comfortable</option>
+      <option value="compact">Compact</option>
+    </select>
+
+    <div class="settings-section">Animations</div>
+    <p class="hint">How windows, menus, dialogs, toasts and slot chrome enter and leave. Slide in / out is the default; changes preview immediately and Save keeps them.</p>
+
+    <div class="settings-section">Chat</div>
+
+    <div class="settings-section">Video filters</div>
+    <p class="hint">Blocked channels and words never appear in Up Next, the VOD browser, the live dashboard or suggestions. Your Media library, Media queue, history and explicit search results are untouched.</p>
+    <label for="setBlockChannels">Blocked channels <small class="set-hint">One per line — channel link, @handle, id or name.</small></label>
+    <textarea id="setBlockChannels" rows="3" spellcheck="false" placeholder="e.g. https://www.youtube.com/@SomeChannel&#10;@somehandle" style="width:100%;font-family:var(--font-mono);font-size:calc(13px * var(--font-scale, 1))"></textarea>
+    <label for="setBlockKeywords">Blocked words <small class="set-hint">Comma-separated, matched against video titles.</small></label>
+    <input type="text" id="setBlockKeywords" placeholder="e.g. crypto, prank, giveaway" autocomplete="off">
+    <label>Blocked videos <small class="set-hint">Added from any right-click menu. Exact video or title.</small></label>
+    <div class="ev-list" id="setBlockVideos"></div>
+
+    <div class="settings-section">Notifications</div>
+    <div class="row"><label for="setNotifyLive">Notify when favorites go live</label><input type="checkbox" id="setNotifyLive"></div>
+    <div class="row"><label for="setNotifyDeck">Deck notifications <small class="set-hint">In-app live/mention toasts plus the floating Deck pop-up. Pop-ups wait while Deck is minimized or hidden, then appear when Deck is focused again.</small></label><input type="checkbox" id="setNotifyDeck" checked></div>
+    <div class="row"><label for="setNotifySystem">Windows notifications <small class="set-hint">Native notifications in the Windows notification center. Windows controls their position and timing.</small></label><input type="checkbox" id="setNotifySystem"></div>
+    <div class="row set-info"><span class="hint">Both can be on at once, or one alone; both off means no live/mention alerts. Deck uses the position below, Windows uses the Windows setting.</span><button type="button" class="pin-btn" id="notificationTestBtn">Test notification</button></div>
+    <div class="row"><label for="setNotifPosition">Deck notification position</label><select id="setNotifPosition"><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option><option value="top-right">Top right</option><option value="top-left">Top left</option><option value="bottom-center">Bottom center</option><option value="top-center">Top center</option></select></div>
+    <div class="row"><label for="setToastSecs">In-app toast duration <small class="set-hint">Deck's own slide-in messages. Errors and action buttons stay a little longer.</small></label><input type="number" id="setToastSecs" min="1" max="60" value="5"><span class="hint">seconds</span></div>
+    <div class="row"><label for="setPopupSecs">Deck pop-up duration <small class="set-hint">Live and mention alerts. Paused while hovered.</small></label><input type="number" id="setPopupSecs" min="1" max="120" value="10"><span class="hint">seconds</span></div>
+    <div class="row set-quiet">
+      <label for="setNotifQuiet">Quiet hours <small class="set-hint">No live or mention toasts during these hours.</small></label>
+      <span class="set-inline" data-dep="setNotifQuiet"><input type="time" id="setQuietFrom" value="23:00" aria-label="Quiet hours from"><span class="set-inline-sep">to</span><input type="time" id="setQuietTo" value="07:00" aria-label="Quiet hours to"></span>
+      <input type="checkbox" id="setNotifQuiet">
+    </div>
+    <div class="row set-info"><span class="hint">Per-channel overrides always win over quiet hours.</span><button type="button" class="pin-btn" id="notifMutedBtn">Muted channels…</button></div>
+    <p class="hint">Live toasts have <strong>Watch now / Queue</strong> buttons.</p>
+
+    <div class="settings-section">Accounts</div>
+    <p class="hint">Connect accounts (OAuth) to import follows and send chat on Twitch, YouTube, Kick and Spotify. Each platform needs an app ID from its developer console — open “How to set up” for the steps.</p>
+    <div class="set-sub">Twitch</div>
+    <div class="row set-row set-row-wide"><label for="setTwitch">Client ID <small class="set-hint">Also powers LIVE badges on favorites. Chat does not need it.</small></label><input type="text" id="setTwitch" placeholder="from dev.twitch.tv/console" autocomplete="off"></div>
+    <div class="row set-row set-row-wide"><label for="setTwitchSecret">Client secret <small class="set-hint">Optional with PKCE.</small></label><input type="password" id="setTwitchSecret" placeholder="Optional" autocomplete="off"></div>
+    <div class="row set-oauth">
+      <span id="twitchOAuthStatus" class="oauth-pill"></span>
+      <span class="set-actions"><button type="button" class="pin-btn" id="btnTwitchImport">Import follows</button><button type="button" class="pin-btn" id="btnTwitchDisconnect">Disconnect</button><button type="button" class="pin-btn primary" id="btnTwitchConnect">Connect Twitch</button></span>
+    </div>
+    <details class="set-howto"><summary>How to set up</summary>
+      <p class="hint">Create an app at <strong>https://dev.twitch.tv/console</strong> → copy its Client ID. If a redirect URL is required, use any placeholder (e.g. <code>https://localhost</code>); Client Type <strong>Confidential</strong> or Public. <span id="twitchRedirectHint" style="display:none"></span>Deck uses <strong>device code</strong> login — you enter a code at twitch.tv/activate. Stream chat does not need an API key — it uses Twitch’s embed. Sending chat needs the <code>user:write:chat</code> scope: if you connected before this update, Disconnect then Connect again.</p>
+    </details>
+    <div class="set-sub">YouTube</div>
+    <div class="row set-row set-row-wide"><label for="setYoutube">Data API key <small class="set-hint">Optional — only for public LIVE checks, not for importing subscriptions.</small></label><input type="password" id="setYoutube" placeholder="from Google Cloud Console" autocomplete="off"></div>
+    <div class="row set-row set-row-wide"><label for="setYtClientId">OAuth client ID</label><input type="text" id="setYtClientId" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off"></div>
+    <div class="row set-row set-row-wide"><label for="setYtClientSecret">OAuth client secret <small class="set-hint">Usually required.</small></label><input type="password" id="setYtClientSecret" placeholder="Client secret" autocomplete="off"></div>
+    <div class="row set-oauth">
+      <span id="ytOAuthStatus" class="oauth-pill"></span>
+      <span class="set-actions"><button type="button" class="pin-btn" id="btnYtImport">Import subscriptions</button><button type="button" class="pin-btn" id="btnYtDisconnect">Disconnect</button><button type="button" class="pin-btn primary" id="btnYtConnect">Connect YouTube</button></span>
+    </div>
+    <details class="set-howto"><summary>How to set up</summary>
+      <p class="hint">Create an OAuth client (Desktop app) · redirect <code id="ytRedirectHint">http://localhost:19234/oauth/youtube/callback</code> · enable YouTube Data API v3.
+      <strong>If you see “Access blocked / not completed verification”</strong>: Google Cloud → OAuth consent screen → <strong>Test users</strong> → add your Gmail (the account you sign in with). Publishing the app is optional for personal use. Sending chat needs the <code>youtube.force-ssl</code> scope: if you connected before this update, Disconnect then Connect again.</p>
+    </details>
+    <div class="set-sub">Spotify</div>
+    <div class="row set-row set-row-wide"><label for="setSpotifyId">Client ID <small class="set-hint">Makes Deck a remote for Spotify (Web API).</small></label><input type="text" id="setSpotifyId" placeholder="from developer.spotify.com" autocomplete="off"></div>
+    <div class="row set-row set-row-wide"><label for="setSpotifySecret">Client secret <small class="set-hint">Optional with PKCE.</small></label><input type="password" id="setSpotifySecret" placeholder="Usually not required" autocomplete="off"></div>
+    <div class="row set-oauth">
+      <span id="spOAuthStatus" class="oauth-pill"></span>
+      <span class="set-actions"><button type="button" class="pin-btn" id="btnSpDisconnect">Disconnect</button><button type="button" class="pin-btn primary" id="btnSpConnect">Connect Spotify</button></span>
+    </div>
+    <details class="set-howto"><summary>How to set up</summary>
+      <p class="hint">Spotify Dashboard → Create app → redirect <code id="spRedirectHint">http://127.0.0.1:19234/oauth/spotify/callback</code> (loopback ports are flexible). Connect once: Deck becomes a <strong>remote for Spotify on your phone / desktop / web player</strong> — native transport, real now-playing, playlist import. Full-track API control needs <strong>Premium</strong> (Deck reads your plan and says so).</p>
+    </details>
+    <div class="row"><label for="setSpotifyAudioOnly">Spotify audio-only <small class="set-hint">Compact height, good as background.</small></label><input type="checkbox" id="setSpotifyAudioOnly"></div>
+    <p class="hint">Spotify embeds play <strong>full tracks only when logged into Spotify inside the embed</strong> (click the Spotify logo / login in the player). Client ID/Secret do not unlock full tracks by themselves.
+    Use a second slot for Spotify audio while video plays in slot 1 — or turn on <strong>Spotify audio-only</strong> above to shrink the player.</p>
+    <div class="set-sub">Kick</div>
+    <div class="row set-row set-row-wide"><label for="setKickClientId">Client ID <small class="set-hint">From kick.com/settings/developer. Powers native Kick chat sending and account connection.</small></label><input type="text" id="setKickClientId" placeholder="from kick.com/settings/developer" autocomplete="off"></div>
+    <div class="row set-row set-row-wide"><label for="setKickClientSecret">Client secret <small class="set-hint">Required by Kick OAuth 2.1.</small></label><input type="password" id="setKickClientSecret" placeholder="Client secret" autocomplete="off"></div>
+    <div class="row set-oauth">
+      <span id="kickOAuthStatus" class="oauth-pill"></span>
+      <span class="set-actions"><button type="button" class="pin-btn" id="btnKickImport">Import follows</button><button type="button" class="pin-btn" id="btnKickDisconnect">Disconnect</button><button type="button" class="pin-btn primary" id="btnKickConnect">Connect Kick</button></span>
+    </div>
+    <details class="set-howto"><summary>How to set up</summary>
+      <p class="hint">Enable 2FA on your Kick account → open <strong>https://kick.com/settings/developer</strong> → Create App → redirect <code id="kickRedirectHint">http://127.0.0.1:19234/oauth/kick/callback</code> → enable scopes <code>user:read</code>, <code>channel:read</code> and <code>chat:write</code> → copy the Client ID and Client secret above, then click <strong>Connect Kick</strong>. Deck uses OAuth 2.1 with PKCE. Importing followed Kick channels uses your Kick sign-in in Deck (if you aren’t signed in yet, Import follows opens Kick sign-in first).</p>
+    </details>
+
+    <div class="settings-section">Integrations</div>
+    <div class="row" style="flex-wrap:wrap;gap:6px">
+      <button type="button" class="pin-btn" id="obsOpenBtn">OBS WebSocket…</button>
+      <button type="button" class="pin-btn" id="engOpenBtn">Search engines…</button>
+      <button type="button" class="pin-btn" id="prfOpenBtn">Time / location profiles…</button>
+    </div>
+    <p class="hint">OBS: scenes follow the active slot. Search engines add rows to Ctrl+K. Profiles switch walls by time or network.</p>
+
+    <div class="settings-section">AI</div>
+    <div class="row">
+      <label for="aiProvider">Provider <small class="set-hint" id="aiProviderHint"></small></label>
+      <select id="aiProvider"></select>
+      <span class="set-actions"><button type="button" class="pin-btn" id="aiGetKey">Get a key</button></span>
+    </div>
+    <div class="row set-info">
+      <label>Saved keys <small class="set-hint" id="aiCliStatus"></small></label>
+      <span class="set-hint" id="aiSavedKeys">None yet</span>
+      <span class="set-actions"><button type="button" class="pin-btn" id="aiImportCli" title="Imports the API keys stored by the OpenCode CLI on this machine: OpenCode Go, OpenCode Zen, OpenRouter and any other provider it knows.">Import from OpenCode CLI</button></span>
+    </div>
+    <div class="row"><label for="aiKey">API key <small class="set-hint">For the provider above. Stored only on this machine.</small></label><input type="password" id="aiKey" placeholder="Paste key" autocomplete="off"><span class="set-actions"><button type="button" class="pin-btn" id="aiKeyShow" aria-pressed="false">Show</button><button type="button" class="pin-btn" id="aiKeyClear">Remove</button></span></div>
+    <div class="row"><label for="aiBase">Endpoint base URL</label><input type="text" id="aiBase" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false"></div>
+    <div class="row"><label for="aiModel">Model <small class="set-hint" id="aiTestStatus" role="status" aria-live="polite"></small></label><select id="aiModel"></select><span class="set-actions"><button type="button" class="pin-btn" id="aiModelsRefresh">Refresh models</button><button type="button" class="pin-btn" id="aiTest">Test</button></span></div>
+    <div class="row"><label for="aiReason">Reasoning effort <small class="set-hint" id="aiReasonHint">For reasoning models. Auto keeps the model default.</small></label><select id="aiReason"><option value="">Auto (model default)</option><option value="none">None</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option></select></div>
+    <div class="row"><label for="setAiAutoChap">Auto-create AI chapters <small class="set-hint">When YouTube has none. Needs the key and model above.</small></label><input type="checkbox" id="setAiAutoChap"></div>
+    <div class="row"><label for="setAiChapMinMode">Preferred AI chapter length <small class="set-hint" id="setAiChapMinHint">Topic shifts only keeps every topic as its own chapter. A share or a fixed length groups closely related topics into chapters about that long; a real topic change still starts a new one.</small></label><select id="setAiChapMinMode"><option value="topics">Topic shifts only</option><option value="percent">Share of the video</option><option value="minutes">Minutes</option></select><span class="set-actions"><label class="set-inline" id="setAiChapMinPctWrap" hidden><input type="number" id="setAiChapMinPct" min="1" max="50" step="1" value="15" aria-label="Preferred chapter length as a percent of the video"> %</label><label class="set-inline" id="setAiChapMinMinsWrap" hidden><input type="number" id="setAiChapMinMins" min="0.5" max="60" step="0.5" value="3" aria-label="Preferred chapter length in minutes"> min</label></span></div>
+    <div class="row"><label for="setAiFeatures">Use AI across the app <small class="set-hint">Master switch for the AI features below. They only run once the key and model above are set; each sends what it needs (channel names, titles, watch summary) to your provider.</small></label><input type="checkbox" id="setAiFeatures" checked></div>
+    <div class="row ai-sub"><label for="setAiLivePred">AI live-time predictions <small class="set-hint">When your channels go live next — schedule list, chips, hover cards, “Next live” sort.</small></label><input type="checkbox" id="setAiLivePred" checked></div>
+    <div class="row ai-sub"><label for="setAiLiveTitles">Read stream titles for schedule announcements <small class="set-hint">Past titles and Twitch offline titles (“no stream tomorrow”, “back Monday 8pm”) adjust the predictions.</small></label><input type="checkbox" id="setAiLiveTitles" checked></div>
+    <div class="row ai-sub"><label for="setAiAlerts">AI go-live alerts <small class="set-hint">Desktop notifications only for streams you’re likely to care about; the rest show quietly in the app. Channels set to always notify are never quieted.</small></label><input type="checkbox" id="setAiAlerts" checked></div>
+    <div class="row ai-sub"><label for="setAiQueue">AI library picks <small class="set-hint">Smart fill picks the best 3 from a wider pool; new-upload auto-add skips uploads you’re unlikely to want.</small></label><input type="checkbox" id="setAiQueue" checked></div>
+    <div class="row ai-sub"><label for="setAiQueueMem">AI remembers library removals <small class="set-hint" id="setAiQueueMemHint">Videos you take out of the Media library before finishing them are remembered here.</small></label><input type="checkbox" id="setAiQueueMem" checked><span class="set-actions"><button type="button" class="pin-btn" id="setAiQueueMemManage" style="display:none">Manage…</button></span></div>
+    <div class="row ai-sub" style="margin-left:22px"><label for="setAiQueueMemUse">AI uses remembered removals when auto-adding <small class="set-hint" id="setAiQueueMemUseHint">Smart fill, auto-add and new uploads skip those videos and close matches.</small></label><input type="checkbox" id="setAiQueueMemUse" checked></div>
+    <div class="row ai-sub"><label for="setAiVision">Send artwork with AI requests <small class="set-hint">Attaches video thumbnails and channel art so the model can see what it is judging. Uses more tokens; a model without image input falls back to text automatically.</small></label><input type="checkbox" id="setAiVision" checked></div>
+    <div class="row ai-sub"><label for="setAiHome">AI home shelf <small class="set-hint">Orders “Popular live” in the empty slot by what you watch.</small></label><input type="checkbox" id="setAiHome" checked></div>
+    <div class="row ai-sub"><label for="setAiSearch">AI library search <small class="set-hint">Type a request in plain English in the library search and press Enter (start with ? to force it).</small></label><input type="checkbox" id="setAiSearch" checked></div>
+    <div class="row ai-sub"><label for="setAiDigest">AI weekly digest <small class="set-hint">A short summary of your week at the top of History &amp; stats, written once a week.</small></label><input type="checkbox" id="setAiDigest" checked></div>
+    <div class="row"><label for="setAiTopicDepth">AI topic group levels <small class="set-hint">How deep AI grouping goes in the Media library, lists and History. Episodes never get their own group.</small></label><select id="setAiTopicDepth"><option value="1">1 · broad topics only</option><option value="2">2 · topic › subject</option><option value="3">3 levels</option><option value="4">4 levels</option><option value="5">5 · most specific</option></select></div>
+    <div class="row"><label for="setAiTopicRestore">Removed AI groupings <small class="set-hint" id="setAiTopicRemovedHint">None removed. Use × on a topic header to remove a grouping.</small></label><span class="set-actions"><button type="button" class="pin-btn" id="setAiTopicRestore">Restore all</button></span></div>
+    <div class="row"><label for="setTrProvider">Chat translation provider <small class="set-hint">Google's free endpoint, or your AI provider above (needs key + model).</small></label><select id="setTrProvider"><option value="google">Google (free, built in)</option><option value="ai">My AI provider</option></select></div>
+    <div class="row"><label for="setTrLang">Chat translation language <small class="set-hint">Target language for chat translation.</small></label><select id="setTrLang"><option value="en">English</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ru">Russian</option><option value="hi">Hindi</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="zh-CN">Chinese (Simplified)</option><option value="ar">Arabic</option><option value="tr">Turkish</option><option value="nl">Dutch</option></select></div>
+
+    <div class="settings-section">Screenshots &amp; recordings</div>
+    <div class="row"><label for="setAskSave" title="Shows the Windows Save dialog for every screenshot, recording and clip. Off: they save straight into the folder below.">Ask where to save each file <small class="set-hint">Screenshots, recordings and clips.</small></label><input type="checkbox" id="setAskSave" checked></div>
+    <div class="row">
+      <label for="setMediaDir">Save folder</label>
+      <input type="text" id="setMediaDir" readonly placeholder="Downloads/Deck Recordings" title="Where files go when Deck doesn’t ask (and where the Save dialog starts the first time)" autocomplete="off">
+      <button type="button" class="pin-btn" id="mediaDirBtn">Choose folder…</button>
+    </div>
+    <p class="hint">With asking on, the Save dialog opens in the last folder you picked. With it off, screenshots (PNG) and recordings save straight into this folder. Recordings capture the stream window only.</p>
+    <div class="row"><label for="setRecCodec">Recording codec <small class="set-hint">H.264 uses the GPU encoder on Windows when available.</small></label><select id="setRecCodec"><option value="auto">Auto (prefer H.264)</option><option value="h264">H.264 / MP4 only</option><option value="vp9">VP9 / WebM only</option><option value="vp8">VP8 / WebM only</option></select></div>
+
+    <div class="settings-section">Automation</div>
+    <div class="set-sub">Go-live rules</div>
+    <p class="hint">When a channel goes live and its game and viewer count match, open it in a slot and show a toast. Leave the channel empty to watch every favorite on that platform (e.g. <i>game = Chess, 5000+ viewers → slot 2</i>). Checked about once a minute.</p>
+    <div id="rulesList"></div>
+    <div class="row rule-builder">
+      <select id="rulePlatform" aria-label="Platform"><option value="any">Any platform</option><option value="kick">Kick</option><option value="twitch" selected>Twitch</option><option value="youtube">YouTube</option></select>
+      <input type="text" id="ruleChannel" placeholder="Channel (empty = any)" aria-label="Channel" title="Channel name or link — leave empty to match any favorite on that platform. YouTube rules need the channel link." autocomplete="off">
+      <input type="text" id="ruleGame" placeholder="Game contains…" aria-label="Game contains" title="Optional — only fires when the game / category contains this text" autocomplete="off">
+      <input type="number" id="ruleViewers" placeholder="Min viewers" aria-label="Minimum viewers" min="0" step="100" title="Optional — only fires above this many viewers">
+      <select id="ruleSlot" aria-label="Slot"><option value="1">Slot 1</option><option value="2">Slot 2</option><option value="3">Slot 3</option><option value="4">Slot 4</option><option value="5">Slot 5</option><option value="6">Slot 6</option><option value="7">Slot 7</option><option value="8">Slot 8</option><option value="9">Slot 9</option></select>
+      <button type="button" class="pin-btn primary" id="ruleAddBtn">Add rule</button>
+      <label class="rule-ow"><input type="checkbox" id="ruleOverwrite" aria-label="Replace what's playing"> Replace what's playing</label>
+    </div>
+    <div class="row set-info">
+      <span class="hint" id="rulesStatus"></span>
+      <button type="button" class="pin-btn" id="rulesRunBtn">Run rules now</button>
+    </div>
+    <div class="set-sub">Automatic actions</div>
+    <div class="row"><label for="setAutoTheater">Theater mode when one favorite is live <small class="set-hint">Only when exactly one favorite is live and nothing else is playing.</small></label><input type="checkbox" id="setAutoTheater"></div>
+    <div class="row"><label for="setHighlights">Auto-highlights <small class="set-hint">When chat spikes, save the moment (needs the clip buffer armed on that slot).</small></label><input type="checkbox" id="setHighlights"></div>
+    <div class="row"><label for="setBtPause">Pause VODs when headphones unplug or the screen locks <small class="set-hint">Live keeps playing.</small></label><input type="checkbox" id="setBtPause" checked></div>
+    <div class="row"><label for="setIdleMin">Pause VODs and local files when idle <small class="set-hint">After this long without input. Live keeps playing.</small></label><select id="setIdleMin"><option value="0">Never</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select></div>
+    <div class="row"><label for="setSlotSleep">Put paused videos to sleep <small class="set-hint">Frees memory. The slot shows a poster; one click resumes where you were.</small></label><select id="setSlotSleep"><option value="0">Never</option><option value="10">After 10 minutes</option><option value="20">After 20 minutes</option><option value="60">After 1 hour</option></select></div>
+    <div class="row"><label for="setIdleSleep">Sleep every slot when idle <small class="set-hint">Automatic sleep timer: pauses + mutes all slots after this long without input. Live is included — sleep means sleep.</small></label><select id="setIdleSleep"><option value="0">Never</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option></select></div>
+    <div class="row"><label for="setOvernightOn">Overnight library jobs <small class="set-hint">Auto-tags + AI chapters over the whole library, around the time below.</small></label><input type="checkbox" id="setOvernightOn"></div>
+    <div class="row set-row" data-dep="setOvernightOn"><label for="setOvernightAt">Run around</label><input type="time" id="setOvernightAt" value="02:00"></div>
+
+    <div class="settings-section">Ads</div>
+    <div class="row"><label for="setAdMute">Mute ads in the Twitch and YouTube players <small class="set-hint">Sound comes back when the ad ends.</small></label><input type="checkbox" id="setAdMute" checked></div>
+    <div class="row"><label for="setAdVol">Ad volume instead of full mute <small class="set-hint">100 = your normal volume (no change); lower = quieter ads, content untouched.</small></label><input type="number" id="setAdVol" min="0" max="100" step="1" value="100"><span class="hint">%</span></div>
+    <div class="row"><label for="setAdBgMute">Keep background slots muted after their ad <small class="set-hint">The active slot is never touched.</small></label><input type="checkbox" id="setAdBgMute"></div>
+    <label for="setAdTwitch">Twitch ad detection</label>
+    <select id="setAdTwitch"><option value="off">Off for Twitch</option><option value="normal" selected>Normal (ad label / countdown)</option><option value="sensitive">Sensitive (+ overlays and banners)</option><option value="aggressive">Aggressive (+ “commercial break” text)</option></select>
+    <label for="setAdYoutube">YouTube ad detection</label>
+    <select id="setAdYoutube"><option value="off">Off for YouTube</option><option value="normal" selected>Normal (player ad state)</option><option value="sensitive">Sensitive (+ ad overlays, skip button)</option><option value="aggressive">Aggressive (+ ad API and ad container)</option></select>
+    <label for="setAdDelay">Sound returns after the ad ends</label>
+    <select id="setAdDelay"><option value="0">Right away</option><option value="500" selected>After 0.5 s</option><option value="1500">After 1.5 s (ad pods)</option><option value="3000">After 3 s</option></select>
+    <div class="row set-info"><span class="hint">Muted ads show an AD badge on the slot. More sensitive levels catch more ads but can mute a moment too long.</span><button type="button" class="pin-btn" id="adHistoryBtn">Ad history…</button></div>
+
+    <div class="settings-section">Reliability</div>
+    <div class="row"><label for="setWatchdog">Health watchdog <small class="set-hint">Detect blocked / 404 slots.</small></label><input type="checkbox" id="setWatchdog" checked></div>
+    <div class="row" data-dep="setWatchdog"><label for="setWatchdogReload">Auto-reload a dead slot <small class="set-hint">Tries at most 3 times with backoff, then waits for you.</small></label><input type="checkbox" id="setWatchdogReload" checked></div>
+    <p class="hint">Twitch embed blocks, deleted videos and offline channels show a per-slot error card with <strong>Retry</strong>.</p>
+    <div class="row"><label for="setDecWatch">Decoder watchdog <small class="set-hint">Sustained dropped frames step a slot down in quality instead of freezing.</small></label><input type="checkbox" id="setDecWatch" checked></div>
+    <div class="row" data-dep="setDecWatch"><label for="setDecAudio">Allow audio-only as a last resort <small class="set-hint">HLS streams only.</small></label><input type="checkbox" id="setDecAudio"></div>
+    <div class="row set-info"><span class="hint" id="quarCount"></span><button type="button" class="pin-btn" id="quarOpenBtn">Quarantined URLs…</button></div>
+
+    <div class="settings-section">Updates &amp; diagnostics</div>
+    <label for="setUpdateChannel">Update channel</label>
+    <select id="setUpdateChannel"><option value="stable">Stable</option><option value="beta">Beta (pre-releases)</option></select>
+    <label for="setUpdateRepo">Update feed repo <small class="set-hint">owner/repo, optional</small></label>
+    <input type="text" id="setUpdateRepo" placeholder="e.g. you/deck" autocomplete="off">
+    <p class="hint">Beta includes pre-releases. The repo powers the update feed and changelog when the build isn't already pointed at one.</p>
+    <div class="row set-info">
+      <span class="hint">What changed, and what Deck logged.</span>
+      <span class="set-actions"><button type="button" class="pin-btn" id="changelogBtn">Changelog</button><button type="button" class="pin-btn" id="logViewerBtn">View logs</button></span>
+    </div>
+    <div class="row set-info"><span class="hint">Video players (hls.js / dash.js): auto-update weekly in the background.</span><span class="set-actions"><button type="button" class="pin-btn" id="playerCheckBtn">Check &amp; update…</button></span></div>
+    <div class="row"><label for="setPlayerAuto">Auto-update player versions <small class="set-hint">Weekly in the background — no manual downloads needed.</small></label><input type="checkbox" id="setPlayerAuto" checked></div>
+
+    <div class="settings-section">Backups</div>
+    <div class="row set-info">
+      <span class="hint">Backups hold favorites, presets, Media library, notes, resume positions and shortcuts.</span>
+      <span class="set-actions"><button type="button" class="pin-btn" id="backupImportBtn">Import backup…</button><button type="button" class="pin-btn" id="backupExportBtn">Export backup (JSON)</button></span>
+      <input type="file" id="backupFileInput" accept="application/json,.json" style="display:none">
+    </div>
+    <div class="row"><label for="setBackupLite">Privacy-lite backups <small class="set-hint">Exports exclude watch history, resume progress, the media library and local file paths.</small></label><input type="checkbox" id="setBackupLite"></div>
+
+    <div class="set-sub">Cloud sync (Supabase · free tier)</div>
+    <div class="cs-card" id="cloudSyncCard">
+      <div class="cs-head">
+        <div class="cs-head-left">
+          <span class="cs-pill" id="csStatusPill">Not set up</span>
+          <span class="hint" id="csStatusText">Link multiple laptops using your own free Supabase project with passphrase encryption.</span>
+        </div>
+        <button type="button" class="pin-btn" id="csSyncNowBtn" disabled>Sync now</button>
+      </div>
+      <div class="hint" id="csBandwidth">This month: ↑ 0 B · ↓ 0 B of 5 GB free cap</div>
+      <p class="hint cs-msg" id="csMessage" role="status" hidden></p>
+
+      <div class="cs-grid">
+        <div class="cs-field">
+          <label for="csUrl">Supabase Project URL</label>
+          <input type="url" id="csUrl" placeholder="https://xxxx.supabase.co" autocomplete="off">
+        </div>
+        <div class="cs-field">
+          <label for="csAnonKey">Supabase Anon / Publishable Key</label>
+          <input type="password" id="csAnonKey" placeholder="eyJhbGciOi…" autocomplete="off">
+        </div>
+      </div>
+      <div class="cs-actions">
+        <button type="button" class="pin-btn" id="csSaveProjectBtn">Save project</button>
+        <button type="button" class="pin-btn" id="csTestBtn">Test connection</button>
+        <button type="button" class="pin-btn" id="csCopySqlBtn">Copy SQL setup</button>
+      </div>
+
+      <div id="csAuthBox" hidden>
+        <div class="cs-grid">
+          <div class="cs-field">
+            <label for="csEmail">Email address</label>
+            <input type="email" id="csEmail" placeholder="you@example.com" autocomplete="email">
+          </div>
+          <div class="cs-field">
+            <label for="csPassword">Password (optional — avoids Supabase email rate limits)</label>
+            <input type="password" id="csPassword" placeholder="At least 6 characters" autocomplete="current-password">
+          </div>
+        </div>
+        <div class="cs-actions" style="margin-top:8px;">
+          <button type="button" class="pin-btn" id="csSendOtpBtn">Send 6-digit email code</button>
+          <button type="button" class="pin-btn" id="csPwSignInBtn">Sign in with password</button>
+          <button type="button" class="pin-btn" id="csPwSignUpBtn">Create account</button>
+          <button type="button" class="pin-btn" id="csGoogleBtn">Sign in with Google</button>
+        </div>
+        <div class="cs-actions" id="csOtpRow" style="margin-top:8px;" hidden>
+          <input type="text" id="csOtpCode" placeholder="6-digit code from email" inputmode="numeric" autocomplete="one-time-code" style="max-width:200px;">
+          <button type="button" class="pin-btn" id="csVerifyOtpBtn">Verify code</button>
+        </div>
+      </div>
+
+      <div class="cs-head" id="csSignedInBox" hidden>
+        <span class="hint">Signed in as <strong id="csSignedEmail"></strong></span>
+        <button type="button" class="pin-btn" id="csSignOutBtn">Sign out</button>
+      </div>
+
+      <div id="csVaultBox" hidden>
+        <div class="cs-field">
+          <label for="csPassphrase">Sync passphrase (encrypts all data &amp; API keys before upload — stored locally via Windows DPAPI)</label>
+          <input type="password" id="csPassphrase" placeholder="At least 8 characters — cannot be recovered if forgotten" autocomplete="off">
+        </div>
+        <div class="cs-actions" style="margin-top:8px;">
+          <button type="button" class="pin-btn" id="csUnlockBtn">Unlock / Create encrypted vault</button>
+          <button type="button" class="pin-btn" id="csResetVaultBtn">Reset cloud vault…</button>
+        </div>
+      </div>
+
+      <div class="cs-head" id="csVaultUnlocked" hidden>
+        <span class="hint">Encrypted vault unlocked on this device (AES-256-GCM).</span>
+        <button type="button" class="pin-btn" id="csResetVaultBtnUnlocked">Reset cloud vault…</button>
+      </div>
+
+      <div class="row"><label for="csAutoSync">Auto-sync while Deck is open <small class="set-hint">Delta-syncs only changed buckets on launch, focus, edits, and every 60 s (also keeps free Supabase projects awake).</small></label><input type="checkbox" id="csAutoSync"></div>
+      <div class="row"><label for="csIncludeSecrets">Sync API keys, AI vault &amp; subtitle/scrobble secrets <small class="set-hint">End-to-end encrypted with your sync passphrase.</small></label><input type="checkbox" id="csIncludeSecrets" checked></div>
+      <div class="row"><label for="csIncludeOAuth">Sync Twitch, YouTube, Spotify &amp; Kick links <small class="set-hint">Pulls the newest token before refreshing rotating keys (Twitch/Spotify/Kick) and pushes right after.</small></label><input type="checkbox" id="csIncludeOAuth" checked></div>
+      <div class="row"><label for="csIncludeTorrentLogins">Sync qBittorrent &amp; Jackett logins (Torrents edition) <small class="set-hint">Off by default — usually points to localhost on one PC.</small></label><input type="checkbox" id="csIncludeTorrentLogins"></div>
+      <div class="row"><label for="csIncludeAiUsage">Sync AI usage &amp; cost log <small class="set-hint">Compressed before upload; fits comfortably inside the 500 MB free database.</small></label><input type="checkbox" id="csIncludeAiUsage" checked></div>
+
+      <details class="cs-details">
+        <summary>What syncs vs. what stays on this PC</summary>
+        <ul>
+          <li><strong>Syncs (encrypted):</strong> Media library, Media queue, favorites, tags, Watch Later, playlists, watch history, resume &amp; speed memory, AI chapters, skip markers, layouts/presets/workspaces, Torrents library/history/catalog/automation, offline list metadata, moved-file relinks, YouTube handle lookups, API/AI/subtitle/scrobble secrets, and OAuth links.</li>
+          <li><strong>Stays on each PC by design:</strong> Website logins (YouTube/Twitch inside slots, X, Reddit, Bluesky, Spotify web — log in once per device), UI scale, window positions, panel sizes, start-with-Windows, folder paths, local automation token, caches, and local media/transcript files.</li>
+          <li><strong>Free-tier caveats:</strong> Supabase pauses free projects after 7 days with zero activity (using Deck on any device keeps it awake; if paused, wake it at supabase.com/dashboard). Delta compression keeps monthly egress well under the 5 GB free cap.</li>
+        </ul>
+      </details>
+    </div>
+
+    <div class="settings-section">Keyboard shortcuts</div>
+    <div class="row"><label for="setGlobalHotkeys">Global media keys <small class="set-hint">Work while gaming or while Deck is in the background.</small></label><input type="checkbox" id="setGlobalHotkeys"></div>
+    <div class="row"><label for="setMediaSession">Windows media controls <small class="set-hint">The media flyout, lock screen and headset buttons show and control the active slot.</small></label><input type="checkbox" id="setMediaSession"></div>
+    <div class="row set-info"><span class="hint">Press <kbd>?</kbd> anywhere to see every shortcut.</span><span class="set-actions"><button type="button" class="pin-btn sc-sort-btn" id="shortcutsSortAz" aria-pressed="false" title="Sort shortcuts A–Z within each section">Sort A–Z</button><button type="button" class="pin-btn" id="cheatBtn">Keyboard cheat sheet…</button></span></div>
+    <div id="shortcutList"></div>
+    <div class="row set-info">
+      <span class="hint" id="shortcutHint">Click a binding, then press the new key combo. Backspace removes, Esc cancels.</span>
+      <button type="button" class="pin-btn" id="shortcutsReset">Reset all shortcuts…</button>
+    </div>
+
+    <div class="actions">
+      <p id="settingsSaveError" class="settings-save-error" role="alert" tabindex="-1" hidden></p>
+      <span id="settingsSaveStatus" class="hint" role="status"></span>
+      <button type="button" id="settingsResetAll" title="Reset every setting to its default value">Reset all settings</button>
+      <button type="button" id="settingsCancel">Cancel</button>
+      <button type="button" class="primary" id="settingsSave">Save</button>
+    </div>
+  </div>
+</div>
+

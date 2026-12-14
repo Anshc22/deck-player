@@ -1,0 +1,21 @@
+  .gm-dialog { width:min(1040px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); display:flex; flex-direction:column; }
+  .gm-dialog > .gm-content { overflow:auto; min-height:0; padding:2px 4px; }
+  .gm-dialog label { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; }
+  .gm-dialog label > input[type=text] { flex:1 1 240px; min-width:0; }
+  .gm-dialog .gm-status { overflow-wrap:anywhere; }
+  .gm-layout { display:grid; grid-template-columns:minmax(170px,26%) minmax(0,1fr); gap:16px; }
+  .gm-categories { max-height:52vh; overflow:auto; display:flex; flex-direction:column; align-items:stretch; gap:5px; padding:3px; }
+  .gm-category { text-align:left; white-space:normal; overflow-wrap:anywhere; }
+  .gm-category[aria-pressed=true] { border-color:var(--focus); background:var(--bg-raised); }
+  .gm-items { min-width:0; }
+  .gm-item-actions,.gm-selection { display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin:8px 0; }
+  .gm-open { font-size:var(--fs-11); padding:4px 8px; }
+  .gm-drop-over { outline:2px solid var(--focus); outline-offset:-2px; background:var(--bg-raised)!important; }
+  .gm-alias-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:7px 0; overflow-wrap:anywhere; }
+  .gm-category-actions,.gm-aliases { border-top:1px solid var(--line); margin-top:12px; padding-top:12px; }
+  .gm-dialog select { max-width:100%; }
+  @media(max-width:680px) { .gm-layout { grid-template-columns:1fr; }.gm-categories { max-height:180px; }.gm-dialog { width:calc(100vw - 16px); max-height:calc(100dvh - 16px); padding:12px; }.gm-dialog .actions { flex-wrap:wrap; }.gm-alias-row { align-items:start; } }
+
+  #queuePanel > .q-head { flex-wrap:nowrap!important; box-sizing:border-box; max-width:100%; overflow:hidden; }
+  #queuePanel > .q-head > span, #queuePanel > .q-head > strong, #queuePanel > .q-head > h3 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #queuePanel > .q-head > .gm-open { max-width:100%; white-space:nowrap; }

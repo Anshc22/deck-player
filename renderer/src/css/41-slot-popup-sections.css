@@ -1,0 +1,35 @@
+
+  /* ═══ Slot ⚙ popup: sectioned, aligned, less cramped ═══
+     Wider so chip groups (qualities, speeds, zoom) sit on one line; labels
+     align with the first line of their controls; notes start under the
+     controls; titled sections with a hairline between them. */
+  .slot-popup.sps-grouped { --sps-label: 86px; --sps-gap: 12px; width: 404px; max-width: calc(100vw - 16px); padding: 14px 16px 16px; }
+  .slot-popup.sps-grouped > .slot-popup-title { font-size: 13.5px; margin-bottom: 2px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .slot-popup.sps-grouped > .sps-head {
+    margin: 16px 0 2px; padding-top: 12px; border-top: 1px solid var(--line);
+    font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint);
+  }
+  .slot-popup.sps-grouped > .sps-head .sps-head-main { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+  .slot-popup.sps-grouped > .sps-head .dk-ic { width: 13px; height: 13px; color: var(--text-dim); opacity: .9; }
+  .slot-popup.sps-grouped > .sps-head[aria-expanded="true"] .dk-ic { color: var(--focus-ink, var(--focus)); opacity: 1; }
+  .slot-popup.sps-grouped > .slot-popup-title + .sps-head { margin-top: 10px; padding-top: 0; border-top: 0; }
+  .slot-popup.sps-grouped > .slot-popup-row { align-items: flex-start; gap: var(--sps-gap); margin-top: 10px; }
+  .slot-popup.sps-grouped > .slot-popup-row > span:first-child {
+    flex: 0 0 var(--sps-label); min-height: 26px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  /* Continuation rows (no label, e.g. the speed chips) sit tight under their row. */
+  .slot-popup.sps-grouped > .slot-popup-row:has(> span:first-child:empty) { margin-top: 6px; }
+  .slot-popup.sps-grouped .slot-popup-opts { flex: 1 1 auto; min-width: 0; gap: 6px; align-items: center; }
+  .slot-popup.sps-grouped .slot-popup-opts button { min-height: 26px; padding: 3px 10px; border-radius: 7px; line-height: 1.2; }
+  .slot-popup.sps-grouped [data-k="color"] button.sw { width: 28px; min-width: 28px; height: 26px; padding: 0; }
+  .slot-popup.sps-grouped [data-k="duck"] button { padding: 3px 8px; }
+  .slot-popup.sps-grouped > .slot-popup-row > :is(input, select):not([type="range"]) { flex: 1 1 auto; min-width: 0; min-height: 28px; box-sizing: border-box; }
+  .slot-popup.sps-grouped > .slot-popup-row input[type="range"] { flex: 1 1 auto; min-width: 80px; }
+  /* Notes line up with the controls, not the labels. */
+  .slot-popup.sps-grouped > .slot-popup-note { margin: 6px 0 0 calc(var(--sps-label) + var(--sps-gap)); line-height: 1.45; }
+  .slot-popup.sps-grouped > .slot-popup-note:empty { display: none; }
+  .slot-popup.sps-grouped .slot-popup-row .slot-popup-note { margin: 0; line-height: 26px; }
+  @container (max-width: 1px) {}
+  @media (max-width: 440px) {
+    .slot-popup.sps-grouped { --sps-label: 72px; --sps-gap: 8px; padding: 12px; }
+  }

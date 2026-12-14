@@ -1,0 +1,17 @@
+  /* Native seek bar: drag-to-scrub, fine scrubbing and jump-point ticks. */
+  .nv-progress.nv-scrubbing { cursor: grabbing; }
+  .nv-progress.nv-scrubbing .nv-track { height: 6px; }
+  /* Ahead-of-playhead buffer: a lighter fill under the played portion, so a
+     VOD visibly shows how much further is already loaded. */
+  .nv-track > .nv-buffered {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    border-radius: 2px; pointer-events: none;
+  }
+  .nv-bubble { max-width: min(280px, 100%); overflow: hidden; text-overflow: ellipsis; }
+  .nv-progress[data-scrub-rate]:not([data-scrub-rate="1"]) .nv-bubble { border-color: var(--focus); color: var(--focus-ink, var(--focus)); font-variant-numeric: tabular-nums; }
+  .nv-track > .sc-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; background: color-mix(in srgb, var(--text) 55%, transparent); pointer-events: none; }
+  /* Playback tools: frames across the fine-seek window. */
+  .pt-panel .pt-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: 4px; margin: 8px 0 4px; max-width: 560px; }
+  .pt-panel .pt-strip button { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 2px; font-size: var(--fs-11); font-variant-numeric: tabular-nums; color: var(--text-dim); }
+  .pt-panel .pt-strip button[aria-pressed="true"] { color: var(--focus-ink, var(--focus)); }
+  .pt-panel .pt-strip canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #000; border-radius: 3px; }

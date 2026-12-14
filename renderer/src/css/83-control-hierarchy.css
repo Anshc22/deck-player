@@ -1,0 +1,23 @@
+  .deck-controls-details{min-width:0;max-width:100%;border:1px solid var(--line,#30354a);border-radius:8px;color:var(--text,#e4e8f2);background:var(--bg-inset,#171c2a);text-align:left}
+  .deck-controls-details>summary{display:flex;align-items:center;gap:10px;min-height:32px;padding:6px 11px;cursor:pointer;list-style:none;font-size:var(--fs-12,12px);font-weight:600;box-sizing:border-box}
+  .deck-controls-details>summary::-webkit-details-marker{display:none}.deck-controls-details>summary::after{content:'\203a';margin-left:auto;transform:rotate(90deg);font-size:17px;color:var(--text-dim,#9aa6bc)}
+  .deck-controls-details[open]>summary::after{transform:rotate(-90deg)}.deck-controls-details>summary small{font-size:var(--fs-11,11px);font-weight:400;color:var(--text-dim,#9aa6bc)}
+  .deck-controls-details>summary:focus-visible{outline:2px solid var(--focus,#93b4ff);outline-offset:2px;border-radius:7px}
+  .deck-controls-body{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px;border-top:1px solid var(--line,#30354a);min-width:0}
+  .deck-controls-body>label{display:flex;align-items:center;gap:6px;font-size:var(--fs-12,12px);color:var(--text-dim,#9aa6bc)}
+  .deck-controls-body input,.deck-controls-body select{max-width:100%;min-width:0}.deck-controls-body>button{min-height:30px}
+  .lt-options-panel{margin:8px 0 12px;background:transparent}.lt-options-panel>.deck-controls-body{display:block;padding:14px}.lt-options-panel .lt-ai-config{margin:12px 0}.lt-options-panel .lt-autochap{margin:10px 16px 0 0;display:inline-flex}
+  .lt-job-actions{margin-top:6px}.lt-job-menu>.deck-controls-body{align-items:flex-start}.lt-job-menu .deck-controls-body button{flex:1 1 110px}
+  .lt-result-tools{margin-top:18px}.lt-result-actions{gap:10px}.lt-transcript-actions{flex:0 1 auto}.lt-transcript-actions[open]{flex:1 1 100%}.lt-transcript-actions .deck-controls-body{justify-content:flex-start}.lt-transcript-actions .lt-follow{margin-right:auto}
+  .lt-bulk{display:flex;flex-direction:column;gap:10px}.lt-bulk #ltBulkTools>.deck-controls-body{display:grid;grid-template-columns:minmax(0,1fr);padding:9px}.lt-bulk select{width:100%}
+  #deckVodFilters,#deckVodSearchFilters{flex:1 1 100%}.vb-filters,.vb-res-filters{align-items:flex-start}.vb-filters>.vb-filter,.vb-res-filters>.vb-res-filter{flex:1 1 180px}
+  #deckVodSearchScope{flex:0 1 auto}#deckVodSearchScope[open]{flex:1 1 100%}#deckVodSearchScope .deck-controls-body{align-items:flex-end}
+  #deckHistoryFilters{flex:1 1 100%}.hs-filters>.hs-q{flex:1 1 180px}.hs-tools{align-items:flex-start}#deckHistoryManage{margin-left:auto}
+  #deckSubtitleAppearance{flex:1 1 100%}#deckSubtitleSearchOptions{grid-column:1/-1;flex:1 1 100%}.sub-search{display:flex!important;flex-wrap:wrap}.sub-search>#subQ{flex:1 1 200px;min-width:0}.sub-search>#subSearch{flex:0 0 auto}
+  #deckLibraryView{flex:0 1 auto}#deckLibraryView[open]{flex:1 1 100%}#deckLibraryView .du-library-tools{margin:0;flex-wrap:wrap}
+  .sps-head.sps-toggle{width:100%;display:flex;justify-content:space-between;align-items:center;border:0;border-radius:0;background:transparent;cursor:pointer;text-align:left}.sps-toggle::after{content:'\203a';font-size:16px}.sps-toggle[aria-expanded=true]::after{transform:rotate(90deg)}.sps-folded{display:none!important}
+  @media(max-width:700px){.deck-controls-details{flex-basis:100%}.deck-controls-body{align-items:stretch}.deck-controls-body>label{flex:1 1 140px}.lt-main{padding:14px}.lt-workspace{grid-template-columns:150px minmax(0,1fr)}}
+  @media(max-width:480px){.lt-workspace{display:flex;flex-direction:column}.lt-sidebar{max-height:140px;border-right:0;border-bottom:1px solid var(--line)}.lt-head{padding:12px}.lt-head p{display:none}.lt-options label{flex-basis:100%}.lt-main{overflow:visible}.lt-workspace{overflow:auto}.lt-result-actions>.deck-controls-details{width:100%}}
+
+  .pl-menu .deck-controls-details{margin-top:7px}.pl-menu .deck-controls-body{display:block;padding:8px}.pl-menu .deck-controls-details select{max-width:150px}
+  @media(max-width:740px){#ltModal .lt-workspace{display:flex;flex-direction:column;overflow:auto}#ltModal .lt-sidebar{flex:0 0 auto;max-height:170px;overflow:auto;border-right:0;border-bottom:1px solid var(--line)}#ltModal .lt-main{flex:0 0 auto;overflow:visible}#ltModal .lt-job .lt-job-cover{display:none}#ltModal #ltJobs{max-height:none;overflow-x:auto;overflow-y:hidden}#ltModal .lt-job-row{contain-intrinsic-size:auto 70px}}

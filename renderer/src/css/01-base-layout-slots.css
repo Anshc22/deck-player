@@ -1,0 +1,416 @@
+  @layer base, layout, arrangement, state;
+  :root {
+    --bg: #12151a; --bg-raised: #1a1f26; --bg-inset: #0c0e12; --line: #2a3038;
+    --text: #e9e7e0; --text-dim: #8b93a1; --tally: #ff5a36; --tally-dim: #7a2e1e;
+    --twitch: #9147ff; --youtube: #ff3b3b; --kick: #53fc18; --rumble: #85c742;
+    --trovo: #19d66b; --facebook: #1877f2; --focus: #ffb64a;
+    --chat-width: 320px; --stage-height: auto; --chat-opacity: 1; --ui-scale: 1;
+    --font-ui: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+  }
+  html.high-contrast {
+    --bg: #000; --bg-raised: #111; --bg-inset: #0a0a0a; --line: #555;
+    --text: #fff; --text-dim: #ccc; --focus: #ffcc00;
+  }
+  * { box-sizing: border-box; }
+  html { height: 100%; }
+  body { min-height: 100%; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 6px; border: 2px solid var(--bg); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-faint); }
+  * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  ::selection { background: color-mix(in srgb, var(--focus) 35%, transparent); color: var(--text); }
+  select {
+    background: var(--bg-raised); border: 1px solid var(--line); color: var(--text);
+    border-radius: 8px; padding: 4px 8px; font-family: var(--font-ui);
+    font-size: var(--fs-12); cursor: pointer; outline: none; max-width: 100%;
+  }
+  select:hover { border-color: var(--text-faint); }
+  select:focus-visible { border-color: var(--focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 25%, transparent); }
+  select option { background: var(--bg-raised); color: var(--text); }
+  /* Every button matches the theme, even ones without their own class. */
+  button {
+    background: var(--bg-raised); border: 1px solid var(--line); color: var(--text);
+    border-radius: 8px; padding: 4px 10px; font: inherit;
+    font-size: var(--fs-13); cursor: pointer; outline: none;
+  }
+  button:hover:not(:disabled) { border-color: var(--text-faint); color: var(--text); }
+  button:focus-visible { border-color: var(--focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 25%, transparent); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  input[type=number] {
+    background: var(--bg-raised); border: 1px solid var(--line); color: var(--text);
+    border-radius: 8px; padding: 4px 8px; font-family: var(--font-ui);
+    font-size: var(--fs-13); outline: none; color-scheme: dark; accent-color: var(--focus);
+  }
+  input[type=number]:hover { border-color: var(--text-faint); }
+  input[type=number]:focus-visible { border-color: var(--focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 25%, transparent); }
+  body {
+    margin: 0; background: var(--bg);
+    background-image:
+      radial-gradient(ellipse 900px 500px at 20% -10%, color-mix(in srgb, var(--tally) 6%, transparent), transparent),
+      radial-gradient(ellipse 700px 500px at 100% 10%, rgba(145,71,255,0.05), transparent);
+    color: var(--text); font-family: var(--font-ui);
+    display: flex; justify-content: stretch; align-items: stretch;
+    overflow-y: auto; overflow-x: hidden;
+    /* Fill the frameless window edge-to-edge: no outer gutters. */
+    padding: 0;
+    /* Clicks work everywhere by default; only the titlebar / header drag. */
+    -webkit-app-region: no-drag; user-select: none;
+    font-size: var(--fs-14);
+    min-height: 100vh;
+  }
+  /* Drag handles: the custom titlebar and the header bar. Everything
+     interactive inside them stays clickable via the no-drag rule below. */
+  #deckTitlebar, header { -webkit-app-region: drag; }
+  /* With a menu open the header must receive the dismissing click, not turn
+     it into a window drag. */
+  body.deck-menu-open #deckTitlebar, body.deck-menu-open header { -webkit-app-region: no-drag; }
+  input, button, a, select, textarea, .chip, .resizer, .v-resizer, .chat-tab, .slot-label, .slot-controls, .modal, .modal *,
+  .queue-item, .queue-panel, .chat-panel, .library, .deck-controls, .screen-empty, .dk-empty-acts,
+  .continue-card, .palette-item, .url-suggest, .more-menu, .slot-popup, .deck-ctx-menu { -webkit-app-region: no-drag; }
+  input, button, select, textarea { user-select: text; }
+  input[type="checkbox"] { width: 10px; height: 10px; min-width: 10px; min-height: 10px; accent-color: var(--focus); cursor: pointer; flex-shrink: 0; }
+  .deck { width: 100%; max-width: none; display: flex; flex-direction: column; height: auto; min-height: 100vh; flex: 1 0 auto; padding: 0 10px 10px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 8px 2px 10px; flex-wrap: wrap; flex-shrink: 0; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .tally-light { width: 11px; height: 11px; border-radius: 50%; background: var(--tally-dim); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tally) 8%, transparent); flex-shrink: 0; }
+  .tally-light.live { background: var(--tally); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tally) 18%, transparent), 0 0 14px color-mix(in srgb, var(--tally) 55%, transparent); }
+  h1 { font-size: var(--fs-20); font-weight: 600; margin: 0; }
+  .status-readout { font-family: var(--font-ui); font-size: var(--fs-13); color: var(--text-dim); white-space: nowrap; display: none; }
+  /* The header status bar is a live indicator: it only exists while a channel
+     is actually live. Not live → not in the layout at all, so it can never
+     float over the slot grid or other header controls. The tally dot is nested
+     inside .brand so a sibling selector (~) can never match it — the live class
+     is toggled on the readout element itself by setLive(). */
+  .status-readout.live { display: block; }
+  .header-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .pin-btn {
+    background: transparent; border: 1px solid var(--line); color: var(--text-dim);
+    border-radius: 8px; padding: 5px 9px; font-family: var(--font-ui);
+    font-size: var(--fs-12); cursor: pointer;
+  }
+  .pin-btn:hover { border-color: var(--text-faint); color: var(--text); }
+  .pin-btn.active { border-color: var(--focus); color: var(--focus-ink, var(--focus)); }
+
+  .stage-wrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .stage { display: flex; gap: 12px; align-items: stretch; flex: 1 1 auto; min-height: 120px; position: relative; }
+  .stage.has-fixed-height { flex: 0 0 auto; height: var(--stage-height); }
+  @layer layout {
+    .players { flex: 1 1 0; min-width: 0; min-height: 0; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+    .players.layout-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .players.layout-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+    .players.layout-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+    .players.layout-9 { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); }
+    /* Any other count (3, 5, 7, 8, 10–16): columns × rows from deckAutoShape. */
+    .players.layout-n:not(.custom-grid) { grid-template-columns: repeat(var(--auto-cols, 4), minmax(0, 1fr)); grid-template-rows: repeat(var(--auto-rows, 4), minmax(0, 1fr)); }
+    /* Odd stream counts: the last tile fills its whole row instead of leaving a
+       blank grid cell beside it. Docked panels and aspect spans keep their own
+       placement. */
+    .players.layout-n.deck-fill-last:not(.custom-grid):not(.has-slot-dock):not(.al-auto):not(.lay-sidebar):not(.lay-stack):not(.du-smart-grid) > .screen-frame.deck-last-frame:not(.al-wide):not(.al-tall) {
+      grid-column: var(--deck-last-span, 1 / -1);
+    }
+  }
+  @layer arrangement {
+    .players.du-smart-grid { grid-template-columns: var(--du-sg-cols, minmax(0, 1fr) minmax(0, 1fr)); grid-template-rows: var(--du-sg-rows, minmax(0, 1fr)); }
+    .players.du-smart-grid > .screen-frame { grid-area: var(--du-sg-area, auto); }
+  }
+  @layer state {
+    .players.focus-mode { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+    .players.focus-mode .screen-frame:not(.focus-main) { display: none !important; }
+    .players.focus-mode .screen-frame.focus-main { display: flex !important; grid-column: 1 / -1; grid-row: 1 / -1; }
+  }
+
+  .stage.chat-hidden .resizer, .stage.chat-hidden .chat-panel { display: none; }
+  .stage.chat-overlay .resizer { display: none; }
+  .stage.chat-overlay .chat-panel {
+    position: absolute; right: 14px; top: 14px; bottom: 14px; z-index: 5;
+    opacity: var(--chat-opacity, 0.92); box-shadow: 0 12px 40px rgba(0,0,0,0.55);
+    width: var(--chat-width, 320px); flex: none;
+  }
+  .stage.chat-overlay .players { flex: 1 1 auto; width: 100%; }
+
+  @media (max-width: 900px) {
+    .stage { flex-direction: column; height: auto !important; }
+    .stage.has-fixed-height { height: auto !important; }
+    .resizer { display: none; }
+    .chat-panel { width: 100% !important; flex-basis: auto !important; height: 360px; max-width: none; }
+    .stage.chat-overlay .chat-panel { position: relative; right: auto; top: auto; bottom: auto; opacity: 1; }
+  }
+
+  @layer base {
+    .screen-frame {
+      background: var(--bg-inset); border: 1px solid var(--line); border-radius: 12px; padding: 8px;
+      min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; cursor: grab;
+      box-shadow: 0 20px 40px -24px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.03);
+    }
+  }
+  .screen-frame.dragging-slot { opacity: 0.5; cursor: grabbing; }
+  .screen-frame.drag-over { border-color: var(--focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 40%, transparent); }
+  /* Drop catcher: iframes swallow drag events, so during a drag an overlay sits
+     on top of every frame to receive the drop. */
+  .drop-catcher {
+    position: absolute; inset: 0; z-index: 6; display: none; border-radius: 10px;
+    align-items: center; justify-content: center;
+    background: color-mix(in srgb, var(--focus) 6%, transparent); border: 2px dashed color-mix(in srgb, var(--focus) 55%, transparent);
+  }
+  body.deck-dragging .drop-catcher { display: flex; }
+  body.deck-dragging .drop-catcher::after {
+    content: 'Drop to play here'; font-family: var(--font-ui); font-size: var(--fs-12);
+    color: var(--focus-ink, var(--focus)); background: color-mix(in srgb, var(--bg-raised) 85%, transparent); padding: 4px 10px; border-radius: 6px;
+  }
+  /* Live swap preview: the hovered target names both sides of the swap. */
+  body.deck-dragging .drop-catcher[data-ghost]::after {
+    content: attr(data-ghost);
+    max-width: 92%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .drop-catcher.drag-over { background: color-mix(in srgb, var(--focus) 16%, transparent); }
+  .screen-frame:not(.active-slot):hover { border-color: color-mix(in srgb, var(--focus) 55%, var(--line)); }
+  .screen-frame.active-slot { border-color: var(--focus); }
+  .slot-label {
+    position: absolute; top: 12px; left: 12px; z-index: 3; cursor: pointer;
+    font-family: var(--font-ui); font-size: var(--fs-11);
+    background: color-mix(in srgb, var(--bg-raised) 85%, transparent); color: var(--text-dim);
+    border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; pointer-events: none;
+  }
+  .screen-frame.active-slot .slot-label { color: var(--focus-ink, var(--focus)); border-color: var(--focus); }
+  /* Slot status pill. Only problems show it (warn/bad/AD/BW/Q↓): the old
+     green "embed loaded" dot sat behind the stats button, so the healthy
+     state is hidden entirely. Size is fixed so it can never grow into the
+     slot bar or cover a control. */
+  .health {
+    position: absolute; top: 34px; left: 6px; z-index: 3;
+    font-family: var(--font-ui); font-size: var(--fs-10); line-height: 15px;
+    background: color-mix(in srgb, var(--bg-raised) 85%, transparent); color: var(--text-dim);
+    border: 1px solid var(--line); border-radius: 8px;
+    box-sizing: border-box; height: 17px; min-width: 17px; max-width: 64px;
+    padding: 0 4px; margin: 0; overflow: hidden; white-space: nowrap; text-align: center;
+    display: none;
+  }
+  .health.show { display: inline-block; }
+  .health.ok { display: none !important; }
+  .health.warn { color: var(--focus-ink, var(--focus)); border-color: color-mix(in srgb, var(--focus) 40%, transparent); }
+  .health.bad { color: var(--tally-ink, var(--tally)); border-color: color-mix(in srgb, var(--tally) 40%, transparent); }
+  /* Viewer count (live) / view count (VOD + video) per slot. */
+  .slot-stats {
+    position: absolute; top: 44px; right: 10px; z-index: 4;
+    font-family: var(--font-ui); font-size: var(--fs-11);
+    background: color-mix(in srgb, var(--bg-raised) 85%, transparent); color: var(--text-dim);
+    border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px;
+    pointer-events: none; display: none;
+  }
+  .slot-stats.show { display: inline-block; }
+  .slot-stats.live { color: var(--tally-ink, var(--tally)); border-color: color-mix(in srgb, var(--tally) 45%, transparent); }
+  .slot-controls {
+    position: absolute; top: 36px; left: 10px; z-index: 4;
+    display: flex; gap: 4px;
+  }
+  .slot-controls button {
+    background: color-mix(in srgb, var(--bg-raised) 90%, transparent); border: 1px solid var(--line); color: var(--text-dim);
+    border-radius: 6px; width: 26px; height: 26px; font-size: var(--fs-13); cursor: pointer;
+    display: flex; align-items: center; justify-content: center; padding: 0;
+  }
+  .slot-controls button:hover { border-color: var(--text-faint); color: var(--text); }
+  .slot-controls button.muted { color: var(--tally-ink, var(--tally)); border-color: var(--tally); }
+  .close-slot:hover { color: var(--tally-ink, var(--tally)); border-color: var(--tally); }
+  /* Slot chrome reorg: primary actions top-left, close pinned top-right,
+     secondary actions (focus/swap/theater) hide behind the ⋯ toggle. */
+  .screen-frame > .close-slot {
+    position: absolute; top: 10px; right: 10px; z-index: 5;
+    background: color-mix(in srgb, var(--bg-raised) 90%, transparent); border: 1px solid var(--line); color: var(--text-dim);
+    border-radius: 6px; width: 26px; height: 26px; font-size: var(--fs-13); cursor: pointer;
+    display: flex; align-items: center; justify-content: center; padding: 0;
+  }
+  .screen-frame > .close-slot:hover { color: var(--tally-ink, var(--tally)); border-color: var(--tally); }
+  .slot-controls .mute-slot { order: 1; }
+  .slot-controls .restart-slot { order: 2; }
+  .slot-controls .solo-btn { order: 3; }
+  .slot-controls .slot-settings-btn { order: 4; }
+  .slot-controls .follow-slot-btn { order: 4; }
+  .slot-controls .follow-slot-btn .dk-ic { width: 15px; height: 15px; }
+  .slot-controls button.follow-slot-btn.on { color: #fff; background: #9146ff; border-color: #9146ff; }
+  .slot-controls button.follow-slot-btn.on.kick { color: #0b0e0f; background: #53fc18; border-color: #53fc18; }
+  .slot-controls button.follow-slot-btn.on.yt { color: #fff; background: #cc0000; border-color: #cc0000; }
+  .slot-controls button.follow-slot-btn.armed { color: var(--tally-ink, var(--tally)); border-color: var(--tally); }
+  .slot-controls button.follow-slot-btn.busy { opacity: 0.55; cursor: progress; }
+  .slot-controls .spotify-full-btn { order: 5; }
+  .slot-controls .slot-more-btn { order: 6; }
+  .slot-controls .focus-btn, .slot-controls .swap-slot-btn, .slot-controls .theater-slot-btn { order: 7; }
+  .slot-controls:not(.expanded) .slot-extra { display: none; }
+  .slot-controls .slot-more-btn.active { color: var(--focus-ink, var(--focus)); border-color: var(--focus); }
+  .slot-popup {
+    position: fixed; z-index: 400; width: 290px;
+    background: var(--bg-raised); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px 12px 10px; box-shadow: 0 16px 44px rgba(0,0,0,0.55);
+  }
+  .slot-popup-title { font-size: var(--fs-13); font-weight: 600; margin-bottom: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot-popup-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: var(--fs-12); color: var(--text-dim); }
+  .slot-popup-row > span:first-child { flex: 0 0 62px; font-family: var(--font-ui); }
+  .slot-popup-opts { display: flex; flex-wrap: wrap; gap: 4px; }
+  .slot-popup-opts button {
+    background: var(--bg-inset); border: 1px solid var(--line); color: var(--text-dim);
+    border-radius: 6px; padding: 4px 8px; font-size: var(--fs-12); cursor: pointer;
+  }
+  .slot-popup-opts button.on { border-color: var(--focus); color: var(--focus-ink, var(--focus)); }
+  .slot-popup-opts button:disabled { opacity: 0.35; cursor: default; }
+  .slot-popup-opts .dk-speeds .spd-step { min-width: 26px; padding: 3px 7px; font-size: var(--fs-13); line-height: 1; }
+  .slot-popup-note { font-size: var(--fs-11_5); color: var(--text-faint); margin-top: 4px; line-height: 1.4; }
+  .slot-controls button.focus-btn.active { color: var(--focus-ink, var(--focus)); border-color: var(--focus); }
+  .slot-controls button.solo-btn.active { color: var(--focus-ink, var(--focus)); border-color: var(--focus); }
+  .slot-controls button.spotify-full-btn.active { color: #1DB954; border-color: #1DB954; }
+  /* Theater mode: video only */
+  body.theater header, body.theater .library, body.theater .deck-controls,
+  body.theater .error-line, body.theater footer, body.theater .queue-panel,
+  body.theater .live-dash, body.theater .sp-bar { display: none !important; }
+  /* On-screen way out of theater (the status line is hidden there). */
+  #theaterExitBtn { display: none; position: fixed; top: 10px; right: 12px; z-index: 600;
+    font: var(--fs-12) var(--font-ui); padding: 6px 10px; border-radius: 6px; cursor: pointer;
+    background: color-mix(in srgb, var(--bg-raised) 72%, transparent); color: var(--text, #e8e8e8); border: 1px solid var(--line, #333);
+    opacity: .55; transition: opacity .2s; }
+  #theaterExitBtn:hover, #theaterExitBtn:focus-visible { opacity: 1; border-color: var(--focus, var(--focus)); }
+  body.theater #theaterExitBtn { display: block; }
+
+  .resizer { flex: 0 0 8px; width: 8px; align-self: stretch; cursor: col-resize; display: flex; align-items: center; justify-content: center; }
+  .resizer::after { content: ''; width: 3px; height: 100%; border-radius: 3px; background: var(--line); }
+  .resizer:hover::after, .resizer.dragging::after { background: var(--focus); }
+  .v-resizer { flex: 0 0 14px; height: 14px; cursor: ns-resize; display: flex; align-items: center; justify-content: center; margin-top: 2px; touch-action: none; }
+  .v-resizer::after { content: ''; height: 4px; width: 56px; border-radius: 3px; background: var(--line); }
+  .v-resizer:hover::after, .v-resizer.dragging::after { background: var(--focus); }
+
+  .chat-panel {
+    background: var(--bg-inset); border: 1px solid var(--line); border-radius: 12px;
+    display: flex; flex-direction: column; overflow: hidden;
+    align-self: stretch; height: auto; min-height: 240px;
+    flex: 0 0 clamp(300px, 21vw, 520px); width: clamp(300px, 21vw, 520px);
+    min-width: 220px; max-width: 720px;
+  }
+  .chat-header {
+    display: flex; align-items: center; justify-content: space-between; padding: 8px 10px;
+    border-bottom: 1px solid var(--line); font-family: var(--font-ui); font-size: var(--fs-12);
+    color: var(--text-dim); flex-shrink: 0; gap: 6px;
+  }
+  .chat-tabs { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0; }
+  #chatSearch {
+    width: 130px; flex-shrink: 0; background: var(--bg-raised); border: 1px solid var(--line);
+    border-radius: 6px; color: var(--text); font-family: var(--font-ui);
+    font-size: var(--fs-11); padding: 4px 8px; outline: none;
+  }
+  #chatSearch:focus { border-color: var(--focus); }
+  .vod-merged { position: absolute; inset: 0; overflow-y: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; background: #0b0d11; }
+  .vm-slot {
+    display: inline-flex; align-items: center; gap: 5px; align-self: flex-start;
+    font-family: var(--font-ui); font-size: var(--fs-10_5); color: var(--text-dim);
+    background: var(--bg-raised); border: 1px solid var(--line); border-radius: 5px;
+    padding: 2px 7px; margin-top: 8px; position: sticky; top: 0; z-index: 1;
+  }
+  .vm-slot:first-child { margin-top: 0; }
+  .vm-live { min-height: 220px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; position: relative; }
+  .vm-live iframe { width: 100%; height: 220px; border: 0; }
+  .vm-row { display: flex; gap: 6px; align-items: baseline; }
+  .vm-tag {
+    flex-shrink: 0; font-family: var(--font-ui); font-size: var(--fs-10_5); font-weight: 600;
+    border-radius: 4px; padding: 0 5px; border: 1px solid var(--line); color: var(--text-dim);
+  }
+  .chat-tab {
+    background: transparent; border: 1px solid transparent; color: var(--text-dim);
+    border-radius: 6px; padding: 3px 8px; font-family: var(--font-ui); font-size: var(--fs-11);
+    cursor: pointer; max-width: 128px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .chat-tab:hover { border-color: var(--line); color: var(--text); }
+  .chat-tab.active { border-color: var(--focus); color: var(--focus-ink, var(--focus)); background: color-mix(in srgb, var(--focus) 8%, transparent); }
+  .chat-tab .dot { display: inline-block; width: 5px; height: 5px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+  .chat-tab .chat-lock-btn { display: inline-flex; align-items: center; margin-left: 5px; padding: 1px; line-height: 0; opacity: .38; cursor: pointer; border-radius: 3px; vertical-align: middle; }
+  .chat-tab .chat-lock-btn:hover, .chat-tab .chat-lock-btn:focus-visible { opacity: 1; }
+  .chat-tab .chat-lock-btn.locked { opacity: 1; color: var(--focus-ink, var(--focus)); }
+  .chat-tab.chat-locked { border-color: var(--focus); }
+  .chat-tab .tab-viewers { font-family: var(--font-ui); font-size: var(--fs-10_5); color: var(--tally-ink, var(--tally)); margin-left: 5px; }
+  .chat-unread {
+    display: inline-block; min-width: 16px; text-align: center;
+    font-family: var(--font-ui); font-size: var(--fs-10_5); font-weight: 600;
+    color: #0c0e12; background: var(--focus); border-radius: 999px;
+    padding: 0 4px; margin-left: 5px; vertical-align: middle; line-height: 1.5;
+  }
+  .chat-body { flex: 1; position: relative; background: #0b0d11; min-height: 0; }
+  .chat-send {
+    display: flex; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--line);
+    background: var(--bg-inset); flex-shrink: 0;
+  }
+  .chat-send input {
+    flex: 1; min-width: 0; background: var(--bg-raised); border: 1px solid var(--line);
+    border-radius: 6px; color: var(--text); font-size: var(--fs-13); padding: 6px 8px; outline: none;
+  }
+  .chat-send input:focus { border-color: var(--focus); }
+  .chat-send button {
+    background: var(--bg-raised); border: 1px solid var(--line); color: var(--text-dim);
+    border-radius: 6px; padding: 6px 12px; font-size: var(--fs-13); cursor: pointer; flex-shrink: 0;
+  }
+  .chat-send button:hover:not(:disabled) { color: var(--text); border-color: var(--focus); }
+  .chat-send button:disabled { opacity: 0.5; cursor: default; }
+  .chat-body iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .chat-stack { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 4px; padding: 4px; overflow: auto; }
+  /* Chat grid: per-slot columns side by side (chat layout mode). */
+  .chat-stack.chat-grid { flex-direction: row; overflow-x: auto; overflow-y: hidden; }
+  .chat-grid > .chat-col { flex: 1 1 0; min-width: 230px; display: flex; flex-direction: column; min-height: 0; }
+  .chat-col-head { font-size: var(--fs-11); color: var(--text-dim); padding: 2px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; border-bottom: 1px solid var(--line); }
+  .chat-grid iframe { flex: 1 1 auto; min-height: 120px; }
+  .chat-grid .vod-chat { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .chat-grid .vod-chat-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .chat-stack iframe { position: relative; flex: 1 1 0; min-height: 140px; width: 100%; border: 0; border-radius: 6px; }
+  .chat-placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; font-size: var(--fs-13); line-height: 1.5; color: var(--text-dim); }
+  .chat-readonly-banner {
+    position: absolute; bottom: 0; left: 0; right: 0; z-index: 2;
+    background: color-mix(in srgb, var(--bg-raised) 92%, transparent); border-top: 1px solid var(--line);
+    font-family: var(--font-ui); font-size: var(--fs-11); color: var(--text-dim);
+    padding: 6px 10px; text-align: center; pointer-events: none;
+  }
+
+  .screen { position: relative; width: 100%; flex: 1 1 auto; aspect-ratio: 16/9; min-height: 100px; background: #05060a; border-radius: 6px; overflow: hidden; }
+  .players.layout-2 .screen, .players.layout-4 .screen, .players.layout-6 .screen, .players.layout-9 .screen, .players.layout-n .screen, .stage.has-fixed-height .screen, .players.focus-mode .screen {
+    aspect-ratio: auto; height: 100%; min-height: 80px;
+  }
+  .screen iframe[src*="spotify.com"] {
+    min-height: 100%;
+    height: 100% !important;
+    width: 100% !important;
+    background: #121212;
+    border: 0;
+  }
+  .screen.spotify-slot {
+    display: flex;
+    align-items: stretch;
+    justify-content: stretch;
+    background: #121212;
+  }
+  .screen.spotify-slot.spotify-audio-only iframe {
+    min-height: 152px !important;
+    max-height: 232px;
+    height: 232px !important;
+    margin: auto;
+  }
+  .screen webview {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #121212;
+  }
+  .screen.spotify-slot webview {
+    flex: 1;
+  }
+  .screen.spotify-slot iframe {
+    flex: 1;
+  }
+  .screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .screen-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--text-dim); background: var(--bg-inset); padding: 16px; text-align: center; }
+  .bars { display: flex; gap: 3px; height: 28px; align-items: flex-end; opacity: 0.5; }
+  .bars span { width: 5px; background: var(--text-dim); border-radius: 1px; }
+  .screen-empty p { margin: 0; font-size: var(--fs-13); max-width: 280px; line-height: 1.45; }
+  .screen-empty .hint { font-family: var(--font-ui); font-size: var(--fs-12); color: var(--text-faint); }
+
+  .deck-controls { display: flex; gap: 8px; margin-top: 12px; align-items: stretch; flex-shrink: 0; flex-wrap: wrap; }
+  .deck-controls .slot-picker { flex-shrink: 0; max-width: 40vw; }
+  .deck-controls button { flex-shrink: 0; }
+  .input-slot {
+    flex: 1 1 220px; min-width: min(280px, 100%); max-width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 10px;
+    background: var(--bg-raised); border: 0; border-radius: 10px; padding: 0 12px;
+    position: relative; transition: background-color .14s ease;
+  }

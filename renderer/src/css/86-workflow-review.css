@@ -1,0 +1,19 @@
+  #commandEffectPreview,#settingsGroupReview,#fxUnifiedSearch,#fxJump{z-index:12600}
+  #commandEffectPreview .modal,#settingsGroupReview .modal,#fxUnifiedSearch .modal,#fxJump .modal{width:min(760px,calc(100vw - 24px));max-height:calc(100vh - 30px);overflow:auto}
+  .wr-scope-list{max-height:40vh;overflow:auto;padding-left:24px;overflow-wrap:anywhere}
+  .wr-scope-list li{padding:5px 0}
+  .wr-review-group{border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0}
+  .wr-review-group h4{margin:0 0 8px;color:var(--focus)}
+  .wr-setting-change{display:grid;grid-template-columns:1fr auto;gap:5px 12px;padding:10px 0;border-top:1px solid var(--line)}
+  .wr-setting-change p,.wr-setting-change small{grid-column:1;margin:0;overflow-wrap:anywhere}
+  .wr-setting-change button{grid-column:2;grid-row:1/4;align-self:center}
+  #settingsGroupReview details{padding:10px 0;border-bottom:1px solid var(--line)}
+  #fxUnifiedSearch .fx-row{flex-wrap:wrap}
+  #fxSearchQuery{flex:1;min-width:160px}
+  .wr-index-status{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}
+  .wr-index-status p{margin:0;padding:9px;border:1px solid var(--line);border-radius:8px;font-size:12px;overflow-wrap:anywhere}
+  .fx-search-hit{padding:10px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+  .fx-search-hit[aria-current=true]{border-left:3px solid var(--focus);background:var(--bg-raised)}
+  .fx-search-hit>button{max-width:100%;text-align:left;white-space:normal}
+  .fx-search-hit p{margin:5px 0;font-size:12px}
+  @media(max-width:620px){.wr-setting-change{display:block}.wr-setting-change button{margin-top:8px}.wr-index-status{grid-template-columns:1fr}}

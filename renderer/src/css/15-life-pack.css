@@ -1,0 +1,56 @@
+/* Life pack: compact list density + stream-status color language.
+   Status: live red / VOD blue / video gray-white / upcoming amber / offline dim. */
+.st-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+  display: inline-block; align-self: center;
+}
+.st-live { background: #ff3d3d; box-shadow: 0 0 6px rgba(255,61,61,.8); }
+.st-vod { background: #4fc3ff; }
+.st-video { background: #a3a3a3; }
+.st-upcoming { background: #ffb64a; }
+.st-offline { background: transparent; border: 1.5px solid #4a515c; width: 6px; height: 6px; }
+.chip .st-dot { margin-right: 1px; }
+.queue-item .st-dot { margin-left: 2px; }
+#dashItems .item .st-dot { margin-right: 6px; }
+/* VOD browser cards are always VODs — no status dot (it collided with NEW). */
+.continue-card .st-dot { position: absolute; bottom: 8px; right: 8px; z-index: 2; }
+.hs-row .st-dot { margin-right: 2px; }
+
+/* Compact list density (Settings → Appearance → List density). */
+body.list-compact .hs-row { padding: 4px 8px; gap: 6px; }
+body.list-compact .hs-thumb { width: 56px; height: 32px; }
+body.list-compact .hs-row b { font-size: var(--fs-13); }
+body.list-compact .hs-day { padding: 6px 8px 2px; font-size: var(--fs-11); }
+body.list-compact .queue-item { padding: 3px 5px; font-size: var(--fs-11_5); }
+body.list-compact .chip { padding: 4px 8px; font-size: var(--fs-12); }
+body.list-compact #tagBar { margin: 2px 0 4px; }
+body.list-compact .continue-card { padding: 6px 8px; }
+body.list-compact .rel-item { padding: 4px 6px; }
+body.list-compact .ev-row, body.list-compact .tg-row { padding: 4px 6px; }
+
+/* Series + notification dialogs reuse the modal pattern. */
+.lp-series-row { display: flex; align-items: center; gap: 8px; padding: 7px 6px; border-bottom: 1px solid var(--line); font-size: var(--fs-13); }
+.lp-series-row:last-child { border-bottom: 0; }
+.lp-series-row .lp-m { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-series-row .lp-s { font-family: var(--font-ui); font-size: var(--fs-11_5); color: var(--text-dim); flex-shrink: 0; }
+.lp-chat-sec { margin-top: 10px; }
+.lp-chat-head { font-family: var(--font-ui); font-size: var(--fs-11_5); color: var(--text-dim); padding: 8px 4px 4px; letter-spacing: .04em; }
+.lp-chat-row { display: flex; gap: 6px; align-items: baseline; padding: 4px 6px; font-size: var(--fs-13); border-radius: 6px; cursor: pointer; }
+.lp-chat-row:hover { background: var(--bg-raised); }
+.lp-chat-row time { font-family: var(--font-ui); font-size: var(--fs-11); color: var(--text-faint); flex-shrink: 0; }
+.lp-chat-row b { flex-shrink: 0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-chat-row span { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nch-row { display: flex; align-items: center; gap: 8px; padding: 6px; border-bottom: 1px solid var(--line); font-size: var(--fs-13); }
+.nch-row select { margin-left: auto; }
+
+/* Health explanations + private slots. */
+.so-hints { margin: 6px 0 2px; padding-left: 18px; font-size: var(--fs-12_5); color: var(--text-dim); line-height: 1.5; }
+.so-hints:empty { display: none; }
+.so-page { background: var(--bg-raised); border: 1px solid var(--focus); color: var(--focus-ink, var(--focus)); border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: var(--fs-13); }
+.health.ad { color: #ff8a70; border-color: rgba(255,90,54,.5); }
+.priv-pill {
+  position: absolute; bottom: 10px; right: 44px; z-index: 4;
+  font-family: var(--font-ui); font-size: var(--fs-10_5); letter-spacing: .08em;
+  background: color-mix(in srgb, var(--bg-raised) 88%, transparent); color: var(--focus-ink, var(--focus));
+  border: 1px solid var(--focus); border-radius: 6px; padding: 2px 7px; pointer-events: none;
+}

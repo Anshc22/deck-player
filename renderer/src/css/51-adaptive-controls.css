@@ -1,0 +1,229 @@
+  /* Deck control desk: existing theme, one scale, width measured in text units. */
+  :root { --du-1:4px; --du-2:8px; --du-3:12px; --du-4:16px; --du-6:24px; --du-button-sm:calc(24px * var(--font-scale,1)); --du-button-md:calc(32px * var(--font-scale,1)); --du-button-lg:calc(40px * var(--font-scale,1)); }
+  :where(button,a,input,select,textarea,[tabindex],[role=button]):focus-visible { outline:2px solid var(--focus,#ffb64a) !important; outline-offset:2px !important; }
+  :where(button,input,select,textarea) { touch-action:manipulation; }
+  .du-btn { display:inline-flex; align-items:center; justify-content:center; gap:var(--du-1); min-height:var(--du-button-md); padding:var(--du-1) var(--du-2); flex-shrink:0; }
+  .du-btn[data-size=sm] { min-height:var(--du-button-sm); }
+  .du-btn[data-size=lg] { min-height:var(--du-button-lg); }
+  .du-head { display:flex; align-items:center; gap:var(--du-2); padding:var(--du-2); min-width:0; }
+  .du-head > button { min-height:var(--du-button-sm); }
+  .modal .actions > button { min-height:var(--du-button-md); }
+  #loadForm > button { min-height:var(--du-button-lg); }
+  .du-head > :is(span,b,h2,.reel-title) { min-width:0; overflow-wrap:anywhere; }
+  .du-toolbar { flex-wrap:nowrap !important; position:relative; min-width:0; }
+  .du-toolbar > * { flex-shrink:0; max-width:100%; }
+  /* Older panel rules let the grouping control shrink (flex: 0 1 auto / 1 1 100%); squeezed, it measured as
+     "fits" and stayed visible at ~12px instead of moving into the overflow menu. */
+  .du-toolbar > .lg-ctl { flex:0 0 auto !important; }
+  .du-toolbar > .du-overflow[hidden] { display:none !important; }
+  .du-panel[data-du-width=tiny] .du-head { gap:var(--du-1); padding-inline:var(--du-1); }
+  .du-panel[data-du-width=tiny] .q-count { display:none; }
+  .du-panel[data-du-width=tiny] .du-overflow { min-width:24px; padding-inline:4px; }
+  .du-toolbar > :is(span:first-child,.chat-title) { flex-shrink:1; min-width:0; }
+  /* These labels must never shrink into a vertical stack; the overflow pass
+     measures their real width and moves neighbouring controls into More. */
+  .du-toolbar > :is(.lib-title,.reel-title) { flex:0 0 auto; white-space:nowrap; }
+  .du-toolbar > .library-search { flex:1 1 160px; min-width:120px; }
+  /* Library section headers already wrap their hint onto a second line;
+     forcing nowrap here crushed the title and overlapped the hint. */
+  .du-toolbar.reel-label { flex-wrap:wrap !important; row-gap:6px; }
+  .du-panel :is(.reel-hint,.set-hint) { overflow-wrap:anywhere; min-width:0; }
+  [data-du-hidden] { display:none !important; }
+  .du-overflow { margin-left:auto; min-width:var(--du-button-sm); }
+  .du-menu { position:fixed; z-index:10040; display:flex; flex-direction:column; align-items:stretch; gap:var(--du-1); padding:var(--du-2); width:min(280px,calc(100vw - 24px)); max-height:min(65vh,520px); overflow:auto; overscroll-behavior:contain; background:var(--bg-raised,#1a1f26); color:var(--text,#e9e7e0); border:1px solid var(--border,#363c45); border-radius:8px; box-shadow:0 8px 28px #0008; }
+  .du-menu button { text-align:left; justify-content:flex-start; white-space:normal; }
+  .du-menu label { display:flex; align-items:center; justify-content:space-between; gap:var(--du-2); flex-wrap:wrap; }
+  .du-empty { display:flex; align-items:center; justify-content:center; flex-direction:column; gap:var(--du-2); padding:var(--du-4); text-align:center; color:var(--text-dim); min-width:0; }
+  .du-empty p { margin:0; overflow-wrap:anywhere; }
+  .du-empty-mark { font-size:var(--fs-24); opacity:.6; }
+  .du-badge { display:inline-flex; align-items:center; gap:var(--du-1); padding:2px var(--du-1); border-radius:4px; font-size:var(--fs-10); line-height:1.3; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .du-panel { min-width:0; min-height:0; }
+  .du-panel[data-du-width=narrow] :is(.q2-body,.rel-body,.cc-label,.label) { min-width:0; overflow-wrap:anywhere; }
+  .du-panel[data-du-width=tiny] .q2 { grid-template-columns:minmax(36px,28%) minmax(0,1fr) !important; column-gap:var(--du-1); }
+  .du-panel[data-du-width=tiny] :is(.q2-chan,.q-viewers,.rel-meta,.watch-date-part) { display:none; }
+  .du-panel[data-du-width=tiny] :is(.q-title,.rel-title) { -webkit-line-clamp:2; }
+  .du-panel :is(input[type=search],select,.lg-controls) { min-width:0; max-width:100%; }
+  .modal { max-width:calc(100vw - 24px) !important; max-height:calc(100vh - 24px) !important; min-width:0 !important; overscroll-behavior:contain; }
+  .modal :is(.row,.actions,.set-shell,.set-body) { min-width:0; }
+  .modal .row { flex-wrap:wrap; gap:var(--du-2); }
+  /* A bottom-left toast sat on top of dialog footers (Reset / Cancel / Save). */
+  body:has(.modal-backdrop.open) #deckToasts { bottom:calc(84px * var(--font-scale,1)); }
+  .modal .row > :is(input:not([type=checkbox]):not([type=radio]),select,textarea) { max-width:100%; min-width:0; }
+  .set-shell:is([data-du-width=narrow],[data-du-width=tiny]) .set-nav { display:none; }
+  .modal:is([data-du-width=narrow],[data-du-width=tiny]) .row > label { flex-basis:100%; }
+  .set-shell > .modal:is([data-du-width=narrow],[data-du-width=tiny]) { padding-inline:var(--du-3); }
+  .modal:is([data-du-width=narrow],[data-du-width=tiny]) .setx-has-link { padding-right:20px; }
+  .modal:is([data-du-width=narrow],[data-du-width=tiny]) .setx-link { right:0; }
+  .du-setting-reset { margin-left:auto; font-size:var(--fs-10); padding:2px var(--du-1); flex:0 0 auto; }
+  .du-setting-changed > label::before { content:'●'; color:var(--focus,#ffb64a); margin-right:var(--du-1); }
+  .du-setting-changed { border-inline-start:2px solid var(--focus,#ffb64a); }
+  .du-edge { display:none; position:fixed; z-index:42; top:42%; padding:var(--du-2) var(--du-1); writing-mode:vertical-rl; min-height:72px; background:var(--bg-raised); border:1px solid var(--border); }
+  #duQueueEdge { left:0; border-radius:0 6px 6px 0; } #duChatEdge { right:0; border-radius:6px 0 0 6px; }
+  body.du-window-narrow:not(.wall):not(.mini-mode) .du-edge { display:block; }
+  body.du-window-narrow:not(.panelwin) #stage > :is(#queuePanel,#chatPanel):not(.in-slot-dock) { display:none !important; }
+  body.du-window-narrow:not(.panelwin).du-drawer-queue #stage > #queuePanel,
+  body.du-window-narrow:not(.panelwin).du-drawer-chat #stage > #chatPanel { display:flex !important; position:fixed !important; z-index:44 !important; inset:48px auto 12px 28px !important; width:min(calc(320px * var(--font-scale,1)),calc(100vw - 56px)) !important; height:auto !important; max-height:none !important; max-width:none !important; min-width:0 !important; flex-direction:column; background:var(--bg-raised); border:1px solid var(--border); box-shadow:0 8px 32px #0009; overflow:hidden; }
+  body.du-window-narrow:not(.panelwin).du-drawer-chat #stage > #chatPanel { inset:48px 28px 12px auto !important; }
+  body.du-window-narrow :is(#queueResizer,#chatResizer) { display:none !important; }
+  .du-drawer-scrim { position:fixed; inset:42px 0 0; z-index:41; background:#0007; border:0; }
+  #chatPanel.du-chat-empty:not(.in-slot-dock) { width:36px !important; min-width:36px !important; max-width:36px !important; flex-basis:36px !important; }
+  #chatPanel.du-chat-empty > :not(.chat-header) { display:none !important; }
+  #chatPanel.du-chat-empty .chat-header { writing-mode:vertical-rl; flex-direction:column; padding:var(--du-2) var(--du-1); height:100%; }
+  #chatPanel.du-chat-empty .chat-header > :not(:first-child):not(.du-chat-expand) { display:none !important; }
+  #chatPanel .du-chat-expand { display:none; }
+  #chatPanel.du-chat-empty .du-chat-expand { display:inline-flex; }
+  #chatPanel.du-chat-empty .du-chat-expand { display:inline-flex !important; writing-mode:vertical-rl; padding:8px 2px; margin:auto 0; }
+  #library.du-library-shared #favSort { display:none; }
+  #chatPanel :is(.dk-ac-row,.vc-row) { font-size:calc(var(--du-chat-font,13px) * var(--font-scale,1)); line-height:var(--du-chat-leading,1.55); }
+  #chatPanel .dk-ac-row { padding-block:var(--du-chat-pad,4px); border-inline-start:2px solid var(--du-platform,var(--border)); }
+  .dk-ac-row[data-platform=twitch] { --du-platform:#a970ff; } .dk-ac-row[data-platform=youtube] { --du-platform:#ff5a36; } .dk-ac-row[data-platform=kick] { --du-platform:#53c554; }
+  .du-chat-latest { position:absolute; bottom:48px; left:50%; transform:translateX(-50%); z-index:8; white-space:nowrap; border-radius:20px; background:var(--bg-raised); box-shadow:0 2px 8px #0009; }
+  #chatPanel { position:relative; }
+  /* Tabs have their own row; action overflow only measures the row below. */
+  #chatPanel:not(.du-chat-empty) .chat-header { flex-wrap:wrap !important; justify-content:flex-start; }
+  #chatPanel:not(.du-chat-empty) .chat-header > .chat-tabs:not(:empty) { flex:1 0 calc(100% - 26px); min-width:0; }
+  #chatPanel .chat-tab { flex:0 0 auto; min-width:32px; min-height:var(--du-button-sm); }
+  #chatPanel .chat-tab :is(svg,img) { flex-shrink:0; vertical-align:middle; }
+  .du-library-tools { display:flex; flex-wrap:wrap; align-items:center; gap:var(--du-2); padding:0 var(--du-2) var(--du-2); }
+  .du-library-tools label { display:flex; align-items:center; gap:var(--du-1); font-size:var(--fs-11); }
+  #library.du-library-shared .reel .deck189-views { display:none; }
+  #library.du-library-shared .reel :is(.lg-ctl,.lg-controls,.lib-view-controls) { display:none; }
+  #library.du-library-shared :is(.continue-list,.reel-list,#favChips,#chips) { gap:var(--du-2); min-width:0; }
+  /* Every section shares the Library viewport, including resized sections. */
+  #library { overflow-x:hidden; scrollbar-gutter:stable; }
+  body:not(.panelwin) #library:not(.collapsed) { max-height:max(min(42vh,360px),min(70vh,calc(var(--library-reading-height,0px) + var(--ux-library-controls-height,0px)))); }
+  /* Background list rebuilds replace Chromium's chosen scroll anchor. Keep
+     the reader's offset in both the main and detached library scrollers. */
+  /* The document scrolls past the live stage as well. Without opting out
+     here Chromium can follow an off-screen anchor and jump back to the top,
+     even while the Library's own scroll offset and all heights stay stable. */
+  html, #library, #libraryBody { overflow-anchor:none; }
+  /* Queue rows move inside an independent viewport. Chromium must not use
+     one as the document's anchor while the reader is down in Library. */
+  #queuePanel { overflow-anchor:none; }
+  #library .continue-list { flex-wrap:wrap; overflow:visible; }
+  #library .continue-list.lg-reel { grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr)); grid-template-rows:none; grid-auto-columns:auto; }
+  #library .continue-list.lg-reel > * { grid-column:auto !important; grid-row:auto !important; }
+  #library .continue-list.lg-reel > .lg-head { grid-column:1 / -1 !important; }
+  #library.du-library-grid :is(.continue-list,.reel-list,.fav-group-items) { display:grid !important; grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),180px)) !important; justify-content:start; align-content:start; overflow:visible; }
+  #library.du-library-grid :is(.continue-card,.chip) { width:100%; max-width:180px; min-width:0; box-sizing:border-box; }
+  /* A 180px card cannot hold a name beside a status, an upload count and a
+     schedule badge. Make it a two-line card: the name gets its own line and
+     the badges wrap beneath, so nothing is crushed or pushed out. */
+  #library.du-library-grid .chip { flex-wrap: wrap; border-radius: 12px; }
+  #library.du-library-grid .chip .label { order: -1; flex: 1 1 100%; min-width: 0; }
+  #library.du-library-grid .fav-group { display:flex; flex-wrap:wrap; gap:var(--du-2); }
+  #library.du-library-grid .fav-group > .chip { flex:0 0 min(100%,180px); }
+  /* Favourite cards: the platform label is a header above its cards, not a
+     flex item beside them (that shifted every platform's cards by the width
+     of its label). Each card: avatar + name, remove in the corner, then
+     status / uptime / viewers below - left aligned, nothing on a lone line. */
+  #library.du-library-grid #favChips > div:has(> .fav-group) { flex:1 1 100%; min-width:0; }
+  #library.du-library-grid .fav-group:has(> .chips) { display:block; }
+  #library.du-library-grid .fav-group > .chips { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),180px)); gap:var(--du-2); justify-content:start; }
+  #library.du-library-grid .fav-group .chip { position:relative; justify-content:flex-start; align-content:flex-start; align-items:center; text-align:left; column-gap:6px; row-gap:5px; padding:7px 26px 7px 8px; }
+  #library.du-library-grid .fav-group .chip > .avatar { order:-2; flex:0 0 auto; }
+  #library.du-library-grid .fav-group .chip > .label { order:-1; flex:1 1 calc(100% - 30px); text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #library.du-library-grid .fav-group .chip > .remove { position:absolute; top:6px; right:6px; margin:0; }
+  #library[data-du-group=off] .fav-group-label { display:none; }
+  #library[data-du-group=off] .fav-group { display:contents; }
+  .du-row-more { opacity:1 !important; min-width:24px; }
+  /* Continue/Watch later controls wrap in a reserved footer, rather than
+     competing for the same absolute top-right corner. */
+  .continue-card > .du-card-actions { grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:var(--du-1); min-width:0; margin-top:var(--du-1); }
+  .continue-card:has(> .du-card-actions):is(:hover,:focus-within) .cc-head { padding-right:0; }
+  .continue-card > .du-card-actions > :is(.cc-x,.cc-done,.cc-reveal,.wl-check,.du-card-more) { position:static; inset:auto; flex:0 0 auto; margin:0; opacity:1; box-sizing:border-box; min-width:var(--du-button-sm); min-height:var(--du-button-sm); display:inline-flex; align-items:center; justify-content:center; }
+  .du-card-actions > .du-card-more { order:1; }
+  #relatedList .rel-item:has(> .du-card-actions) { flex-wrap:wrap; }
+  #relatedList .rel-item > .du-card-actions { position:static; display:flex; flex:1 0 100%; flex-wrap:wrap; justify-content:flex-end; gap:var(--du-1); box-sizing:border-box; max-width:100%; padding:0; margin:var(--du-1) 0 0; background:none; border:0; opacity:1; pointer-events:auto; }
+  #relatedList .rel-item > .du-card-actions > button { position:static; inset:auto; transform:none; width:auto; height:auto; min-width:var(--du-button-sm); min-height:var(--du-button-sm); opacity:1; pointer-events:auto; }
+  .du-card-anchor { display:inline-block; flex:0 0 auto; width:max(28px,var(--du-button-sm)); height:max(28px,var(--du-button-sm)); }
+  .du-card-floating { position:fixed; z-index:35; box-sizing:border-box; min-width:0 !important; min-height:0 !important; padding:0; }
+  .du-meta-pending .q-title { display:block; min-height:1.25em; width:100%; background:linear-gradient(90deg,var(--bg-inset),var(--bg-raised),var(--bg-inset)); border-radius:4px; color:transparent !important; }
+  .queue-item.q2 .q2-acts { position:static; grid-column:1 / -1; grid-row:2; justify-self:end; max-width:100%; margin-top:var(--du-1); opacity:1; pointer-events:auto; }
+  .queue-item.q2 .q2-acts > :not(.du-row-more,.du-row-play,.du-row-remove) { display:none; }
+  .queue-item.q2 .q2-acts > :is(.du-row-play,.du-row-remove) { display:grid; min-width:var(--du-button-sm); min-height:var(--du-button-sm); }
+  #libraryBody > .reel.lay-h:not(.reel-collapsed) { min-height:max(var(--lay-h,0px),var(--lay-min-h,0px)); }
+  /* Local thumbnails and late watched badges must contribute to a pill's size. */
+  .chip { box-sizing:border-box; min-width:0; flex-wrap:nowrap; }
+  /* Pills hug their content: the name starts right after the avatar (never
+     centred in a stretched box) and is the first thing to ellipsize, so
+     counts like viewers and live time stay readable. */
+  .chip { text-align:left; }
+  .chip span.label { min-width:0; flex:0 1 auto; text-align:left; }
+  .chip > :is(.key,.platform-ico,.avatar,.star,.remove,.watched-dot,.live-badge,.new-uploads,.fav-viewers) { flex-shrink:0; }
+  .chip > .fav-viewers { overflow:visible; text-overflow:clip; }
+  /* More (⋯) overlays the end of the name while a pill is hovered/focused. */
+  .chip.du-more-over > .label { -webkit-mask-image:linear-gradient(to left,transparent calc(var(--du-button-sm) + 2px),#000 calc(var(--du-button-sm) + 14px)); mask-image:linear-gradient(to left,transparent calc(var(--du-button-sm) + 2px),#000 calc(var(--du-button-sm) + 14px)); }
+  .chip .watched-dot { white-space:nowrap; }
+  .cc-details { grid-column:1 / -1; min-width:0; }
+  .media-details { display:flex; flex-direction:column; gap:3px; min-width:0; margin-top:5px; color:var(--text-dim); font-size:var(--fs-11); line-height:1.4; text-align:left; }
+  .media-details > span { display:block; min-width:0; white-space:normal; overflow-wrap:anywhere; }
+  .media-details .media-creator { color:var(--text); }
+  #continueList .cc-thumb { grid-row:1; }
+  #continueList :is(.cc-sub,.cc-bar) { grid-column:1 / -1; }
+  #continueList .cc-sub { flex-wrap:wrap; overflow:visible; white-space:normal; }
+  #continueList .cc-sub > span:last-child { white-space:normal; overflow:visible; }
+  .queue-item.q2:focus-within { border-color:var(--focus); }
+  .du-grip { cursor:grab; touch-action:none; color:var(--text-dim); background:transparent; border:0; }
+  .queue-item .du-grip { position:absolute; left:1px; bottom:4px; z-index:3; font-size:var(--fs-12); }
+  .queue-item { position:relative; }
+  .queue-item.du-drop-before { box-shadow:0 -3px 0 var(--focus); }
+  .queue-item.du-drop-after { box-shadow:0 3px 0 var(--focus); }
+  .q2-media > .watched-bar { position:absolute; inset:auto 0 0; height:3px; z-index:4; margin:0; width:100%; }
+  .q2-sub .watched-badge { font-size:0; padding:0; background:none; border:0; }
+  .q2-sub .watched-badge > * { display:none; }
+  .du-playing { display:inline-block; color:var(--focus); font-size:var(--fs-10); animation:du-tally 1.8s ease-in-out infinite; }
+  @keyframes du-tally { 50% { opacity:.45; } }
+  .du-card-more[hidden] { display:none !important; }
+  .screen-frame[data-du-drop]::after { content:attr(data-du-drop); position:absolute; inset:0; z-index:40; pointer-events:none; display:flex; align-items:center; justify-content:center; background:#ffb64a20; border:3px solid var(--focus); color:var(--text); font-weight:700; text-shadow:0 1px 3px #000; }
+  /* Short grid tiles need a compact row even when the user's text is larger. */
+  .screen-frame:is([data-du-width=tiny],[data-du-width=narrow]) .dk-empty { padding:var(--du-2); gap:var(--du-1); }
+  .screen-frame[data-du-width=tiny] .dk-empty .hint { display:none; }
+  .screen-frame:is([data-du-width=tiny],[data-du-width=narrow]) .dk-empty-acts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--du-1); max-width:100%; margin:var(--du-1); }
+  .screen-frame[data-du-width=narrow] .dk-empty-acts button { font-size:0 !important; min-width:0; height:32px; padding:4px !important; }
+  .screen-frame[data-du-width=tiny] .dk-empty-acts button { font-size:0 !important; min-width:0; height:28px; padding:2px !important; }
+  .screen-frame:is([data-du-width=tiny],[data-du-width=narrow]) .dk-empty-acts button svg { width:18px; height:18px; }
+  .du-mini-popular { width:min(100%,320px); margin-top:var(--du-2); }
+  .du-mini-popular .dk-home-card { width:100%; min-width:0; }
+  .du-offline { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:var(--du-2); padding:var(--du-1) var(--du-2); color:var(--text); background:var(--bg-raised); border-bottom:2px solid var(--focus); font-size:var(--fs-12); }
+  .du-offline[hidden],.du-chat-latest[hidden] { display:none; }
+  .du-shortcuts { position:fixed; inset:auto 16px 16px; margin:auto; z-index:10030; max-width:620px; padding:var(--du-4); background:var(--bg-raised); border:1px solid var(--focus); box-shadow:0 8px 32px #000b; border-radius:8px; pointer-events:none; }
+  .du-shortcuts h3 { margin:0 0 var(--du-2); }
+  .du-shortcuts dl { display:grid; grid-template-columns:auto 1fr; gap:var(--du-1) var(--du-3); margin:0; }
+  .du-shortcuts dt { font-family:var(--font-mono,monospace); color:var(--focus); }
+  .du-shortcuts dd { margin:0; }
+  .du-next { position:absolute; inset:auto var(--du-2) 52px; z-index:20; background:var(--bg-raised); border:1px solid var(--focus); border-radius:6px; padding:var(--du-2); display:flex; flex-wrap:wrap; align-items:center; gap:var(--du-2); }
+  .du-next span { flex:1 1 120px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .du-load-failure { position:absolute; inset:36px 8px 8px; z-index:25; background:color-mix(in srgb,var(--bg-raised) 96%,transparent); border:1px solid var(--focus); border-radius:6px; overflow:auto; }
+  .du-queue-summary { display:flex; align-items:center; gap:var(--du-2); padding:var(--du-1) var(--du-2); font:var(--fs-11) var(--font-mono,monospace); color:var(--text-dim); flex-wrap:wrap; }
+  .du-live-groups h3 { margin:var(--du-3) 0 var(--du-2); font-size:var(--fs-12); }
+  .du-diagnostics-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(200px * var(--font-scale,1))),1fr)); gap:var(--du-2); }
+  .du-diagnostics-grid article { background:var(--bg-inset); padding:var(--du-3); border-radius:6px; min-width:0; }
+  .du-diagnostics-grid strong { display:block; font:var(--fs-24) var(--font-mono,monospace); color:var(--focus-ink,var(--focus)); overflow-wrap:anywhere; }
+  .du-diagnostics pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:35vh; overflow:auto; font-size:var(--fs-11); }
+  @media(pointer:coarse) { .du-row-more,.du-row-play,.du-row-remove,.du-grip { min-width:32px; min-height:32px; } }
+  @media(prefers-reduced-motion:reduce) { html:not([data-anim-reduce="off"]) .du-playing { animation:none; } }
+
+/* Settings rows: the label owns the flexible column, so a checkbox or
+   dropdown never wraps onto its own line. The reset affordance is an icon.
+   Rule-builder rows keep their intentional wrapping. */
+#settingsModal .row:has(> label):not(.set-info):not(.rule-builder) { flex-wrap: nowrap; }
+#settingsModal .row:has(> label):not(.rule-builder) > label { flex: 1 1 0; }
+#settingsModal .set-shell > .modal { overflow-x: hidden; }
+#settingsModal .du-setting-reset {
+  width: 27px; height: 27px; min-width: 27px; min-height: 27px;
+  padding: 0; margin-left: auto; border-radius: 7px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-dim); background: transparent; border: 1px solid var(--line);
+}
+#settingsModal .du-setting-reset .dk-ic { width: 15px; height: 15px; }
+#settingsModal .du-setting-reset:hover:not(:disabled) {
+  color: var(--text); background: var(--bg-inset); border-color: var(--text-faint);
+}
+#settingsModal .icon-btn { min-width: 29px; padding: 4px 6px; }
+#settingsModal .icon-btn .dk-ic { width: 15px; height: 15px; margin: 0; }
+@media (max-width: 1000px) {
+  #settingsModal .row:has(> label):not(.set-info):not(.rule-builder) { flex-wrap: wrap; }
+  #settingsModal .row:has(> label):not(.rule-builder) > label { flex-basis: 100%; }
+}

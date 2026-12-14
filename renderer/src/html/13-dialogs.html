@@ -1,0 +1,44 @@
+<template id="spModalTemplate">
+<div class="modal-backdrop" id="spModal">
+  <div class="modal" style="width:min(640px,100%)">
+    <h2>Spotify library</h2>
+    <div class="row" style="gap:6px">
+      <button type="button" class="library-toggle" id="spTabPlaylists">Playlists</button>
+      <button type="button" class="library-toggle" id="spTabLiked">Liked songs</button>
+      <input type="search" id="spSearch" aria-label="Search Spotify tracks and playlists" placeholder="Search tracks & playlists…" autocomplete="off" style="flex:1">
+    </div>
+    <div id="spBrowserList" style="margin-top:10px;max-height:46vh;overflow-y:auto"></div>
+    <div class="actions">
+      <button type="button" id="spModalClose">Close</button>
+    </div>
+  </div>
+</div>
+</template>
+<div class="palette-backdrop" id="palette">
+  <div class="palette" role="dialog" aria-modal="true" aria-label="Search commands and saved content">
+    <div class="palette-search">
+      <svg class="palette-search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.2" cy="7.2" r="4.8"/><path d="M10.8 10.8L14 14"/></svg>
+      <input type="text" id="paletteInput" name="command-search" role="combobox" aria-controls="paletteList" aria-autocomplete="list" aria-expanded="false" aria-describedby="paletteHelp" aria-label="Command or URL" placeholder="Search commands, media or saved content…" autocomplete="off" spellcheck="false">
+      <button type="button" id="paletteSortAz" class="palette-sort-btn" aria-pressed="false" title="Sort actions A–Z within each section">A–Z</button>
+      <button type="button" id="paletteClose" class="palette-close" aria-label="Close command search" title="Close (Escape)">Esc</button>
+    </div>
+    <div class="pal-scopes" id="palScopes"></div>
+    <div class="palette-list" id="paletteList" role="listbox" aria-label="Search results"></div>
+    <div class="palette-footer"><span id="paletteHelp" title="Search saved content with type:history, type:library, type:chat or type:transcript"><kbd>↑</kbd><kbd>↓</kbd> Navigate <kbd>Enter</kbd> Open <kbd>Tab</kbd> Category <span class="palette-syntax">· <kbd>&gt;</kbd> Commands <kbd>@</kbd> Channels <kbd>?</kbd> Settings</span></span><span id="paletteStatus" role="status" aria-live="polite" aria-atomic="true"></span></div>
+  </div>
+</div>
+<template id="askModalTemplate">
+<div class="modal-backdrop" id="askModal">
+  <div class="modal" style="width:min(430px,100%)">
+    <h2 id="askTitle">Input</h2>
+    <p class="hint" id="askHint" style="display:none;white-space:pre-wrap;max-height:220px;overflow-y:auto"></p>
+    <input type="text" id="askInput" aria-labelledby="askTitle" aria-describedby="askHint" autocomplete="off">
+    <div class="actions">
+      <button type="button" id="askCancel">Cancel</button>
+      <button type="button" id="askAlt" data-no-action-icon style="display:none">Add to queue</button>
+      <button type="button" id="askAlt2" data-no-action-icon style="display:none">Add to library</button>
+      <button type="button" class="primary" id="askOk">OK</button>
+    </div>
+  </div>
+</div>
+</template>

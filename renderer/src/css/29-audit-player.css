@@ -1,0 +1,69 @@
+  /* UI audit: audit-player */
+
+  /* Bar menus (⚙, Audio, speed) float against the window (111 pcFloat). */
+  .pl-menu.pl-float { position: fixed; right: auto; bottom: auto; z-index: 9000; max-width: calc(100vw - 16px); overscroll-behavior: contain; }
+
+  /* Player bar: Subtitles / Audio as icons */
+  .nv-bar .nv-cc, .nv-bar .nv-aud { display: inline-flex; align-items: center; justify-content: center; }
+  .nv-bar .nv-cc .dk-ic, .nv-bar .nv-aud .dk-ic { width: 17px; height: 17px; vertical-align: 0; }
+
+  /* Slot ⚙ popover: room for labels and options without wrapping */
+  .slot-popup { width: 340px; max-width: calc(100vw - 16px); box-sizing: border-box; }
+  .slot-popup-row > span:first-child { flex: 0 0 80px; white-space: nowrap; }
+  .slot-popup [data-k="color"] button.sw { width: 26px; min-width: 26px; height: 24px; padding: 0; display: inline-grid; place-items: center; }
+  .slot-popup [data-k="color"] button.sw-none { background: linear-gradient(135deg, transparent 46%, var(--text-dim) 46% 54%, transparent 54%) var(--bg-inset); border-style: dashed; }
+  .slot-popup [data-k="color"] button.sw-none.on { border-style: solid; border-color: var(--focus); }
+
+  /* Slot ⋯ dropdown (33) and Solo icon */
+  .deck-ctx-menu.slot-more-menu { min-width: 210px; }
+  .deck-ctx-menu .ctx-item:disabled { opacity: .45; cursor: default; background: transparent; }
+  .deck-ctx-menu .ctx-item:disabled .dk-ic { color: var(--text-dim); }
+  .slot-controls .solo-btn .dk-ic { width: 14px; height: 14px; vertical-align: -2px; }
+
+  /* Right-click menu: submenu arrows, hints, Close last */
+  .deck-ctx-menu .ctx-item.ctx-sub::after { content: '›'; margin-left: auto; padding-left: 8px; font-size: var(--fs-15); line-height: 1; color: var(--text-dim); }
+  .deck-ctx-menu .ctx-item > em { margin-left: auto; padding-left: 10px; flex: 0 0 auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .deck-ctx-menu .ctx-item.ctx-danger:hover, .deck-ctx-menu .ctx-item.ctx-danger:focus { background: color-mix(in srgb, var(--tally, #ff5a36) 16%, transparent); }
+  .deck-ctx-menu .ctx-item.ctx-danger:hover .dk-ic { color: var(--tally, #ff5a36); }
+
+  /* Toggles: one label, the state shows as pressed (99 tgPaint) */
+  .more-menu button[aria-pressed="true"]::after { content: '✓'; margin-left: auto; padding-left: 10px; color: var(--focus-ink, var(--focus)); font-weight: 700; }
+  .more-menu button:disabled, .more-menu button.menu-na { opacity: .42; cursor: default; }
+  .more-menu button:disabled:hover { background: transparent; color: var(--text-dim); }
+  .more-menu button:disabled .dk-ic, .more-menu button:disabled:hover .dk-ic { color: var(--text-dim); }
+  header .pin-btn.is-na { opacity: .5; cursor: default; }
+  header .pin-btn.is-na:hover { border-color: var(--line); color: inherit; }
+
+  /* More menu: three equal columns, headers on one line, room at the bottom */
+  @media (min-width: 760px) {
+    .more-menu { width: min(860px, calc(100vw - 48px)); max-width: none; }
+    .more-menu.open { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 8px; align-items: start; align-content: start;
+      max-height: calc(100vh - 112px); padding-bottom: 10px; scroll-padding-bottom: 10px; }
+    .more-menu.open > .more-search-row, .more-menu.open > .more-search, .more-menu.open > .more-empty { grid-column: 1 / -1; }
+    .more-menu.open > .menu-col, .more-menu.open > .menu-section { min-width: 0; }
+    .more-menu.open > .menu-section { border-top: 0; padding-top: 0; }
+    .more-menu.open > .menu-section > .menu-group-label:first-child, .more-menu.open > .menu-col > .menu-section:first-child > .menu-group-label:first-child { padding-top: 2px; }
+  }
+
+  /* Media library hidden: a thin handle instead of nothing (09) */
+  .q-hidden-handle { display: none; }
+  @media (min-width: 901px) {
+    body.queue-hidden .stage > #queuePanel { display: flex; flex: 0 0 34px; width: 34px; max-width: 34px; padding: 6px 3px; overflow: hidden; }
+    body.queue-hidden .stage > #queuePanel > :not(.q-hidden-handle) { display: none !important; }
+    body.queue-hidden .stage > #queuePanel > button.q-hidden-handle.q-hidden-handle.q-hidden-handle { display: flex !important; flex-direction: column; align-items: center; gap: 8px; width: 28px; margin: 2px auto; padding: 10px 0; border-radius: 9px; border: 1px dashed var(--line); background: transparent; color: var(--text-dim); cursor: pointer; font: inherit; font-size: var(--fs-11); letter-spacing: .08em; text-transform: uppercase; }
+    body.queue-hidden .q-hidden-handle span { writing-mode: vertical-rl; }
+    body.queue-hidden .q-hidden-handle:hover, body.queue-hidden .q-hidden-handle:focus-visible { color: var(--focus-ink, var(--focus)); border-color: var(--focus); }
+  }
+  /* Up next keeps showing when the queue is hidden (it shares .queue-panel). */
+  body.queue-hidden .stage > #relatedPanel:not([style*="display: none"]):not([style*="display:none"]) { display: flex; }
+
+  /* Subtitles dialog: delay steppers, font note under Font */
+  .sub-modal .sub-ctl button { width: 26px; height: 26px; padding: 0; display: inline-grid; place-items: center; line-height: 1; font-size: var(--fs-14); }
+  .sub-modal .px-f .px-fontnote { margin-top: 0; }
+
+  /* Palette (Ctrl+K): the key hint gets its own line under the section chips */
+  .pal-hint { flex: 1 0 100%; margin: 2px 0 0; padding-left: 2px; text-align: left; font-size: var(--fs-11_5); color: var(--text-dim); }
+  .more-menu .menu-section.menu-sec-empty { display: none; }
+  .more-menu .menu-col > .menu-section:first-child { border-top: 0; padding-top: 0; }
+  .slot-popup [data-k="duck"] button { padding: 4px 6px; }
+  body.queue-hidden .q-hidden-handle b { font-size: var(--fs-15); line-height: 1; font-weight: 600; }

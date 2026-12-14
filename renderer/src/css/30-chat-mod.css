@@ -1,0 +1,15 @@
+  /* Chat mod + threads + event cards (117) */
+  .vc-reply { margin: 1px 0 1px 14px; padding: 1px 8px; border-left: 2px solid var(--focus); color: var(--text-dim); font-size: var(--fs-12); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .vc-reply:hover { color: var(--text); }
+  .vc-reply b { color: var(--focus-ink, var(--focus)); font-weight: 600; }
+  .vc-sys { display: flex; gap: 8px; align-items: baseline; padding: 3px 8px; margin: 2px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-raised); font-size: var(--fs-12_5); }
+  .vc-sys-ic { flex-shrink: 0; }
+  .vc-flash { outline: 2px solid var(--focus); outline-offset: 1px; border-radius: 6px; }
+  .vc-evs { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+  .vc-ev { border: 1px solid var(--line); border-left: 3px solid var(--focus); border-radius: 8px; padding: 5px 10px; font-size: var(--fs-12_5); background: var(--bg-raised); }
+  .vc-ev b { color: var(--focus-ink, var(--focus)); }
+  .vc-ev span { color: var(--text); margin-left: 6px; }
+  .vc-ev em { color: var(--text-dim); font-style: normal; margin-left: 6px; }
+  .uc-meta { color: var(--text-dim); font-size: var(--fs-12_5); margin: -6px 0 4px; }
+  .uc-note { flex: 1; color: var(--text); }
+  .uc-mod button:disabled { opacity: 0.45; }

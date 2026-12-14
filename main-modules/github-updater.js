@@ -1,0 +1,276 @@
+'use strict';
+
+// Lightweight, SHA-256-verified in-app updater backed directly by GitHub Releases.
+// Works on unsigned Windows builds and supports both editions (Standard / Torrents)
+// and both architectures (x64 / arm64) without colliding on latest.yml.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const crypto = require('node:crypto');
+const { spawn } = require('node:child_process');
+
+const OWNER_REPO_RE = /^[A-Za-z0-9_.-]+$/;
+const SHA256_RE = /^[0-9a-f]{64}$/i;
+
+function parseVersion(v) {
+  const clean = String(v || '').trim().replace(/^v/i, '');
+  const [core, pre = ''] = clean.split('-', 2);
+  const parts = core.split('.').map(n => parseInt(n, 10));
+  if (parts.length < 2 || parts.some(n => !Number.isFinite(n))) return null;
+  while (parts.length < 3) parts.push(0);
+  return { major: parts[0], minor: parts[1], patch: parts[2], pre };
+}
+
+function compareVersions(a, b) {
+  const pa = parseVersion(a);
+  const pb = parseVersion(b);
+  if (!pa || !pb) return 0;
+  if (pa.major !== pb.major) return pa.major - pb.major;
+  if (pa.minor !== pb.minor) return pa.minor - pb.minor;
+  if (pa.patch !== pb.patch) return pa.patch - pb.patch;
+  if (!pa.pre && pb.pre) return 1;
+  if (pa.pre && !pb.pre) return -1;
+  return pa.pre.localeCompare(pb.pre, undefined, { numeric: true });
+}
+
+function expectedAssetName(version, { torrentEdition = false, arch = process.arch } = {}) {
+  const v = String(version || '').trim().replace(/^v/i, '');
+  const a = arch === 'arm64' ? 'arm64' : 'x64';
+  return torrentEdition
+    ? `Deck-Torrents-Setup-${v}-${a}.exe`
+    : `Deck-Setup-${v}-${a}.exe`;
+}
+
+function parseSha256Sums(text) {
+  const map = new Map();
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const m = line.trim().match(/^([0-9a-f]{64})\s+\*?(.+)$/i);
+    if (m) map.set(m[2].trim(), m[1].toLowerCase());
+  }
+  return map;
+}
+
+function extractExpectedSha256(asset, sumsMap) {
+  if (asset && typeof asset.digest === 'string') {
+    const m = asset.digest.trim().match(/^sha256:([0-9a-f]{64})$/i);
+    if (m) return m[1].toLowerCase();
+  }
+  if (asset && asset.name && sumsMap && sumsMap.has(asset.name)) {
+    const h = sumsMap.get(asset.name);
+    if (SHA256_RE.test(h)) return h.toLowerCase();
+  }
+  return '';
+}
+
+function buildSilentInstallCommand({ pid, installerPath, installDir, execPath }) {
+  const esc = (s) => String(s).replace(/'/g, "''");
+  // NSIS requires /D=<dir> to be the final unquoted token on the command line.
+  const argLine = `/S /D=${installDir}`;
+  return [
+    `Wait-Process -Id ${Number(pid) || 0} -Timeout 20 -ErrorAction SilentlyContinue`,
+    'Start-Sleep -Milliseconds 600',
+    `$p = Start-Process -FilePath '${esc(installerPath)}' -ArgumentList '${esc(argLine)}' -Wait -PassThru`,
+    `Remove-Item -LiteralPath '${esc(installerPath)}' -Force -ErrorAction SilentlyContinue`,
+    `if (Test-Path -LiteralPath '${esc(execPath)}') { Start-Process -FilePath '${esc(execPath)}' }`
+  ].join('; ');
+}
+
+function createGithubUpdater(opts = {}) {
+  const fetchImpl = opts.fetchImpl || globalThis.fetch;
+  const getCurrentVersion = opts.getCurrentVersion || (() => '0.0.0');
+  const isTorrentEdition = !!opts.torrentEdition;
+  const arch = opts.arch || process.arch;
+  const onStatus = typeof opts.onStatus === 'function' ? opts.onStatus : () => {};
+  const log = typeof opts.log === 'function' ? opts.log : () => {};
+  const tempRoot = opts.tempRoot || path.join(os.tmpdir(), 'deck-updates');
+  const getExecPath = opts.getExecPath || (() => process.execPath);
+  const quitApp = opts.quitApp || (() => {});
+
+  let pendingUpdate = null; // { version, assetName, downloadUrl, sha256, filePath }
+  let activeDownload = null;
+
+  function emit(payload) {
+    try { onStatus(payload); } catch (_) {}
+  }
+
+  async function fetchJson(url) {
+    const res = await fetchImpl(url, {
+      headers: {
+        'Accept': 'application/vnd.github+json',
+        'User-Agent': 'Deck-Updater/' + getCurrentVersion()
+      }
+    });
+    if (!res.ok) throw new Error(`GitHub HTTP ${res.status}`);
+    return await res.json();
+  }
+
+  async function checkForUpdate(feed, { allowPrerelease = false } = {}) {
+    if (!feed || !OWNER_REPO_RE.test(feed.owner || '') || !OWNER_REPO_RE.test(feed.repo || '')) {
+      throw new Error('Invalid update repository');
+    }
+    const base = `https://api.github.com/repos/${feed.owner}/${feed.repo}`;
+    let release = null;
+    if (allowPrerelease) {
+      const list = await fetchJson(`${base}/releases?per_page=10`);
+      release = Array.isArray(list) ? list.find(r => r && !r.draft) : null;
+    } else {
+      release = await fetchJson(`${base}/releases/latest`);
+    }
+    if (!release || !release.tag_name) throw new Error('No published release found');
+
+    const latestVersion = String(release.tag_name).replace(/^v/i, '');
+    const currentVersion = String(getCurrentVersion()).replace(/^v/i, '');
+    const hasUpdate = compareVersions(latestVersion, currentVersion) > 0;
+    if (!hasUpdate) {
+      return { hasUpdate: false, version: currentVersion, latestVersion };
+    }
+
+    const wantName = expectedAssetName(latestVersion, { torrentEdition: isTorrentEdition, arch });
+    const assets = Array.isArray(release.assets) ? release.assets : [];
+    const asset = assets.find(a => a && a.name === wantName);
+    if (!asset || !asset.browser_download_url) {
+      throw new Error(`Release v${latestVersion} is missing ${wantName}`);
+    }
+
+    let sumsMap = null;
+    let sha256 = extractExpectedSha256(asset, null);
+    if (!sha256) {
+      const sumsAsset = assets.find(a => a && a.name === 'SHA256SUMS.txt' && a.browser_download_url);
+      if (sumsAsset) {
+        const sr = await fetchImpl(sumsAsset.browser_download_url, {
+          headers: { 'User-Agent': 'Deck-Updater/' + currentVersion }
+        });
+        if (sr.ok) sumsMap = parseSha256Sums(await sr.text());
+      }
+      sha256 = extractExpectedSha256(asset, sumsMap);
+    }
+    if (!SHA256_RE.test(sha256)) {
+      throw new Error(`Release v${latestVersion} has no verified SHA-256 checksum for ${wantName}`);
+    }
+
+    pendingUpdate = {
+      version: latestVersion,
+      assetName: wantName,
+      downloadUrl: asset.browser_download_url,
+      size: Number(asset.size) || 0,
+      sha256,
+      filePath: ''
+    };
+    emit({ state: 'available', version: latestVersion, assetName: wantName });
+    log('info', 'updater', `update available: v${latestVersion} (${wantName})`);
+    return { hasUpdate: true, version: latestVersion, assetName: wantName, sha256 };
+  }
+
+  async function downloadPendingUpdate() {
+    if (!pendingUpdate) throw new Error('No update checked');
+    if (pendingUpdate.filePath && fs.existsSync(pendingUpdate.filePath)) {
+      emit({ state: 'downloaded', version: pendingUpdate.version, filePath: pendingUpdate.filePath });
+      return pendingUpdate;
+    }
+    if (activeDownload) return activeDownload;
+
+    const info = pendingUpdate;
+    activeDownload = (async () => {
+      fs.mkdirSync(tempRoot, { recursive: true });
+      const destPath = path.join(tempRoot, info.assetName);
+      const partPath = destPath + '.part';
+      try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch (_) {}
+
+      const res = await fetchImpl(info.downloadUrl, {
+        headers: { 'User-Agent': 'Deck-Updater/' + getCurrentVersion() }
+      });
+      if (!res.ok || !res.body) throw new Error(`Download failed (HTTP ${res.status})`);
+
+      const total = Number(res.headers.get('content-length')) || info.size || 0;
+      const hash = crypto.createHash('sha256');
+      const out = fs.createWriteStream(partPath);
+      let transferred = 0;
+      let lastPct = -1;
+
+      try {
+        const reader = res.body.getReader();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const chunk = Buffer.from(value);
+          hash.update(chunk);
+          if (!out.write(chunk)) {
+            await new Promise((resolve, reject) => {
+              out.once('drain', resolve);
+              out.once('error', reject);
+            });
+          }
+          transferred += chunk.length;
+          const pct = total > 0 ? Math.min(99, Math.floor((transferred / total) * 100)) : 0;
+          if (pct !== lastPct && (pct % 5 === 0 || pct === 99)) {
+            lastPct = pct;
+            emit({ state: 'downloading', version: info.version, percent: pct, transferred, total });
+          }
+        }
+        await new Promise((resolve, reject) => {
+          out.on('error', reject);
+          out.end(resolve);
+        });
+      } catch (e) {
+        try { out.destroy(); } catch (_) {}
+        try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch (_) {}
+        throw e;
+      }
+
+      const actualSha = hash.digest('hex').toLowerCase();
+      if (actualSha !== info.sha256) {
+        try { fs.unlinkSync(partPath); } catch (_) {}
+        throw new Error(`SHA-256 mismatch for ${info.assetName} (expected ${info.sha256.slice(0, 12)}…, got ${actualSha.slice(0, 12)}…)`);
+      }
+
+      try { if (fs.existsSync(destPath)) fs.unlinkSync(destPath); } catch (_) {}
+      fs.renameSync(partPath, destPath);
+      info.filePath = destPath;
+      emit({ state: 'downloaded', version: info.version, filePath: destPath });
+      log('info', 'updater', `update verified & ready: v${info.version} (${actualSha.slice(0, 12)}…)`);
+      return info;
+    })().finally(() => { activeDownload = null; });
+
+    return activeDownload;
+  }
+
+  function quitAndInstall() {
+    if (!pendingUpdate || !pendingUpdate.filePath || !fs.existsSync(pendingUpdate.filePath)) {
+      return false;
+    }
+    const installerPath = pendingUpdate.filePath;
+    const execPath = getExecPath();
+    const installDir = path.dirname(execPath);
+    const psCmd = buildSilentInstallCommand({
+      pid: process.pid,
+      installerPath,
+      installDir,
+      execPath
+    });
+    const child = spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', psCmd], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true
+    });
+    child.unref();
+    quitApp();
+    return true;
+  }
+
+  return {
+    checkForUpdate,
+    downloadPendingUpdate,
+    quitAndInstall,
+    getPendingUpdate: () => pendingUpdate
+  };
+}
+
+module.exports = {
+  createGithubUpdater,
+  compareVersions,
+  expectedAssetName,
+  parseSha256Sums,
+  extractExpectedSha256,
+  buildSilentInstallCommand
+};

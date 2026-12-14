@@ -1,0 +1,88 @@
+  /* ——— Local media: frame thumbnails, Show in folder ——— */
+  .deck-av.deck-av-local { border-radius: 3px; object-fit: cover; background: var(--bg-inset); display: inline-block; vertical-align: middle; flex-shrink: 0; }
+  .lthumb-ph {
+    display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9;
+    background: linear-gradient(135deg, var(--bg-inset), color-mix(in srgb, var(--bg-inset) 70%, var(--line)));
+    color: var(--text-faint); border-radius: 5px;
+  }
+  .lthumb-ph .dk-ic { width: 18px; height: 18px; opacity: .7; }
+  .lthumb-ph .lthumb-note { font-size: var(--fs-18); opacity: .7; }
+  .continue-card .lthumb-ph.cc-thumb { width: 96px; grid-row: 1 / span 3; }
+  .continue-card .cc-reveal {
+    position: absolute; top: 4px; right: 58px; z-index: 2; opacity: 0; transition: opacity .12s ease;
+    background: var(--bg-raised); border: 1px solid var(--line); color: var(--text-dim);
+    border-radius: 6px; line-height: 1; cursor: pointer; padding: 2px 5px; display: flex; align-items: center;
+  }
+  .continue-card .cc-reveal .dk-ic { width: 13px; height: 13px; }
+  .continue-card:hover .cc-reveal, .continue-card:focus-within .cc-reveal { opacity: 1; }
+  .continue-card .cc-reveal:hover { color: var(--focus-ink, var(--focus)); border-color: var(--focus); }
+  .nv-bar .nv-reveal .dk-ic { width: 15px; height: 15px; }
+
+  /* ——— Subtitles & audio dialog ——— */
+  .sub-modal { width: min(640px, 96vw); padding: 18px 20px 16px; gap: 0; overflow-y: auto; }
+  .sub-modal .sub-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 6px; }
+  .sub-modal .sub-head > div { flex: 1; min-width: 0; }
+  .sub-modal h2 { margin: 0 0 2px; font-size: var(--fs-17); }
+  .sub-modal .sub-file { font-size: var(--fs-12); color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub-modal .sub-x { background: transparent; border: 1px solid transparent; color: var(--text-dim); font-size: var(--fs-20); line-height: 1; padding: 2px 8px; border-radius: 8px; cursor: pointer; }
+  .sub-modal .sub-x:hover { color: var(--text); border-color: var(--line); }
+  .sub-modal .sub-sec { margin-top: 14px; }
+  .sub-modal .sub-sec-t { font-size: var(--fs-11); font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 7px; }
+  .sub-modal .sub-tracks { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sub-modal .sub-track {
+    display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 12px 6px 9px;
+    background: var(--bg-inset); border: 1px solid var(--line); border-radius: 999px; color: var(--text); font-size: var(--fs-12_5); cursor: pointer;
+  }
+  .sub-modal .sub-track b { font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 360px; }
+  .sub-modal .sub-track em { font-style: normal; font-size: var(--fs-11); color: var(--text-dim); text-transform: uppercase; }
+  .sub-modal .sub-track:hover { border-color: color-mix(in srgb, var(--focus) 60%, var(--line)); }
+  .sub-modal .sub-track.on { border-color: var(--focus); background: color-mix(in srgb, var(--focus) 12%, var(--bg-inset)); }
+  .sub-modal .sub-radio { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--text-dim); flex-shrink: 0; }
+  .sub-modal .sub-track.on .sub-radio { border-color: var(--focus); background: radial-gradient(circle, var(--focus) 0 3px, transparent 3.5px); }
+  .sub-modal .sub-empty, .sub-modal .sub-note { font-size: var(--fs-12_5); color: var(--text-dim); padding: 10px 12px; background: var(--bg-inset); border: 1px dashed var(--line); border-radius: 10px; width: 100%; box-sizing: border-box; }
+  .sub-modal .sub-note { border-style: solid; margin-bottom: 8px; }
+  .sub-modal .sub-note a { color: var(--focus-ink, var(--focus)); }
+  .sub-modal .sub-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .sub-modal .sub-actions button {
+    display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px; min-height: 52px;
+    background: var(--bg-inset); border: 1px solid var(--line); border-radius: 10px; color: var(--text); cursor: pointer;
+  }
+  .sub-modal .sub-actions button:hover:not(:disabled) { border-color: var(--focus); }
+  .sub-modal .sub-actions button:disabled { opacity: .45; cursor: not-allowed; }
+  .sub-modal .sub-actions .dk-ic { width: 18px; height: 18px; color: var(--focus-ink, var(--focus)); }
+  .sub-modal .sub-actions span { display: flex; flex-direction: column; min-width: 0; }
+  .sub-modal .sub-actions b { font-size: var(--fs-12_5); font-weight: 600; }
+  .sub-modal .sub-actions em { font-style: normal; font-size: var(--fs-11); color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub-modal .sub-search { display: grid; grid-template-columns: minmax(0, 1fr) 56px 56px 140px auto; gap: 6px; align-items: center; }
+  .sub-modal .sub-search input, .sub-modal .sub-search select { width: 100%; margin: 0; min-width: 0; box-sizing: border-box; height: 34px; }
+  .sub-modal .sub-search button { height: 34px; padding: 0 16px; }
+  .sub-modal label.sub-save { display: flex; align-items: center; gap: 7px; margin: 8px 0 0; font-size: var(--fs-12); color: var(--text-dim); cursor: pointer; }
+  .sub-modal .sub-results, .sub-modal .sub-embedded { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; max-height: 300px; overflow-y: auto; }
+  .sub-modal .sub-embedded:empty { display: none; }
+  .sub-modal .sub-row { display: flex; align-items: center; gap: 6px; padding: 7px 8px 7px 12px; background: var(--bg-inset); border: 1px solid var(--line); border-radius: 9px; }
+  .sub-modal .sub-row.off { opacity: .6; }
+  .sub-modal .sub-row.used { border-color: var(--focus); }
+  .sub-modal .sub-row-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .sub-modal .sub-row-main b { font-size: var(--fs-12_5); font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub-modal .sub-row-main em { font-style: normal; font-size: var(--fs-11); color: var(--text-dim); }
+  .sub-modal .sub-tag { font-size: var(--fs-10); font-weight: 650; letter-spacing: .04em; text-transform: uppercase; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line); color: var(--text-dim); flex-shrink: 0; }
+  .sub-modal .sub-tag.good { color: #4ade80; border-color: color-mix(in srgb, #4ade80 45%, var(--line)); }
+  .sub-modal .sub-tag.warn { color: var(--focus-ink, var(--focus)); }
+  .sub-modal .sub-row button { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; height: 28px; padding: 0 12px; border-radius: 7px; font-size: var(--fs-12); }
+  .sub-modal .sub-row button .dk-ic { width: 14px; height: 14px; }
+  .sub-modal .sub-row button.busy { opacity: .6; }
+  .sub-modal .sub-status { min-height: 18px; margin-top: 12px; font-size: var(--fs-12_5); color: var(--text-dim); }
+  .sub-modal .sub-status.ok { color: #4ade80; }
+  .sub-modal .sub-status.err { color: var(--tally-ink, var(--tally)); }
+  .sub-modal .actions { margin-top: 10px; }
+  @media (max-width: 620px) {
+    .sub-modal .sub-actions { grid-template-columns: 1fr; }
+    .sub-modal .sub-search { grid-template-columns: 1fr 1fr; }
+  }
+  .sub-modal > * { flex-shrink: 0; }
+  .nv-wrap.nv-failed .nv-loading { display: none !important; }
+  /* Queue titles get two lines before truncating: series episodes in a
+     narrow queue all read "1. Show Name…" otherwise. */
+  #queueList .queue-item > .q-label > span.q-title:last-child { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; line-height: 1.3; }
+  /* Local cards: room for "Show Name · S01E07" on two lines. */
+  .continue-card.cc-local .cc-label { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }

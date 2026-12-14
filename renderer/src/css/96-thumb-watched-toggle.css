@@ -1,0 +1,57 @@
+  /* Universal hover watched-toggle button over video thumbnails */
+  .dk-thumb-watch-btn {
+    position: fixed;
+    z-index: 2147483005;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(12, 14, 18, 0.84);
+    color: rgba(255, 255, 255, 0.88);
+    display: inline-grid;
+    place-items: center;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.92);
+    transition: opacity 0.12s ease, transform 0.12s ease, background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(4px);
+  }
+  .dk-thumb-watch-btn.show {
+    opacity: 1;
+    pointer-events: auto;
+    transform: scale(1);
+  }
+  .dk-thumb-watch-btn svg {
+    width: 15px;
+    height: 15px;
+    display: block;
+  }
+  .dk-thumb-watch-btn.is-compact {
+    width: 20px;
+    height: 20px;
+  }
+  .dk-thumb-watch-btn.is-compact svg {
+    width: 12px;
+    height: 12px;
+  }
+  .dk-thumb-watch-btn:hover,
+  .dk-thumb-watch-btn:focus-visible {
+    background: rgba(24, 28, 36, 0.96);
+    border-color: rgba(255, 255, 255, 0.65);
+    color: #fff;
+    transform: scale(1.06);
+    outline: none;
+  }
+  .dk-thumb-watch-btn.is-watched {
+    background: #16a34a;
+    border-color: #4ade80;
+    color: #fff;
+  }
+  .dk-thumb-watch-btn.is-watched:hover,
+  .dk-thumb-watch-btn.is-watched:focus-visible {
+    background: #15803d;
+    border-color: #86efac;
+  }

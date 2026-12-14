@@ -1,0 +1,54 @@
+.vb-unified .vb-search { display:flex; flex-wrap:wrap; gap:8px; padding-bottom:10px; }
+.vb-unified .vb-search > .vb-q { order:0; flex:1 1 280px; width:auto; }
+.vb-unified .vb-search > .vb-go { order:1; }
+.vb-unified .vb-search > .vb-plat { order:2; flex:0 1 145px; }
+.vb-unified .vb-search > .vb-search-type { order:3; flex:0 1 170px; }
+.vb-unified .vb-res-filters { display:none !important; }
+.vb-unified > .vb-filters { display:flex; flex-wrap:wrap; gap:8px; margin:0; padding:8px 12px; border-block:1px solid var(--line); background:var(--bg-inset); }
+.vb-unified > .vb-filters > label { flex:0 1 auto; }
+.vb-unified > .vb-filters > .vb-filter { flex:1 1 180px; min-width:120px; }
+.vb-unified > .vb-filters > #deckVodFilters { flex:1 0 100%; order:3; }
+.vb-unified .vb-channel-picker { margin:8px 0; border-bottom:1px solid var(--line); }
+.vb-unified .vb-channel-picker > summary { cursor:pointer; color:var(--text-dim); padding:8px 0; font-size:var(--fs-12); }
+.vb-unified .vb-channel-picker .vb-picks { max-height:150px; }
+.vb-unified .vb-browse-controls { margin:0; }
+.vb-unified[data-vb-platform=all] .vb-tabs { display:none; }
+.vb-unified.vb-search-active .vb-browse-controls, .vb-unified.vb-search-active .vb-grid, .vb-unified.vb-search-active .vb-status, .vb-unified.vb-search-active > .vb-pager { display:none; }
+.vb-unified.vb-search-active .deck-bulk-bar[data-bulk-list=vod] { display:none; }
+.vb-unified.vb-search-active .vb3-tools > label:has(.vb3-mode), .vb-unified.vb-search-active .vb3-acts { display:none; }
+.vb-unified .vb-content { min-height:0; }
+.vb-unified .vb-head { position:relative; }
+.vb-history { margin-left:auto; flex:0 0 auto; }
+.vb-history > summary { display:flex; align-items:center; gap:6px; cursor:pointer; padding:7px 10px; border:1px solid var(--line); border-radius:7px; }
+.vb-history-list { position:absolute; z-index:10; top:100%; right:12px; width:min(360px,90%); max-height:320px; overflow:auto; padding:8px; background:var(--bg-raised); border:1px solid var(--line); border-radius:10px; box-shadow:0 8px 25px #0008; }
+.vb-history-row { display:flex; align-items:center; width:100%; gap:8px; padding:9px; text-align:left; }
+.vb-history-row > span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.vb-history-row > small { color:var(--text-dim); }
+.vb-unified .vb-res-wrap { max-height:none; }
+@media(max-width:650px){.vb-unified .vb-search > .vb-q{flex-basis:calc(100% - 44px)}.vb-unified .vb-search > :is(.vb-plat,.vb-search-type){flex:1 1 135px}.vb-unified .vb-filters .deck-controls-body{gap:10px}}
+
+.vb-navigation { display:flex; gap:4px; flex:none; }
+.vb-navigation > button { display:inline-grid; place-items:center; min-width:32px; min-height:32px; padding:6px; }
+.vb-navigation svg { width:16px; height:16px; }
+
+/* Live cards keep their full metadata at half width: thumbnail left, title,
+   game and a one-line viewer pill on the right, queue button over the art. */
+.vb-live-row { gap:8px; }
+.vb-live-card { display:grid; grid-template-columns:72px minmax(0,1fr); grid-template-rows:auto auto; align-content:center; align-items:start; gap:2px 6px; padding:4px; border-radius:8px; }
+.vb-live-card > .vb-live-thumb { grid-column:1; grid-row:1 / 3; width:72px; height:40px; align-self:center; border-radius:5px; }
+.vb-live-card > .vb-live-thumb .dk-plat { width:22px; height:22px; }
+.vb-live-card > .vb-live-meta { grid-column:2; grid-row:1; display:block; min-width:0; }
+.vb-live-card > .vb-live-meta b { font-size:var(--fs-11_5); line-height:1.3; }
+.vb-live-card > .vb-live-meta em { display:block; margin-top:2px; font-size:var(--fs-10); line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.vb-live-card > .vb-live-state { grid-column:2; grid-row:2; display:block; margin:2px 0 0; min-width:0; }
+.vb-live-card > .vb-live-state > .vb-live-tag { display:block; width:fit-content; max-width:100%; padding:1px 5px; font-size:var(--fs-10); line-height:1.35; white-space:normal; }
+.vb-live-card .vb-live-watching { display:none; }
+.vb-live-card > .vb-live-thumb > .vb-add { position:absolute; top:2px; right:2px; left:auto; width:22px; height:22px; min-width:0; min-height:0; padding:0; border-radius:6px; opacity:.75; z-index:2; }
+.vb-live-card:hover > .vb-live-thumb > .vb-add, .vb-live-card:focus-within > .vb-live-thumb > .vb-add { opacity:1; }
+.vb-live-row:has(> .vb-live-card:only-child) .vb-live-card { grid-template-columns:104px minmax(0,1fr); gap:3px 8px; padding:6px; }
+.vb-live-row:has(> .vb-live-card:only-child) .vb-live-card > .vb-live-thumb { width:104px; height:58px; }
+.vb-live-row:has(> .vb-live-card:only-child) .vb-live-card > .vb-live-meta b { font-size:var(--fs-12_5); }
+.vb-live-row:has(> .vb-live-card:only-child) .vb-live-card > .vb-live-meta em,
+.vb-live-row:has(> .vb-live-card:only-child) .vb-live-card > .vb-live-state > .vb-live-tag { font-size:var(--fs-11); }
+.vb-live-row:has(> .vb-live-card:only-child) .vb-live-watching { display:inline; }
+.vb-live-row:has(> .vb-live-card:only-child) .vb-live-card > .vb-live-thumb > .vb-add { top:3px; right:3px; }

@@ -1,0 +1,8 @@
+{
+  "dataset": "google/fleurs",
+  "language": "es_419",
+  "filename": "10027710469591428283.wav",
+  "source": "https://huggingface.co/datasets/google/fleurs/resolve/main/data/es_419/audio/dev.tar.gz",
+  "license": "CC-BY-4.0",
+  "transcriptRow": "1615\t10027710469591428283.wav\tMilenios atrás, un hombre llamado Aristarco comentó que el Sistema Solar giraba en torno al Sol.\tmilenios atrás un hombre llamado aristarco comentó que el sistema solar giraba en torno al sol\tm i l e n i o s | a t r á s | u n | h o m b r e | l l a m a d o | a r i s t a r c o | c o m e n t ó | q u e | e l | s i s t e m a | s o l a r | g i r a b a | e n | t o r n o | a l | s o l |\t134400\tMALE"
+}

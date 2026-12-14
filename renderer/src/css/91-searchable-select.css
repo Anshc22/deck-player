@@ -1,0 +1,15 @@
+  /* Searchable dropdowns: a compact search field in front of a long list.
+     The field is hidden while the list is short, so the row looks unchanged. */
+  .deck-select-search-wrap { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; min-width: 0; }
+  .deck-select-search-wrap[hidden] { display: none; }
+  .deck-select-search {
+    flex: 0 1 auto; width: 150px; min-width: 0; max-width: 100%;
+    background: var(--bg-inset); border: 1px solid var(--line); color: var(--text);
+    border-radius: 8px; padding: 4px 8px; font-family: var(--font-ui);
+    font-size: var(--fs-12); outline: none;
+  }
+  .deck-select-search:hover { border-color: var(--text-faint); }
+  .deck-select-search:focus-visible { border-color: var(--focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 25%, transparent); }
+  .deck-select-search::placeholder { color: var(--text-faint); }
+  .deck-select-search-count { flex: 0 0 auto; font-size: var(--fs-11); color: var(--text-faint); white-space: nowrap; }
+  @media (max-width: 640px) { .deck-select-search { width: 110px; } }

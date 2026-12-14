@@ -1,0 +1,154 @@
+  /* ═══ UX pass (Oct 2026) ═══
+     Narrow-layout, floating-control and settings-shell fixes found by the
+     full-surface UX audit. Loaded last so it wins ties with older passes. */
+
+  /* Library header: the title keeps its own width; the adaptive overflow
+     pass moves neighbouring actions into More instead of crushing it. */
+  .du-toolbar > span.lib-title { flex: 0 0 auto; min-width: max-content; white-space: nowrap; }
+
+  /* Phones: the search takes a full second row, so the title and the More
+     button stay readable instead of squeezing into a 3px column. */
+  @media (max-width: 560px) {
+    .library-head.du-toolbar { flex-wrap: wrap !important; row-gap: 6px; }
+    .library-head.du-toolbar > .library-search { flex: 1 0 100%; order: 20; min-width: 0; }
+    .library-head.du-toolbar > .du-overflow { margin-left: auto; }
+  }
+
+  /* Queue/Chat edge buttons ride the middle of the stage (JS keeps the
+     inline top in sync), never the library or the link row. They step out of
+     the way while any layer owns the screen. */
+  .du-edge { top: 50%; transform: translateY(-50%); }
+  body:has(:is(.modal-backdrop.open,.palette-backdrop.open,.more-menu.open)) :is(#duQueueEdge, #duChatEdge) { display: none !important; }
+  @media (max-width: 560px) {
+    .du-edge { min-height: 60px; padding: 6px 3px; font-size: var(--fs-11); }
+  }
+
+  /* Section resize handles read as a quiet divider. The grip and its label
+     appear only while hovered, focused or dragged. */
+  .lay-vrz { opacity: 1; }
+  .lay-vrz > .lay-resize-hit {
+    opacity: 0; background: transparent; border-top-color: transparent;
+    transition: opacity .12s ease, background-color .12s ease;
+  }
+  .lay-vrz:hover > .lay-resize-hit,
+  .lay-vrz:focus-visible > .lay-resize-hit,
+  .lay-vrz.dragging > .lay-resize-hit {
+    opacity: 1; background: var(--bg-inset); border-top-color: var(--line);
+  }
+
+  /* Settings: the sticky footer owns its own space instead of hanging over
+     the last rows; the nav scrolls with a visible thumb. */
+  #settingsModal .set-shell > .modal { padding-bottom: 0; }
+  #settingsModal > .set-shell .actions {
+    position: sticky; bottom: 0; z-index: 4;
+    margin: 18px -30px 0; padding: 12px 30px;
+    background: var(--bg-raised); border-top: 1px solid var(--line);
+    flex-wrap: wrap; align-items: center;
+  }
+  #settingsModal > .set-shell .actions > #settingsResetAll { background: var(--bg-raised); }
+  #settingsModal .set-nav {
+    scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+    padding-bottom: 28px; overscroll-behavior: contain;
+  }
+  #settingsModal .set-nav::-webkit-scrollbar { display: block; width: 8px; }
+  #settingsModal .set-nav::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
+
+  @media (max-width: 560px) {
+    #settingsModal .set-shell > .modal { padding-inline: 12px; }
+    #settingsModal .settings-search-wrap { margin-inline: -12px; padding-inline: 12px; }
+    #settingsModal > .set-shell .actions { margin-inline: -12px; padding: 10px 12px; gap: 8px; }
+    /* Reset is destructive: its own full row below Cancel / Save. */
+    #settingsModal > .set-shell .actions > #settingsResetAll { order: 2; flex: 1 0 100%; white-space: nowrap; min-height: 32px; }
+    #settingsModal > .set-shell .actions > #settingsCancel,
+    #settingsModal > .set-shell .actions > #settingsReviewChanges,
+    #settingsModal > .set-shell .actions > #settingsSave { flex: 1 0 auto; }
+  }
+
+  /* Command palette: scopes wrap on phones instead of scrolling sideways. */
+  @media (max-width: 560px) {
+    .pal-scopes { flex-wrap: wrap; overflow-x: visible; row-gap: 6px; }
+    .pal-scopes .pal-hint { display: none; }
+  }
+
+  /* Panel drawers: the scrim is a full-screen click target, not a button
+     face, so its generated ✕ icon is suppressed; the panel header carries
+     a real Close button instead. */
+  .du-drawer-scrim { padding: 0; border: 0; background: #0007; }
+  .du-drawer-scrim > * { display: none !important; }
+  body.du-drawer-queue :is(#duQueueEdge, #duChatEdge),
+  body.du-drawer-chat :is(#duQueueEdge, #duChatEdge) { display: none !important; }
+  .du-drawer-close { margin-left: auto; flex: 0 0 auto; min-width: 28px; min-height: 28px; }
+  .du-drawer-title { display: none; font-weight: 600; white-space: nowrap; }
+
+  /* Chat drawer: the empty-state header collapses to its drag grip, which
+     left the drawer with no title and no visible way to close it. */
+  body.du-drawer-chat #chatPanel > .chat-header {
+    position: static !important; inset: auto !important;
+    display: flex !important; flex-wrap: wrap; align-items: center; gap: 6px;
+    min-height: 38px; padding: 4px 8px;
+    border: 0; border-bottom: 1px solid var(--line);
+    background: var(--bg-inset); box-shadow: none;
+  }
+  body.du-drawer-chat #chatPanel > .chat-header > .lay-grip { display: grid !important; }
+  body.du-drawer-chat #chatPanel > .chat-header > .du-drawer-title { display: inline-flex !important; }
+  body.du-drawer-chat #chatPanel > .chat-header > .du-drawer-close { display: inline-flex !important; }
+
+  /* Queue drawer: the panel title row is the drawer's header too. */
+  body.du-drawer-queue #queuePanel > .q-head { flex-wrap: wrap; row-gap: 6px; padding: 6px 8px; background: var(--bg-inset); border-bottom: 1px solid var(--line); }
+
+  /* Tiny slots (3x3, 3x4, 4x3): the four empty-state actions fit in one
+     row of icons instead of wrapping to a second row that clipped off the
+     bottom of the screen. */
+  .screen-frame:is([data-du-width=tiny],[data-du-width=narrow]) .dk-empty-acts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin: 4px; gap: 4px;
+    max-width: 100%;
+  }
+  .screen-frame:is([data-du-width=tiny],[data-du-width=narrow]) .dk-empty-acts button {
+    width: 34px; min-width: 34px; height: 34px; flex: 0 0 auto;
+  }
+  .screen-frame:is([data-du-width=tiny],[data-du-width=narrow]) .screen-empty { gap: 6px; padding: 8px; }
+
+  /* 300-380px slots can afford the action labels and the drop hint; below
+     300px they collapse to the icon grid to keep the title visible. */
+  @container slot (max-width: 380px) {
+    .dk-empty-acts button { padding: 5px 9px; }
+    .dk-empty-acts button > span { display: inline; }
+    .screen-empty .hint { display: block; }
+  }
+  @container slot (max-width: 300px) {
+    .dk-empty-acts button { padding: 7px; }
+    .dk-empty-acts button > span { display: none; }
+    .screen-empty .hint { display: none; }
+  }
+
+  /* Autoplay preview ("Up next · 6s · title"): the one-line ellipsis cut the
+     countdown on narrow slots. Wrap to two lines instead. */
+  .du-next span {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    white-space: normal; overflow-wrap: anywhere; overflow: hidden;
+    line-height: 1.35;
+  }
+
+  /* Narrow slots: the preview text gets its own row so both buttons share
+     the next one instead of Cancel riding beside a wrapped title. */
+  @container slot (max-width: 460px) {
+    .du-next span { flex: 1 1 100%; }
+  }
+
+  /* The left edge tab sat flush with the window edge, which clipped the
+     descenders of its rotated "Queue" label. Nudge it in and give the
+     glyphs room on the left. */
+  #duQueueEdge { left: 3px; padding-left: 7px; }
+
+  /* Playlist cards: the meta column is ~100px, so "1 item · 3:33 · 1 watched"
+     was always ellipsized. Wrap it to two lines instead. */
+  .pl-card .cc-sub {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    white-space: normal; overflow: hidden; text-overflow: clip; overflow-wrap: anywhere;
+  }
+#settingsSave { min-width: 76px; }
+#settingsSaveStatus { margin-right: auto; }
+.settings-save-error { flex: 1 0 100%; margin: 0; color: var(--danger); padding: 10px 14px; border: 1px solid var(--danger); border-radius: 8px; overflow-wrap: anywhere; }

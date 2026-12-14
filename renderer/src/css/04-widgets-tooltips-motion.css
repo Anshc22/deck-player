@@ -1,0 +1,200 @@
+  /* Theme gallery */
+  .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin-top: 10px; }
+  .theme-swatch {
+    display: flex; align-items: center; gap: 7px; padding: 8px 9px; cursor: pointer;
+    background: var(--bg-inset); border: 1px solid var(--line); border-radius: 10px;
+    color: var(--text); font-size: var(--fs-12); text-align: left;
+  }
+  .theme-swatch:hover { border-color: var(--focus); }
+  .theme-swatch.on { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+  .theme-swatch .ts-bg { width: 22px; height: 22px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); flex-shrink: 0; }
+  .theme-swatch .ts-focus { width: 22px; height: 22px; border-radius: 50%; background: var(--focus); flex-shrink: 0; }
+  .theme-swatch .ts-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vc-row a.chat-link { color: var(--focus-ink, var(--focus)); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .vc-row a.chat-link:hover { filter: brightness(1.25); }
+  /* Readable post previews shared by every native chat and comments view. */
+  .link-preview {
+    position: fixed; z-index: 900; width: 380px; max-width: calc(100vw - 16px); box-sizing: border-box;
+    background: var(--bg-raised); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; box-shadow: 0 16px 44px rgba(0,0,0,0.6);
+    font-family: var(--font-ui); font-size: var(--fs-13); line-height: 1.5; color: var(--text);
+    pointer-events: auto; overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere;
+  }
+  .link-preview .lp-host { font-family: var(--font-ui); font-size: var(--fs-11); color: var(--text-dim); margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+  .link-preview .lp-host > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .link-preview .lp-close { flex: none; padding: 0 5px; min-width: 24px; min-height: 24px; font: 18px/1 var(--font-ui); color: var(--text-dim); background: transparent; border: 0; border-radius: 4px; cursor: pointer; }
+  .link-preview .lp-close:hover { background: var(--bg-inset); color: var(--text); }
+  .link-preview :is(button,a,video):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .link-preview .lp-favicon { width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0; background: var(--bg-inset); }
+  .link-preview .lp-author { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 600; }
+  .link-preview .lp-avatar { width: 28px; height: 28px; border-radius: 50%; flex: none; object-fit: cover; }
+  .link-preview .lp-title { font-weight: 600; margin-bottom: 6px; }
+  .link-preview .lp-desc { color: var(--text); white-space: pre-wrap; unicode-bidi: plaintext; user-select: text; }
+  .link-preview .lp-media { display: grid; gap: 8px; margin-top: 10px; }
+  .link-preview .lp-img, .link-preview .lp-video { display: block; width: 100%; max-height: 300px; object-fit: contain; border-radius: 6px; background: var(--bg-inset); }
+  .link-preview .lp-quote { margin: 10px 0 0; padding: 8px 10px; border-left: 2px solid var(--line); background: var(--bg-inset); white-space: pre-wrap; }
+  .link-preview .lp-open { display: inline-block; margin-top: 10px; color: var(--focus-ink, var(--focus)); text-decoration: underline; text-underline-offset: 2px; }
+  .link-preview .lp-loading, .link-preview .lp-error, .link-preview .lp-media-error { color: var(--text-dim); font-size: var(--fs-12); }
+  .ce { color: var(--focus-ink, var(--focus)); font-weight: 600; }
+  @keyframes deck-spin { to { transform: rotate(360deg); } }
+  .nv-loading {
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    pointer-events: none; z-index: 2;
+  }
+  .nv-loading.show { display: flex; }
+  .nv-loading::after {
+    content: ''; width: 34px; height: 34px; border-radius: 50%;
+    border: 3px solid rgba(255,255,255,0.18); border-top-color: var(--tally);
+    animation: deck-spin 0.8s linear infinite;
+  }
+  .nv-pvspin {
+    position: absolute; bottom: 44px; width: 22px; height: 22px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.2); border-top-color: var(--focus);
+    animation: deck-spin 0.7s linear infinite; display: none; pointer-events: none;
+  }
+
+  .chip .avatar {
+    width: 16px; height: 16px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
+    background: var(--bg-inset);
+  }
+  .chip .platform-ico {
+    width: 12px; height: 12px; flex-shrink: 0; opacity: 0.9;
+  }
+  /* Unified profile icons */
+  .deck-av { border-radius: 50%; object-fit: cover; flex-shrink: 0; background: var(--bg-inset); display: inline-block; vertical-align: middle; }
+  .deck-av-ph { border: 1px dashed var(--line); border-radius: 50%; flex-shrink: 0; display: inline-block; }
+  .continue-card .cc-head { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; padding-right: 46px; }
+  .continue-card .cc-head .deck-av { width: 18px; height: 18px; }
+  .queue-item .deck-av { width: 18px; height: 18px; }
+  .live-dash .item .deck-av { width: 16px; height: 16px; }
+  .chat-tab .deck-av { width: 13px; height: 13px; margin-right: 4px; }
+  .vm-slot .deck-av { width: 14px; height: 14px; }
+  .fav-group {
+    margin-bottom: 10px;
+  }
+  .fav-group-label {
+    display: flex; align-items: center; gap: 6px;
+    font-family: var(--font-ui); font-size: var(--fs-11);
+    letter-spacing: 0.06em; color: var(--text-dim); margin: 6px 0 4px;
+  }
+  .fav-group-label img { width: 14px; height: 14px; }
+  .fav-group .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip.kind-twitch { border-color: rgba(145,70,255,0.35); }
+  .chip.kind-youtube, .chip.kind-youtube-channel { border-color: rgba(255,0,0,0.35); }
+  .chip.kind-kick { border-color: rgba(83,252,24,0.35); }
+  .chip.kind-spotify { border-color: rgba(29,185,84,0.4); }
+  .chip.kind-rumble { border-color: rgba(133,186,59,0.35); }
+  .chip.kind-trovo { border-color: rgba(30,144,255,0.35); }
+
+  /* Tooltips: data-tip bubbles are rendered by the body-level float tip
+     (#deckFloatTip, immune to overflow clipping and stacking contexts), so no
+     CSS [data-tip]::after rule is used (keeping element ::after markers like
+     #layoutToggle's ▾ caret intact on hover). */
+  [data-tip] { position: relative; }
+  /* While a grid split drags, no floating tip may pop over the seam and
+     steal the pointer mid-gesture. */
+  body.grid-resizing #deckFloatTip { display: none !important; }
+
+  /* Animations */
+  @keyframes deck-fade-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  /* Paint the ring once. Animating its opacity avoids rebuilding style and
+     paint data every frame for every live badge. */
+  @keyframes deck-ring-pulse { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+  .chip, .queue-item, .fav-group {
+    animation: deck-fade-in 0.22s ease both;
+  }
+  .chip .live-badge.on, .tally-light { position: relative; }
+  .chip .live-badge.on::before, .tally-light.live::before {
+    content: ''; position: absolute; inset: 0; border-radius: inherit;
+    pointer-events: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--tally) 25%, transparent);
+    animation: deck-ring-pulse 1.8s ease infinite;
+  }
+  .screen-frame {
+    transition: opacity 0.2s ease, transform 0.2s ease, filter 0.2s ease;
+  }
+  .modal-backdrop {
+    animation: deck-fade-in 0.18s ease both;
+  }
+  .palette-backdrop.open .palette {
+    animation: deck-fade-in 0.16s ease both;
+  }
+  .pin-btn, .library-toggle, button.paste, #loadForm button[type=submit] {
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+  }
+  .pin-btn:active, .library-toggle:active {
+    transform: scale(0.97);
+  }
+
+  /* Clearer horizontal chat resizer */
+  .resizer {
+    flex: 0 0 10px !important; width: 10px !important;
+    background: transparent;
+  }
+  .resizer::after {
+    width: 4px !important; border-radius: 4px;
+    transition: background 0.15s ease, height 0.15s ease;
+  }
+  .resizer:hover::after, .resizer.dragging::after {
+    background: var(--focus) !important;
+    height: 48% !important;
+  }
+
+  .deck-float-tip {
+    position: fixed; z-index: 9999; pointer-events: none;
+    background: var(--bg-raised); color: var(--text); border: 1px solid var(--line);
+    font-family: var(--font-ui); font-size: var(--fs-12); line-height: 1.35;
+    padding: 8px 10px; border-radius: 8px;
+    /* Never wider/taller than the window, and long URLs must wrap (an
+       unbreakable URL is what pushed tooltips off-screen). */
+    max-width: min(320px, calc(100vw - 24px));
+    max-height: 50vh; overflow: hidden;
+    white-space: normal; overflow-wrap: anywhere; word-break: break-word;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.5);
+    opacity: 0; transform: translateY(4px);
+    transition: opacity 0.12s ease, transform 0.12s ease;
+  }
+  .deck-float-tip.show {
+    opacity: 1; transform: translateY(0);
+  }
+  /* Help for floating menus must clear their stacking level. Rich media
+     previews retain their existing order relative to context menus. */
+  .deck-float-tip[role="tooltip"], .deck-float-tip.tip-rich:not(.media-tip) {
+    z-index: 2147483001;
+  }
+  .deck-float-tip img.tip-thumb {
+    display: block; width: 100%; max-width: 240px; aspect-ratio: 16/9;
+    object-fit: cover; border-radius: 6px; margin-bottom: 6px; background: var(--bg-inset);
+  }
+
+  /* Library / stage layout stability */
+  .stage-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .stage {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .library {
+    flex-shrink: 0;
+    max-height: min(42vh, 360px);
+    overflow: auto;
+  }
+  .library.collapsed {
+    max-height: none;
+  }
+  .deck-controls {
+    flex-shrink: 0;
+    position: relative;
+    z-index: 5;
+  }
+  .queue-panel {
+    flex-shrink: 0;
+  }
+

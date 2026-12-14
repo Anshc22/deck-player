@@ -1,0 +1,14 @@
+  #audioToolsDialog .modal { width:min(920px,calc(100vw - 24px)); }
+  #audioToolsDialog fieldset { border:1px solid var(--line,#444); border-radius:8px; margin:12px 0; padding:12px; min-width:0; }
+  #audioToolsDialog select, #audioToolsDialog input:not([type=checkbox]):not([type=range]) { max-width:100%; box-sizing:border-box; }
+  #audioToolsDialog legend { padding:0 6px; font-weight:600; }
+  #audioToolsDialog .at-preset-buttons, #audioToolsDialog .at-save-actions { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+  #audioToolsDialog [aria-pressed=true] { outline:2px solid var(--accent,#78baff); outline-offset:1px; }
+  #audioToolsDialog .at-eq { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:12px; margin:14px 0; }
+  #audioToolsDialog .at-eq label { display:flex; flex-direction:column; gap:5px; }
+  #audioToolsDialog .at-chain { padding-left:26px; }
+  #audioToolsDialog .at-chain li { padding:7px 0; line-height:1.5; overflow-wrap:anywhere; }
+  #audioToolsDialog .at-context, #audioToolsDialog .at-match-status { font-variant-numeric:tabular-nums; }
+  #audioToolsDialog .at-saved { margin:10px 0; }
+  .hs-accounting { margin-top:12px; }
+  .mix-audio-tools { white-space:nowrap; }

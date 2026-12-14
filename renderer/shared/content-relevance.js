@@ -1,0 +1,10 @@
+(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.DeckContentRelevance=factory();})(typeof globalThis==='object'?globalThis:this,function(){
+  'use strict';
+  const stop=new Set('the and for with from this that your have what when which about video channel subscribe official trailer watch youtube http https www com like share more into their they them were been will would could should'.split(' '));
+  function words(text){return String(text||'').toLowerCase().replace(/https?:\S+/g,' ').match(/[\p{L}\p{N}]{3,}/gu)?.filter(word=>!stop.has(word)&&!/^\d+$/.test(word)).slice(0,1500)||[];}
+  function vector(context={}){const out=new Map(),add=(text,weight)=>{const seen=new Map();for(const word of words(text))seen.set(word,Math.min(3,(seen.get(word)||0)+1));for(const [word,n]of seen)out.set(word,(out.get(word)||0)+weight*Math.sqrt(n));};add(context.description||context.desc,2);add([...(context.topics||context.tags||[]),context.game,context.category].join(' '),4);add((context.chapters||[]).map(c=>c.title||c.name||'').join(' '),3);add(context.transcriptSample||context.transcript||'',1);add(context.savedNotes,1);return out;}
+  function similarity(a,b){const x=vector(a),y=vector(b);let dot=0,aa=0,bb=0;for(const [key,n]of x){aa+=n*n;dot+=n*(y.get(key)||0);}for(const n of y.values())bb+=n*n;return aa&&bb?dot/Math.sqrt(aa*bb):null;}
+  function queries(context){return [...vector(context)].sort((a,b)=>b[1]-a[1]).slice(0,10).reduce((out,[word],i)=>{const k=i<5?0:1;(out[k]||=([])).push(word);return out;},[]).map(v=>v.join(' ')).filter(q=>words(q).length>=2);}
+  function score(seed,candidate,{rank=0,affinity=0,continueWatching=0,freshness=0,popularity=0,ai=null}={}){const content=similarity(seed,candidate),semantic=Number.isFinite(ai)?Math.max(0,Math.min(1,ai)):content;return {content,score:semantic===null?.52*rank+.24*affinity+.12*continueWatching+.08*freshness+.04*popularity:.62*semantic+.13*rank+.10*affinity+.09*continueWatching+.04*freshness+.02*popularity};}
+  return {words,vector,similarity,queries,score};
+});

@@ -1,0 +1,82 @@
+{
+  "twitch": {
+    "url": "https://www.twitch.tv/ravshann",
+    "ok": true,
+    "platform": "twitch",
+    "name": "RavshanN",
+    "desc": "Разум гения, душа ватаката! ",
+    "banner": "https://static-cdn.jtvnw.net/jtv_user_pictures/a6dd53dc-48c6-4b25-8d8e-d60cf07bb8f2-profile_banner-480.jpeg",
+    "avatar": "https://static-cdn.jtvnw.net/jtv_user_pictures/d9690761-26f0-463a-8648-4fb7ca7bd4b6-profile_image-70x70.png",
+    "subs": 1361561,
+    "subsLabel": "followers",
+    "live": {
+      "title": "🔴 ИРЛ В ГОРОДЕ С АНАРОМ И ОБСУЖДАЕМ SLAY w/ @anarabdullaev !тг !бб",
+      "viewers": 23938,
+      "game": "IRL",
+      "thumb": "https://static-cdn.jtvnw.net/previews-ttv/live_user_ravshann-320x180.jpg"
+    },
+    "latest": [
+      {
+        "title": "🔴 СТРЕЛЯЕМ В ТИРЕ С АНАРОМ И ОБСУЖДАЕМ SLAY w/ @anarabdullaev !тг !бб",
+        "url": "https://www.twitch.tv/videos/2919252875",
+        "thumb": "https://vod-secure.twitch.tv/_404/404_processing_320x180.png",
+        "dur": 12498,
+        "ts": 1793793614000,
+        "views": 486
+      },
+      {
+        "title": "🔴 ГОНКА НА АВТОБУСАХ! УБЕРИ ТЕЛИФОН! !тг !бб",
+        "url": "https://www.twitch.tv/videos/2916619449",
+        "thumb": "https://static-cdn.jtvnw.net/cf_vods/dgeft87wbj63p/bc094cacd8aaaae9399f_ravshann_317176154838_1793535304//thumb/thumb0-320x180.jpg",
+        "dur": 15422,
+        "ts": 1793535310000,
+        "views": 516607
+      },
+      {
+        "title": "🔴 АПАЮ 18К КУБКОВ !тг !бб",
+        "url": "https://www.twitch.tv/videos/2914794419",
+        "thumb": "https://static-cdn.jtvnw.net/cf_vods/dgeft87wbj63p/1340d30078af47cecf28_ravshann_317210101460_1793366321//thumb/thumb0-320x180.jpg",
+        "dur": 14267,
+        "ts": 1793366326000,
+        "views": 348800
+      }
+    ]
+  },
+  "kick": {
+    "ok": true,
+    "platform": "kick",
+    "name": "xQc",
+    "desc": "THE BEST AT ABSOLUTELY EVERYTHING. THE JUICER. LEADER OF THE JUICERS.",
+    "banner": "https://files.kick.com/images/channel/668/banner_image/6fcf7418-df00-460b-9467-1fa95b8eb981",
+    "avatar": "https://files.kick.com/images/user/676/profile_image/conversion/931b4e8f-5445-427c-bd82-b473530390cc-fullsize.webp",
+    "subs": "1495282",
+    "subsLabel": "followers",
+    "live": null,
+    "latest": [
+      {
+        "title": "🎩LIVE🎩CLICK🎩DRAMA🎩GTAV🎩NOPIXELV🎩IMPORTANT🎩MEGA DAY🎩PALETO MYSTERY???🎩WHO WILL SOLVE🎩THIS PUZZLE🎩WOAH🎩",
+        "url": "https://kick.com/xqc/videos/11140899-80ea-47a8-9a6a-a82da8bf2bb5",
+        "thumb": "https://images.kick.com/video_thumbnails/DsuAwCgUc9Bh/RghWq7mR3C9P/720.webp",
+        "dur": 42802,
+        "ts": 1793743788000,
+        "views": 52630
+      },
+      {
+        "title": "⚠️ LIVE ⚠️ CLICK ⚠️ HERE ⚠️ DRAMA ⚠️ GTA V ⚠️ NOPIXEL V ⚠️ MEGA PROGRESS TODAY ⚠️ LOCK IT IN ⚠️ PALETO FINISH ⚠️ SURELY ⚠️ AND OTHER STUFF ⚠️",
+        "url": "https://kick.com/xqc/videos/025962f7-7936-47e4-878c-eca630ab516f",
+        "thumb": "https://images.kick.com/video_thumbnails/DsuAwCgUc9Bh/5m0uoEjRUISK/720.webp",
+        "dur": 44840,
+        "ts": 1793654913000,
+        "views": 58587
+      },
+      {
+        "title": "🐸LIVE🐸CLICK🐸HERE🐸GTA V🐸NOPIXEL V🐸VERY COOL🐸HALLOWEEN SPOOKY DAY🐸VESPOOKY MONKAW🐸ANYWAYS🐸LOCK IN🐸",
+        "url": "https://kick.com/xqc/videos/c4a80015-c8ac-47a9-a980-ffa277755103",
+        "thumb": "https://images.kick.com/video_thumbnails/DsuAwCgUc9Bh/fYjoSw6yJoKE/720.webp",
+        "dur": 34258,
+        "ts": 1793486001000,
+        "views": 53057
+      }
+    ]
+  }
+}

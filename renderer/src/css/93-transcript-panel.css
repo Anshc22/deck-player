@@ -1,0 +1,23 @@
+  /* ═══ Transcript window (89) ═══ */
+  /* The chapters card, sized for reading: a 16:9 thumbnail at the line's own
+     timestamp, the line itself as the title, and the usual current-line accent.
+     Everything else (header, toolbar, count, actions) is chapters'. */
+  #transcriptPanel > .cp-modal { height: min(600px, calc(100dvh - 90px)); max-height: calc(100dvh - 90px); }
+  .chapter-panel .tr-row { grid-template-columns: 92px minmax(0, 1fr); }
+  .chapter-panel .tr-row .cp-preview { aspect-ratio: 16/9; height: auto; }
+  .chapter-panel .tr-row .cp-preview > img:not(.cp-sprite) { object-fit: cover; }
+  /* No frame yet (or none available): the chip is the whole thumbnail. */
+  .chapter-panel .tr-row .cp-preview-time { left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 3px 6px; font-size: var(--fs-12); }
+  /* With a frame, the chip becomes a badge in the corner of the picture. */
+  .chapter-panel .tr-row .cp-preview.has-frame .cp-preview-time { left: 4px; top: 4px; transform: none; padding: 1px 4px; font-size: var(--fs-10); background: color-mix(in srgb, var(--bg) 82%, transparent); }
+  .chapter-panel .tr-row .cp-preview-label { display: none; }
+  .chapter-panel .tr-row .cp-name { font-weight: 500; font-size: var(--fs-13); line-height: 1.5; }
+  .chapter-panel .tr-row .cp-timing { font-size: var(--fs-10); }
+  .chapter-panel .tr-row:disabled { opacity: .75; cursor: default; }
+  #transcriptPanel { z-index: 1290; }
+  /* A filtered list keeps the accent on the line, never on a neighbour. */
+  .chapter-panel .cp-list .cp-item[aria-hidden="true"] { display: none; }
+  @media (max-width: 720px) {
+    .chapter-panel .tr-row { grid-template-columns: 70px minmax(0, 1fr); }
+    .chapter-panel .tr-row .cp-preview { height: auto; }
+  }

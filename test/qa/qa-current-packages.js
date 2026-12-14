@@ -1,0 +1,28 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),cp=require('node:child_process'),assert=require('node:assert/strict'),asar=require('@electron/asar');
+const base=path.resolve(process.env.DECK_VERIFY_OUTPUT||'dist/.staging/current'),results=[];
+const sha=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
+try{for(const [edition,folder,label]of [['standard','standard-arm64','Standard'],['torrents','arm64','Torrents']]){
+  cp.execFileSync(process.execPath,['scripts/build-renderer.js','--edition='+edition],{stdio:'inherit'});cp.execFileSync(process.execPath,['scripts/minify-renderer.js'],{stdio:'inherit'});
+  const runtime=path.join(base,folder,'win-arm64-unpacked'),exe=path.join(runtime,'Deck-'+label+'-arm64.exe'),archive=path.join(runtime,'resources/app.asar'),pe=fs.readFileSync(exe);
+  assert.equal(pe.readUInt16LE(pe.readUInt32LE(0x3c)+4),0xaa64,'ARM64 PE header');
+  for(const file of ['main.js','preload.js','renderer/index.html','renderer/deck.js','renderer/deck.min.js','renderer/shared/chapter-browser.js','renderer/shared/action-icons.js','renderer/shared/action-icons.css','main-modules/youtube-storyboards.js','main-modules/transcription.js','main-modules/transcription-engine.js','main-modules/transcription-translation.js','main-modules/subtitle-transfer.js','main-modules/local-media.js'])assert.equal(sha(asar.extractFile(archive,path.normalize(file))),sha(fs.readFileSync(file)),edition+': '+file+' must match current source');
+  const bundled=asar.listPackage(archive).map(file=>file.replace(/\\/g,'/').replace(/^\//,''));
+  const parity=bundled.filter(file=>/^(main-modules\/|renderer\/shared\/|renderer\/chapters-window\.)/.test(file)&&fs.existsSync(file)&&fs.statSync(file).isFile());
+  for(const file of parity)assert.equal(sha(asar.extractFile(archive,path.normalize(file))),sha(fs.readFileSync(file)),edition+': '+file+' must match current source');
+  for(const file of ['main-modules/chapter-window.js','main-modules/chapter-window-preload.js','renderer/chapters-window.html','renderer/chapters-window.css','renderer/chapters-window.js','renderer/shared/chapter-position.js','renderer/shared/resource-telemetry.js','renderer/shared/feature-workflows.js'])assert.ok(parity.includes(file),edition+': required bundled feature '+file);
+  const chapterHTML=asar.extractFile(archive,path.normalize('renderer/chapters-window.html')).toString();
+  for(const tag of chapterHTML.match(/<link\b[^>]*>/g)||[]){if(!/rel="stylesheet"/.test(tag))continue;const href=tag.match(/href="([^"]+)"/)?.[1];assert.ok(href,'Chapter stylesheet needs a path');const file=path.posix.normalize(path.posix.join('renderer',href));assert.ok(bundled.includes(file),edition+': chapter stylesheet missing from package: '+file);}
+  const script=asar.extractFile(archive,path.normalize('renderer/deck.js')).toString();
+  for(const feature of ['chaptersSearch','ltTranslate','mxNativePicker','homeRows','ltRefreshJobs','deckControlsGroup','homeUpNext','ltOptionsHint','chapterStripFor','homeRelatedSoon','ytStoryboards','deckMediaTipFetch','chapterInputFor','deckCollectionChanged','homeInstall','diMetadata','--deck-panel-footer-height','vbnGo'])assert.ok(script.includes(feature),edition+': '+feature);
+  const html=asar.extractFile(archive,path.normalize('renderer/index.html')).toString();for(const feature of ['--deck-panel-content-height','.vb-live-state > .vb-live-tag','.dt-settings > .row'])assert.ok(html.includes(feature),edition+': layout style '+feature);
+  for(const removed of ['deckNavTrail','DeckNavTrail','searchResultReturn','Navigation trail: Back'])assert.equal(script.includes(removed),false,edition+': removed global return feature '+removed);
+  assert.ok(html.includes('.vb-navigation'),edition+': browser navigation style');
+  assert.equal(script.includes('wuGroupArt'),false,'group headers cannot contain representative video thumbnails');
+  for(const feature of ['chapter-browser-open','deckCompleteSlotDrop','sameMedia','deckYtRetryInApp','youtubeRetryState','Retry in Deck','vbUnifiedSync','vbFilterChannels','deckYouTubePlaylistOpen','VB_HISTORY_KEY','settings-pages','deckSettingsSelect','adHistoryIdentity','At most ','vbnGo','vb-live-watching','data-vv-fmt="short"','vbLiveSet','group.contains(t)','vbSearchTimestamp','owner-blocked','deckYtPageFallback(i, code)'])assert.ok(script.includes(feature),edition+': pending release feature '+feature);
+  assert.equal(script.includes('Previous slot controls'),false,edition+': outgoing mute cannot override incoming media');
+  for(const feature of ['.screen-frame.chapter-browser-open','.set-page-hidden','.vb-unified','.vb-live-card { display:grid; grid-template-columns:72px minmax(0,1fr)','flex-basis: min(100%, 280px)'])assert.ok(html.includes(feature),edition+': pending release style '+feature);
+  const metadata=JSON.parse(asar.extractFile(archive,'package.json'));assert.equal(metadata.deckEdition,edition);
+  const stat=fs.statSync(exe);results.push({edition,path:exe,bytes:stat.size,builtAt:stat.mtime.toISOString(),sha256:sha(pe),asarSha256:sha(fs.readFileSync(archive)),featuresPresent:true,additionalParityFiles:parity});console.log('PASS '+edition+' ARM64 package matches current source and requested features ('+parity.length+' additional files)');
+}}finally{cp.execFileSync(process.execPath,['scripts/build-renderer.js','--edition=torrents'],{stdio:'inherit'});cp.execFileSync(process.execPath,['scripts/minify-renderer.js'],{stdio:'inherit'});}
+const out=path.resolve(process.env.DECK_PACKAGE_EVIDENCE||'test/output/current');fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'packages.json'),JSON.stringify({at:new Date().toISOString(),results},null,2));

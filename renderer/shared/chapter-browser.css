@@ -1,0 +1,73 @@
+  /* Chapter cards use the player's time axis; only the current chapter is accented. */
+  .chapter-panel .cp-header{cursor:grab;touch-action:none;user-select:none}.chapter-panel .cp-header.cp-dragging{cursor:grabbing}.chapter-panel .cp-toolbar{cursor:auto;touch-action:auto}.chapter-panel.cp-detached{visibility:hidden!important}
+  .chapter-panel .cp-pop-out{position:absolute;right:34px;top:0;width:28px;height:28px;min-height:28px;padding:5px;border:1px solid var(--line);border-radius:7px;background:var(--bg-inset);color:var(--text);cursor:pointer}.chapter-panel .cp-pop-out svg{width:16px;height:16px}.chapter-panel h2{padding-right:72px!important}
+  .chapter-panel{padding:12px;box-sizing:border-box}
+  .chapter-panel>.cp-modal{display:flex;flex-direction:column;gap:12px;width:min(780px,calc(100vw - 32px));max-width:calc(100vw - 24px);height:min(760px,calc(100dvh - 32px));max-height:calc(100dvh - 24px);padding:18px;overflow:hidden;box-sizing:border-box}
+  .chapter-panel .cp-header{position:relative;flex:0 0 auto;min-width:0;padding:0 0 12px;border-bottom:1px solid var(--line);background:var(--bg-raised)}
+  .chapter-panel .cp-header>.modal-x{position:absolute;inset:0 0 auto auto;margin:0;width:28px;height:28px;min-height:28px;padding:2px}
+  .chapter-panel h2{margin:0 0 7px;padding-inline-end:36px;font-size:var(--fs-20,20px)}
+  .chapter-panel .cp-video-title{margin:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+  .chapter-panel .cp-video-meta{margin:5px 0 12px;color:var(--text-dim);font-size:var(--fs-12);overflow-wrap:anywhere}
+  .chapter-panel .cp-toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;min-width:0}
+  .chapter-panel #chaptersSearch{flex:1 1 220px;min-width:0;width:100%;padding:8px 10px;background:var(--bg-inset);color:var(--text);border:1px solid var(--line);border-radius:6px;font:inherit}
+  .chapter-panel .cp-count{font-size:var(--fs-12);color:var(--text-dim);font-variant-numeric:tabular-nums}
+  .chapter-panel .cp-list{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;list-style:none;padding:1px 4px 8px 1px;margin:0;gap:9px;scroll-padding-block:8px}
+  .chapter-panel .cp-item{margin:0;padding:0;min-width:0;flex:0 0 auto;list-style:none}
+  .chapter-panel .cp-row{display:grid;grid-template-columns:144px minmax(0,1fr);align-items:start;gap:14px;width:100%;min-width:0;box-sizing:border-box;padding:12px;text-align:left;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);white-space:normal}
+  .chapter-panel .cp-row:hover:not(:disabled){background:var(--bg-inset);border-color:var(--text-dim)}
+  .chapter-panel .cp-row.on{border-color:var(--focus);background:color-mix(in srgb,var(--focus) 8%,var(--bg))}
+  .chapter-panel .cp-row:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+  .chapter-panel .cp-preview{position:relative;display:block;width:100%;aspect-ratio:16/9;border-radius:5px;overflow:hidden;background:var(--bg-inset);border:1px solid var(--line);box-sizing:border-box}
+  .chapter-panel .cp-preview>img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;max-width:none;max-height:none}
+  .chapter-panel .cp-preview>img.cp-sprite{object-fit:fill;transform-origin:0 0}
+  .chapter-panel .cp-preview-time{position:absolute;z-index:2;left:5px;top:5px;padding:2px 4px;border-radius:3px;background:var(--bg);color:var(--text);font:500 var(--fs-11)/1.3 var(--font-mono);font-variant-numeric:tabular-nums}
+  .chapter-panel .cp-preview-label{position:absolute;z-index:2;inset:auto 0 0;padding:4px 5px;background:var(--bg);color:var(--text-dim);font-size:var(--fs-10);line-height:1.35;text-align:center}
+  .chapter-panel .cp-copy{display:flex;flex-direction:column;gap:6px;min-width:0;overflow-wrap:anywhere}
+  .chapter-panel .cp-eyebrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:var(--fs-10);line-height:1.4}
+  .chapter-panel .cp-index{font-family:var(--font-mono);color:var(--text-dim);font-variant-numeric:tabular-nums}
+  .chapter-panel .cp-current{color:var(--focus-ink,var(--focus));font-weight:600}
+  .chapter-panel .cp-row:not(.on) .cp-current{visibility:hidden}
+  .chapter-panel .cp-name{font-weight:650;font-size:var(--fs-14);line-height:1.45}
+  .chapter-panel .cp-timing{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:var(--fs-11);color:var(--text-dim);line-height:1.5}
+  .chapter-panel .cp-description{color:var(--text-dim);font-size:var(--fs-12);line-height:1.5}
+  .chapter-panel .cp-tags{font-size:var(--fs-11);color:var(--text-dim)}
+  .chapter-panel .cp-status{flex:0 0 auto;min-width:0;max-height:20dvh;overflow:auto;margin:0;overflow-wrap:anywhere;font-size:var(--fs-12);color:var(--text-dim)}
+  .chapter-panel .cp-status:empty{display:none}
+  .chapter-panel .cp-empty{padding:28px 14px;color:var(--text-dim);line-height:1.6;list-style:none}
+  .chapter-panel>.cp-modal>.actions{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:7px;padding-top:10px;margin:0;max-height:28dvh}
+  .chapter-panel .actions button{min-height:32px;font-size:var(--fs-12)}
+  .deck-chapters button.chap-open{position:sticky;left:0;z-index:2;flex:0 0 auto;min-width:0;font-weight:600;background:var(--bg-raised)}
+  @media(max-width:520px){.chapter-panel{padding:8px}.chapter-panel>.cp-modal{padding:12px;gap:9px;width:calc(100vw - 16px);max-width:calc(100vw - 16px);height:calc(100dvh - 16px);max-height:calc(100dvh - 16px)}.chapter-panel .cp-row{grid-template-columns:104px minmax(0,1fr);gap:10px;padding:9px}.chapter-panel .cp-header{padding-bottom:9px}.chapter-panel .cp-preview-label{font-size:var(--fs-9,9px)}.chapter-panel .cp-name{font-size:var(--fs-13)}.chapter-panel>.cp-modal>.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:none;overflow:visible}.chapter-panel .actions button{width:auto!important;min-width:0;font-size:var(--fs-11);padding:6px 8px}}
+  @media(max-width:360px){.chapter-panel .cp-row{grid-template-columns:96px minmax(0,1fr);gap:8px}.chapter-panel .cp-toolbar{gap:6px}}
+
+  .screen-frame.chapter-browser-open > .deck-chapters{display:none!important}
+  /* Half the previous 490 x 480 footprint; the surrounding app stays interactive. */
+  .chapter-panel{position:fixed;inset:auto auto 14px 14px;z-index:1300;padding:0;width:fit-content;height:fit-content;max-width:calc(100vw - 28px);pointer-events:none;background:transparent}
+  .chapter-panel>.cp-modal{pointer-events:auto;width:min(350px,calc(100vw - 28px));height:min(336px,calc(100dvh - 70px));max-height:calc(100dvh - 70px);padding:10px;gap:6px;margin:0;box-shadow:0 12px 40px #0006}
+  .chapter-panel h2{font-size:var(--fs-14);margin-bottom:4px}
+  .chapter-panel .cp-video-meta{margin:3px 0 6px;font-size:var(--fs-11);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chapter-panel .cp-header{padding-bottom:6px}
+  .chapter-panel .cp-toolbar{gap:6px}.chapter-panel #chaptersSearch{flex-basis:180px;padding:5px 7px}
+  .chapter-panel .cp-row{grid-template-columns:76px minmax(0,1fr);gap:7px;padding:6px}
+  .chapter-panel .cp-copy{gap:4px}.chapter-panel .cp-name{font-size:var(--fs-12)}
+  .chapter-panel .cp-preview-label{font-size:var(--fs-9,9px);padding:2px}
+  .chapter-panel>.cp-modal>.actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;padding-top:6px;max-height:none}
+  .chapter-panel .actions button{width:auto!important;min-width:0;min-height:28px;padding:5px 7px;font-size:var(--fs-11)}
+  .chapter-panel .cp-status{max-height:52px;font-size:var(--fs-11)}
+  @media(max-width:520px){.chapter-panel{left:8px;bottom:8px;max-width:calc(100vw - 16px)}.chapter-panel>.cp-modal{width:min(350px,calc(100vw - 16px));max-width:calc(100vw - 16px);height:min(336px,calc(100dvh - 90px));max-height:calc(100dvh - 90px)}}
+  /* Popped-out chapter window: user-sized cards (row-height slider in the
+     window toolbar). The preview stays 16:9 and fills the card's content box;
+     the inline compact panel keeps its 76px rows so four chapters still fit. */
+  body.chapter-window .chapter-panel{--cp-row-h:128px}
+  body.chapter-window .chapter-panel .cp-row{grid-template-columns:min(calc((var(--cp-row-h) - 22px) * 16 / 9),46vw) minmax(0,1fr);gap:10px;padding:10px;min-height:var(--cp-row-h);align-items:center}
+  .chapter-panel .cp-posters{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:2px 2px 6px;flex:0 0 auto;scrollbar-width:thin}
+  .chapter-panel .cp-posters:empty{display:none}
+  .chapter-panel .cp-poster{flex:0 0 112px;width:112px;padding:0;text-align:left;background:var(--bg-inset);border:1px solid var(--line);border-radius:7px;overflow:hidden;cursor:pointer;color:var(--text)}
+  .chapter-panel .cp-poster.on{border-color:var(--focus);outline:2px solid var(--focus);outline-offset:-1px}
+  .chapter-panel .cp-poster:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+  .chapter-panel .cp-poster-img{position:relative;display:block;width:100%;aspect-ratio:16/9;overflow:hidden;background:var(--bg)}
+  .chapter-panel .cp-poster-img>img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;max-width:none;max-height:none}
+  .chapter-panel .cp-poster-img>img.cp-sprite{object-fit:fill;transform-origin:0 0}
+  .chapter-panel .cp-poster-time{position:absolute;z-index:2;left:4px;top:4px;padding:1px 5px;border-radius:3px;background:var(--bg);color:var(--text);font:500 var(--fs-11,var(--fs-12))/1.3 var(--font-mono);font-variant-numeric:tabular-nums}
+  .chapter-panel .cp-poster-name{display:block;padding:4px 6px;font-size:var(--fs-11);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  @media(max-width:520px){.chapter-panel .cp-poster{flex-basis:88px;width:88px}}

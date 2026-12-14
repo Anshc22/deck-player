@@ -1,0 +1,30 @@
+{
+  "purpose": "Local game identity artwork for Deck. Logos remain trademarks of their respective owners.",
+  "assets": {
+    "valorant.png": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/news/cbf4460132cdfeb2a97fad5f9dd25ba0bc058f76-128x128.png?accountingTag=VAL",
+    "lol.svg": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/news_live/d3b7bd9decb1e1672dcb80be4f8bc1aa05490dc1-110x70.svg?accountingTag=LoL",
+    "cs2.ico": "https://www.counter-strike.net/favicon.ico",
+    "dota2.ico": "https://www.dota2.com/favicon.ico",
+    "overwatch.ico": "https://static.playoverwatch.com/images/favicon.988844a2b97828442775a674abf32ada4f722334.ico",
+    "rocketleague.jpg": "https://shared.fastly.steamstatic.com/community_assets/images/apps/252950/9ad6dd3d173523354385955b5fb2af87639c4163.jpg"
+  },
+  "monochrome": {
+    "assets": {
+      "valorant": "https://cdn.jsdelivr.net/npm/simple-icons@11.15.0/icons/valorant.svg",
+      "cs2": "https://cdn.jsdelivr.net/npm/simple-icons@11.15.0/icons/counterstrike.svg",
+      "lol": "https://cdn.jsdelivr.net/npm/simple-icons@11.15.0/icons/leagueoflegends.svg",
+      "dota2": "https://cdn.jsdelivr.net/npm/simple-icons@11.15.0/icons/dota2.svg",
+      "overwatch": {
+        "source": "overwatch.ico",
+        "rendering": "Luminance mask of the existing publisher artwork"
+      },
+      "rocketleague": {
+        "source": "rocketleague.jpg",
+        "rendering": "Luminance mask of the existing publisher artwork"
+      }
+    },
+    "vectorCollection": "Simple Icons 11.15.0",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://github.com/simple-icons/simple-icons/blob/11.15.0/LICENSE.md"
+  }
+}

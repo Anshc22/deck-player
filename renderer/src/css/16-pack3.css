@@ -1,0 +1,43 @@
+/* Pack 3: chat rate bars, decoder/network pills, highlights + clips cards. */
+.cat-rate { display: flex; align-items: flex-end; gap: 2px; height: 64px; padding: 6px 8px; background: var(--bg-inset); border: 1px solid var(--line); border-radius: 8px; }
+.cat-rate span { flex: 1; min-width: 2px; background: var(--focus); border-radius: 2px 2px 0 0; opacity: .85; }
+#netPill.active { color: var(--tally-ink, var(--tally)); border-color: var(--tally); }
+.dup-group { border: 1px solid var(--line); border-radius: 10px; padding: 8px; margin-bottom: 8px; }
+.dup-t { font-size: var(--fs-13); font-weight: 600; margin-bottom: 6px; }
+.dup-item { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: transparent; border: 0; color: var(--text); padding: 5px 4px; border-radius: 8px; cursor: pointer; font: inherit; }
+.dup-item:hover { background: color-mix(in srgb, var(--focus) 10%, transparent); }
+.dup-item .lp-m { flex: 1; }
+  /* Same-channel (URL variant) groups: header + entry rows. */
+  .dup-ghead { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .dup-ghead b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dup-ghead code.lp-s { font-family: var(--font-ui); font-size: var(--fs-11); color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dup-ghead em { margin-left: auto; font-style: normal; font-size: var(--fs-11); color: var(--text-dim); white-space: nowrap; }
+  .dup-ghead .pin-btn { flex-shrink: 0; }
+  .dup-group .nch-row .lp-m { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dup-group .nch-row .lp-s { flex-shrink: 0; }
+  /* Favorites health rows: media icon + label + status + actions. */
+  #favHealthList .nch-row { flex-wrap: wrap; }
+  #favHealthList .hb-media { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  #favHealthList .hb-media .mt-av { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
+  #favHealthList .hb-media .deck-av, #favHealthList .hb-media .deck-av-ph { width: 22px !important; height: 22px !important; }
+  #favHealthList .hb-media .dk-plat { width: 14px; height: 14px; }
+  #favHealthList .lp-s { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  #favHealthList .fav-retarget { display: flex; align-items: center; gap: 6px; flex-basis: 100%; margin-top: 4px; }
+  #favHealthList .fav-retarget input { flex: 1; min-width: 140px; }
+  /* Smart favorites: threshold bar + shared row layout. */
+  #smartFavModal .sf-bar { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; font-size: var(--fs-13); }
+  #smartFavModal .sf-bar label { display: flex; align-items: center; gap: 6px; }
+  #smartFavModal .sf-bar select { margin: 0 2px; }
+  #smartFavModal .sf-bar .lp-s { margin-left: auto; }
+  #smartFavModal .nch-row { flex-wrap: wrap; }
+  #smartFavModal .hb-media { display: flex; align-items: center; flex-shrink: 0; }
+  #smartFavModal .hb-media .dk-plat { width: 16px; height: 16px; }
+  #smartFavModal .lp-m { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #smartFavModal .lp-s { flex-shrink: 0; }
+.dvr-pill {
+  position: absolute; bottom: 10px; left: 10px; z-index: 4;
+  font-family: var(--font-ui); font-size: var(--fs-11);
+  background: rgba(255,61,61,.88); color: #fff; border: 0; border-radius: 6px;
+  padding: 3px 9px; cursor: pointer; white-space: nowrap;
+}
+.dvr-pill:hover { filter: brightness(1.15); }

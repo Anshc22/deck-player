@@ -1,0 +1,48 @@
+@import url('game-symbols.css');
+/* One icon treatment for actions, group marks, and utility windows.
+   Colour follows the active accent; text enlargement scales every symbol together. */
+:root { --deck-icon-size:calc(16px * var(--font-scale,1)); --deck-icon-color:var(--focus,var(--accent,#e36183)); }
+svg.dk-ic,svg.dk-plat,.game-icon,.hs-topic-icon,.menu-pin>svg,.vbd-ico>svg,svg.vb-ring,button>svg:not(.lt-spark,.res-spark,.deck-spark) { width:var(--deck-icon-size)!important; height:var(--deck-icon-size)!important; min-width:var(--deck-icon-size); flex:0 0 var(--deck-icon-size)!important; color:var(--deck-icon-color)!important; vertical-align:-.18em; }
+.dk-ic { fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round; }
+svg.dk-ic { stroke-width:1.7!important; }.dk-ic.dk-ic-fill,.dk-chan-act.on .dk-ic { fill:currentColor; }
+button>svg:not(.lt-spark,.res-spark,.deck-spark) { color:var(--deck-icon-color)!important; }
+:is(button>svg:not(.dk-plat,.lt-spark,.res-spark,.deck-spark),.menu-pin>svg) [stroke]:not([stroke="none"]) { stroke:currentColor!important; }
+:is(button>svg:not(.dk-plat,.lt-spark,.res-spark,.deck-spark),.menu-pin>svg) [fill]:not([fill="none"]) { fill:currentColor!important; }
+.game-icon { display:inline-block!important; background:var(--deck-icon-color); mask:var(--game-icon-mask) center/contain no-repeat; }
+.game-icon>img { opacity:0!important; }.game-icon.missing { mask:none;background:none; }
+.vbd-ico { width:var(--deck-icon-size)!important;height:var(--deck-icon-size)!important; }
+svg.vb-ring :is(.fg,.ck) { stroke:var(--deck-icon-color)!important; }
+.lg-head .lg-chev { flex:0 0 var(--deck-icon-size);width:var(--deck-icon-size);height:var(--deck-icon-size);color:var(--deck-icon-color);display:inline-flex;align-items:center;justify-content:center; }
+.dk-icon-glyph { display:none!important; }
+:is(button.load,.cat-play,.dgg-play)>svg.dk-ic { background:transparent;border-radius:0; }
+/* Filled actions need the same contrast as their label, including hover and
+   custom themes. An accent-coloured icon disappears on an accent surface. */
+:is(button.load,button.primary,.cat-play,.dgg-play,.dk-clip-play,.tp-primary)>svg { color:inherit!important; }
+.dk-action-icon { pointer-events:none; }
+#deckTitlebar .tb-btns { gap:0; flex:0 0 auto; align-self:stretch; }
+#deckTitlebar .tb-btns button { display:grid; place-items:center; box-sizing:border-box; padding:0; margin:0; gap:0; flex:0 0 46px; min-width:46px; }
+#deckTitlebar .tb-btns button > svg { display:block; width:14px!important; height:14px!important; min-width:14px; margin:0!important; flex:none!important; color:currentColor!important; }
+.display-choices { display:grid; gap:8px; }
+.display-choices > button { display:flex; align-items:center; gap:10px; padding:14px; text-align:start; white-space:normal; overflow-wrap:anywhere; }
+.display-choices .current { border-color:var(--focus); }
+.has-action-icon { column-gap:.4em; }
+button > .dk-action-icon { margin-inline-end:.35em; }
+button.has-ic > .dk-action-icon, button.has-action-icon:is(.pin-btn,.fx-modal-btn,.du-btn) > .dk-action-icon { margin-inline-end:0; }
+/* Fixed-size actions can have less content width than their icon after
+   inherited text-button padding. Center the icon even in that overflow,
+   and remove label spacing without changing the control's hit target. */
+:is(button,[role="button"]).dk-icon-only { display:inline-flex; align-items:center; justify-content:center; gap:0; text-align:center; }
+:is(button,[role="button"]).dk-icon-only > svg { margin:0; vertical-align:0; }
+:is(h1,h2,h3) > .dk-action-icon { margin-inline-end:.4em; }
+/* Text stays in the DOM for existing state updates and command/menu matching. */
+button.dk-compact-action {
+  display:inline-flex;align-items:center!important;justify-content:center!important;
+  inline-size:max(32px,calc(32px * var(--font-scale,1)))!important;min-inline-size:max(32px,calc(32px * var(--font-scale,1)))!important;max-inline-size:max(32px,calc(32px * var(--font-scale,1)))!important;
+  min-block-size:max(32px,calc(32px * var(--font-scale,1)))!important;block-size:max(32px,calc(32px * var(--font-scale,1)))!important;
+  box-sizing:border-box;flex:0 0 auto!important;padding:6px!important;gap:0!important;font-size:0!important;line-height:1!important;position:relative;
+}
+button.dk-compact-action > :not(svg):not(.dk-ic):not(.hdr-count):not(.badge):not(.du-badge):not(.more-ovf-n) { display:none!important; }
+button.dk-compact-action > svg { margin:0!important;vertical-align:0!important; }
+button.dk-compact-action > svg ~ svg { display:none!important; }
+button.dk-compact-action > :is(.hdr-count,.badge,.du-badge,.more-ovf-n) { position:absolute;inset:-5px -5px auto auto;font-size:var(--fs-10,10px);line-height:1.2; }
+button.dk-compact-action:is([hidden],[data-du-hidden]) { display:none!important; }

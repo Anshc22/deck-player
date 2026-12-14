@@ -1,0 +1,111 @@
+.deck-data-table { min-width:0; display:flex; flex-direction:column; gap:10px; }
+.dt-toolbar,.dt-filters,.dt-footer { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.dt-toolbar details, .dt-options { margin: 0; }
+.dt-toolbar > .dt-search { flex:1 1 200px; min-width:120px; width:0; }
+.dt-toolbar select { max-width:230px; min-width:100px; }
+.dt-toolbar :is(input,select,button),.dt-footer :is(button,select) { min-height:32px; }
+.dt-options { position:relative; }
+.dt-options summary { cursor:pointer; padding:7px 10px; border:1px solid var(--line,var(--border)); border-radius:7px; }
+.dt-option-panel { position:absolute; inset:100% 0 auto auto; z-index:6; width:max-content; max-width:240px; padding:12px; background:var(--bg-raised,var(--bg)); border:1px solid var(--line,var(--border)); border-radius:8px; box-shadow:0 8px 24px #0005; }
+.dt-option-panel label { display:flex; align-items:center; gap:8px; padding:4px; white-space:normal; }
+.dt-column-options { border-top:1px solid var(--line,var(--border)); margin-top:8px; padding-top:6px; }
+.dt-scroll { min-width:0; overflow:auto; max-height:55vh; border:1px solid var(--line,var(--border)); border-radius:8px; overscroll-behavior:contain; }
+.dt-table { width:100%; border-collapse:separate; border-spacing:0; text-align:start; font-variant-numeric:tabular-nums; }
+/* Legacy row classes used by converted lists must not switch a table row to
+   flex/grid; keep the table layout and its column alignment. */
+.deck-data-table tr.nch-row, .deck-data-table tr.dgg-stream { display:table-row; padding:0; gap:0; border:0; font-size:inherit; }
+.deck-data-table tr.nch-row > td, .deck-data-table tr.dgg-stream > td { display:table-cell; }
+.dt-table :is(th,td) { padding:10px 12px; border-bottom:1px solid var(--line,var(--border)); vertical-align:middle; text-align:start; }
+.dt-table th { position:sticky; top:0; z-index:2; background:var(--bg-raised,var(--bg)); white-space:nowrap; }
+.dt-table th button { border:0; background:transparent; color:var(--text); width:100%; text-align:start; padding:4px 0; font-weight:600; }
+.dt-table tr:last-child td { border-bottom:0; }
+.dt-table tbody tr:hover { background:color-mix(in srgb,var(--focus,var(--accent)) 6%,transparent); }
+.dt-table tbody tr:focus-within { background:color-mix(in srgb,var(--focus,var(--accent)) 10%,transparent); }
+.dt-footer .dt-status { flex:1 1 180px; color:var(--text-dim,var(--muted)); font-size:var(--fs-12,12px); }
+.dt-dense .dt-table td { padding-block:6px; }
+.dt-table .dt-empty { padding:28px; color:var(--text-dim,var(--muted)); text-align:center; }
+.dt-sr { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.dt-scroll:focus-visible,.dt-options summary:focus-visible { outline:2px solid var(--focus,var(--accent)); outline-offset:2px; }
+.dt-table .es-matchup { min-width:320px; display:flex; gap:8px; align-items:center; }
+.dt-table .es-team { flex:1; min-width:110px; }
+.dt-table .es-event { min-width:200px; white-space:normal; }
+.dt-table .es-when { min-width:145px; }
+.dt-table .es-event-action { min-width:64px; }
+.dt-table .es-team-name { max-width:180px; }
+.ch-wrap.deck-data-table { max-height:none; overflow:visible; }
+.dt-library-title { display:block; max-width:350px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dt-library-item { display:flex; gap:8px; align-items:center; }
+.dt-library-item img { flex:0 0 64px; border-radius:4px; object-fit:cover; }
+.deck-data-table .dt-table :is(.es-score,.es-form).es-hidden { filter:none; cursor:pointer; }
+.dt-table td:last-child { white-space:nowrap; }
+.dt-native-tools { margin-block:8px; }
+.dt-native-table th { position:sticky; top:0; z-index:2; background:var(--raised,var(--bg-raised,var(--bg))); }
+.dt-native-sort { border:0; background:transparent; color:inherit; padding:4px 0; width:100%; text-align:start; font-weight:600; }
+.dt-native-dense td { padding-block:5px!important; }
+@media(max-width:560px){.dt-toolbar > .dt-search { flex-basis:100%; }.dt-filters { width:100%; }.dt-filters select { flex:1; min-width:0; }.dt-footer .dt-status { flex-basis:100%; }.dt-scroll { max-height:48vh; }.dt-table :is(th,td) { padding:8px; }}
+
+/* Column visibility must also work under style-src self. */
+table[data-dt-hidden~="c0"] :is(th,td):nth-child(1){display:none}
+table[data-dt-hidden~="c1"] :is(th,td):nth-child(2){display:none}
+table[data-dt-hidden~="c2"] :is(th,td):nth-child(3){display:none}
+table[data-dt-hidden~="c3"] :is(th,td):nth-child(4){display:none}
+table[data-dt-hidden~="c4"] :is(th,td):nth-child(5){display:none}
+table[data-dt-hidden~="c5"] :is(th,td):nth-child(6){display:none}
+table[data-dt-hidden~="c6"] :is(th,td):nth-child(7){display:none}
+table[data-dt-hidden~="c7"] :is(th,td):nth-child(8){display:none}
+table[data-dt-hidden~="c8"] :is(th,td):nth-child(9){display:none}
+table[data-dt-hidden~="c9"] :is(th,td):nth-child(10){display:none}
+table[data-dt-hidden~="c10"] :is(th,td):nth-child(11){display:none}
+table[data-dt-hidden~="c11"] :is(th,td):nth-child(12){display:none}
+table[data-dt-hidden~="c12"] :is(th,td):nth-child(13){display:none}
+table[data-dt-hidden~="c13"] :is(th,td):nth-child(14){display:none}
+table[data-dt-hidden~="c14"] :is(th,td):nth-child(15){display:none}
+table[data-dt-hidden~="c15"] :is(th,td):nth-child(16){display:none}
+table[data-dt-hidden~="c16"] :is(th,td):nth-child(17){display:none}
+table[data-dt-hidden~="c17"] :is(th,td):nth-child(18){display:none}
+table[data-dt-hidden~="c18"] :is(th,td):nth-child(19){display:none}
+table[data-dt-hidden~="c19"] :is(th,td):nth-child(20){display:none}
+table[data-dt-hidden~="c20"] :is(th,td):nth-child(21){display:none}
+table[data-dt-hidden~="c21"] :is(th,td):nth-child(22){display:none}
+table[data-dt-hidden~="c22"] :is(th,td):nth-child(23){display:none}
+table[data-dt-hidden~="c23"] :is(th,td):nth-child(24){display:none}
+table[data-dt-hidden~="c24"] :is(th,td):nth-child(25){display:none}
+table[data-dt-hidden~="c25"] :is(th,td):nth-child(26){display:none}
+table[data-dt-hidden~="c26"] :is(th,td):nth-child(27){display:none}
+table[data-dt-hidden~="c27"] :is(th,td):nth-child(28){display:none}
+table[data-dt-hidden~="c28"] :is(th,td):nth-child(29){display:none}
+table[data-dt-hidden~="c29"] :is(th,td):nth-child(30){display:none}
+table[data-dt-hidden~="c30"] :is(th,td):nth-child(31){display:none}
+table[data-dt-hidden~="c31"] :is(th,td):nth-child(32){display:none}
+table[data-dt-hidden~="c32"] :is(th,td):nth-child(33){display:none}
+table[data-dt-hidden~="c33"] :is(th,td):nth-child(34){display:none}
+table[data-dt-hidden~="c34"] :is(th,td):nth-child(35){display:none}
+table[data-dt-hidden~="c35"] :is(th,td):nth-child(36){display:none}
+table[data-dt-hidden~="c36"] :is(th,td):nth-child(37){display:none}
+table[data-dt-hidden~="c37"] :is(th,td):nth-child(38){display:none}
+table[data-dt-hidden~="c38"] :is(th,td):nth-child(39){display:none}
+table[data-dt-hidden~="c39"] :is(th,td):nth-child(40){display:none}
+table[data-dt-hidden~="c40"] :is(th,td):nth-child(41){display:none}
+table[data-dt-hidden~="c41"] :is(th,td):nth-child(42){display:none}
+table[data-dt-hidden~="c42"] :is(th,td):nth-child(43){display:none}
+table[data-dt-hidden~="c43"] :is(th,td):nth-child(44){display:none}
+table[data-dt-hidden~="c44"] :is(th,td):nth-child(45){display:none}
+table[data-dt-hidden~="c45"] :is(th,td):nth-child(46){display:none}
+table[data-dt-hidden~="c46"] :is(th,td):nth-child(47){display:none}
+table[data-dt-hidden~="c47"] :is(th,td):nth-child(48){display:none}
+table[data-dt-hidden~="c48"] :is(th,td):nth-child(49){display:none}
+table[data-dt-hidden~="c49"] :is(th,td):nth-child(50){display:none}
+table[data-dt-hidden~="c50"] :is(th,td):nth-child(51){display:none}
+table[data-dt-hidden~="c51"] :is(th,td):nth-child(52){display:none}
+table[data-dt-hidden~="c52"] :is(th,td):nth-child(53){display:none}
+table[data-dt-hidden~="c53"] :is(th,td):nth-child(54){display:none}
+table[data-dt-hidden~="c54"] :is(th,td):nth-child(55){display:none}
+table[data-dt-hidden~="c55"] :is(th,td):nth-child(56){display:none}
+table[data-dt-hidden~="c56"] :is(th,td):nth-child(57){display:none}
+table[data-dt-hidden~="c57"] :is(th,td):nth-child(58){display:none}
+table[data-dt-hidden~="c58"] :is(th,td):nth-child(59){display:none}
+table[data-dt-hidden~="c59"] :is(th,td):nth-child(60){display:none}
+table[data-dt-hidden~="c60"] :is(th,td):nth-child(61){display:none}
+table[data-dt-hidden~="c61"] :is(th,td):nth-child(62){display:none}
+table[data-dt-hidden~="c62"] :is(th,td):nth-child(63){display:none}
+table[data-dt-hidden~="c63"] :is(th,td):nth-child(64){display:none}

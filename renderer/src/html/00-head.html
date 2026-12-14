@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; img-src 'self' https: http: data: blob:; media-src 'self' https: http: data: blob:; frame-src 'self' https: http: data: blob:; font-src 'self' data:; form-action 'self'; connect-src 'self' https: http: ws: wss: data: blob:; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline' data:; object-src 'none'; base-uri 'self';">
+<title>Deck</title>
+<link rel="icon" href="../build/icon.ico" type="image/x-icon">
+<link rel="icon" type="image/png" sizes="256x256" href="../assets/icons/icon-256.png">
+<script src="shared/startup.js"></script>
+<script src="shared/lazy-loader.js"></script>
+<script src="shared/state-machine.js"></script>
+<script src="shared/state-machine-catalog.js"></script>
+<script src="shared/history-core.js"></script>
+<script src="shared/group-rules.js"></script>
+<script src="shared/inspection.js"></script>
+<script src="shared/windowed-list.js"></script>
+<link rel="stylesheet" href="shared/action-icons.css">
+<link rel="stylesheet" href="shared/data-table.css">
+<link rel="stylesheet" href="shared/tooltips.css">
+<script src="shared/tooltips.js"></script>
+<script src="shared/data-table.js"></script>
+<style>
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(vendor/fonts/inter-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(vendor/fonts/inter-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url(vendor/fonts/plexmono-400.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 500 600; font-display: swap; src: url(vendor/fonts/plexmono-500.woff2) format('woff2'); }
+</style>
+<script src="shared/range-selection.js"></script>
+<script src="shared/library-data.js"></script>
+<script src="shared/playlist-formats.js"></script>
+<script src="shared/transcript-search.js"></script>
+<script src="shared/chat-replay-import.js"></script>
+<script src="shared/live-follows.js"></script>
+<script src="shared/theme-palette.js"></script>
+<script src="shared/theme-boot.js"></script>
+<script src="shared/date-time.js"></script>
+<script src="shared/chat-link-previews.js"></script>
+<script src="shared/playback-tools.js"></script>
+<script src="shared/media-identity.js"></script>
+<script src="shared/transcript-quality.js"></script>
+<script src="shared/workspace-history.js"></script>
+<script src="shared/quality-recovery.js"></script>
+<script src="shared/duplicate-aliases.js"></script>
+<script src="shared/level-matching.js"></script>
+<script src="shared/reference-input.js"></script>
+<script src="shared/live-speed.js"></script>
+<script src="shared/feature-workflows.js"></script>
+<script src="shared/workflow-review.js"></script>
+<script src="shared/resource-telemetry.js"></script>
+<script src="shared/workflow-upgrades.js"></script>
+<script src="shared/chapter-browser.js"></script>
+<script src="shared/chapter-position.js"></script>
+<script src="shared/content-relevance.js"></script>
+<script src="shared/audio-tools.js"></script>
+<script src="shared/action-icons.js"></script>
+<script src="shared/list-motion.js"></script>
+<script src="shared/history-order.js"></script>
+<script src="shared/ai-usage.js"></script>
+<script src="shared/frame-analysis.js"></script>
+<script src="shared/video-sampling.js"></script>
+<script src="shared/game-icons.js"></script>
+<script src="shared/chart-core.js"></script>
+<script src="shared/chart-input.js"></script>
+<script src="shared/chart-export.js"></script>
+<script src="shared/quota-alerts.js"></script>
+<script src="shared/panel-runtime.js"></script>
+<script src="shared/channel-artwork.js"></script>
+<script src="shared/discovery-view.js"></script>
+<script src="shared/drag-controls.js"></script>
+<style>

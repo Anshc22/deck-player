@@ -1,0 +1,75 @@
+  /* UI audit: audit-dialogs */
+
+  /* [hidden] must win over the flex rows dialogs use (chat logs empty state). */
+  .modal [hidden], .live-dash [hidden] { display: none !important; }
+
+  /* Chat logs / mentions */
+  .mn-add input#mnPat { flex: 1 1 260px; min-width: 0; }
+
+  /* OBS: the switch on top, label | field aligned in a 2-column grid. */
+  .obs-modal label.obs-on { margin: 4px 0 2px; font-size: var(--fs-13); font-weight: 600; }
+  .obs-modal .obs-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 8px 12px; margin: 10px 0 4px; }
+  .obs-modal .obs-grid > label, .obs-modal .obs-grid > span:first-of-type { margin: 0; font-size: var(--fs-12); color: var(--text-dim); }
+  .obs-modal .obs-grid > span:not(.hint) { font-size: var(--fs-12); color: var(--text-dim); }
+  .obs-modal .obs-grid input { width: 100%; margin: 0; box-sizing: border-box; }
+  .obs-modal .obs-grid input#obsPort { max-width: 110px; }
+
+  /* URL-bar commands: command | what it does, one per row. */
+  .modal.cmd-modal { width: min(680px, 96vw); }
+  .cmd-modal .cmd-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 16px; max-height: min(60vh, 520px); overflow-y: auto; margin: 6px 0 4px; }
+  .cmd-modal .cmd-list > * { padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); font-size: var(--fs-12_5); line-height: 1.4; }
+  .cmd-modal .cmd-list code { white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-12); letter-spacing: 0; color: var(--text); }
+  .cmd-modal .cmd-list span { color: var(--text-dim); }
+
+  /* Category browser: empty / error states span the whole grid. */
+  .cat-grid > .ms-empty { grid-column: 1 / -1; }
+  .cat-grid > .cat-fail { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+
+  /* Who is live? heading + empty state */
+  .live-dash .dash-head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+  .live-dash .dash-head b { font-size: var(--fs-12_5); font-weight: 650; color: var(--text); flex: 1; }
+  .live-dash .dash-x { background: transparent; border: 1px solid transparent; color: var(--text-dim); font-size: var(--fs-18); line-height: 1; padding: 0 6px 2px; border-radius: 6px; cursor: pointer; }
+  .live-dash .dash-x:hover { color: var(--text); border-color: var(--line); }
+  .live-dash .dash-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 8px 10px; text-align: center; font-size: var(--fs-12_5); color: var(--text-dim); }
+
+  /* Media sources: no sources → one centred empty state across the body. */
+  .ms-body.ms-none .ms-side { display: none; }
+  .ms-body.ms-none .ms-main { align-items: center; justify-content: center; }
+  .ms-none-box { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; color: var(--text-dim); border: 1px dashed var(--line); border-radius: 12px; padding: 28px 24px; max-width: 560px; }
+  .ms-none-box b { color: var(--text); font-size: var(--fs-15); }
+  .ms-none-box span { line-height: 1.5; font-size: var(--fs-13); }
+  .ms-none-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+
+  /* Podcasts: no tall blank area under a one-line intro. */
+  .pod-main:has(.ms-empty), .pod-main:empty { min-height: 0; }
+  .pod-main .pod-intro { text-align: left; padding: 10px 2px; }
+
+  /* Memory: the in-window note is information, not an accent. */
+  .mem-note { color: var(--text-dim); }
+  .mem-foot { color: var(--text-dim); }
+
+  /* Mixer header: title, Reset pushed right, × close. */
+  .mixer-panel .q-head .mix-title { font-size: var(--fs-12_5); font-weight: 650; color: var(--text); }
+  .mixer-panel .q-head #mixerReset { margin-left: auto; }
+  .mixer-panel .q-head .mix-x { background: transparent; border: 1px solid transparent; color: var(--text-dim); font-size: var(--fs-18); line-height: 1; padding: 0 6px 2px; border-radius: 6px; cursor: pointer; }
+  .mixer-panel .q-head .mix-x:hover { color: var(--text); border-color: var(--line); }
+  .mix-pwrap { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; }
+  .mix-plabel { font-size: var(--fs-11); color: var(--text-dim); }
+  /* NIGHT never rendered before (a stray ';'): same look as NORM. */
+  .mix-night { background: transparent; border: 1px solid var(--line); color: var(--text-dim); border-radius: 6px; padding: 3px 5px; min-height: 20px; font-family: var(--font-ui); font-size: var(--fs-10_5); cursor: pointer; flex-shrink: 0; }
+  .mix-night.on { color: var(--focus-ink, var(--focus)); border-color: var(--focus); }
+  .mix-night:disabled { opacity: 0.35; cursor: default; }
+
+  /* Layout popover: room under the Arrangement title. */
+  .layout-popup .lay-arrange-title { margin-top: 12px; }
+  .layout-popup .lay-arrange { margin-bottom: 4px; }
+
+  /* Library header buttons: comfortable hit size. Empty Continue list: no blank row. */
+  .library-head .library-toggle { min-height: 28px; font-size: var(--fs-12); }
+  #continueList:empty { display: none; }
+
+  /* Chat: no tool icons while nothing is loaded (the empty state is all there is). */
+  #chatPanel:has(#chatBody > .chat-placeholder) #chatPro { display: none; }
+
+  /* VOD browser: messages span the whole card grid. */
+  .vb-grid > .vb-hint { grid-column: 1 / -1; }

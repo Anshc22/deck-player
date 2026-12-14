@@ -1,0 +1,41 @@
+'use strict';
+require('./lib/silent-electron');
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict'),{launch}=require('./lib/audit-app');
+const OUT=path.resolve(process.env.DECK_AUDIT_OUTPUT||'test/output/description-chapters'),profile=path.resolve(process.env.DECK_TEST_PROFILE||'test/output/media-workflows/profile'),id='rfscVS0vtbw',url='https://www.youtube.com/watch?v='+id;
+const artifacts=()=>['dist/standard-arm64/win-arm64-unpacked/Deck-Standard-arm64.exe','dist/standard-arm64/win-arm64-unpacked/resources/app.asar','dist/arm64/win-arm64-unpacked/Deck-Torrents-arm64.exe','dist/arm64/win-arm64-unpacked/resources/app.asar'].map(file=>({file,size:fs.statSync(file).size,mtime:fs.statSync(file).mtimeMs,sha256:crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')}));
+(async()=>{fs.mkdirSync(OUT,{recursive:true});const placesFile=path.join(profile,'deck-window-places.json');if(fs.existsSync(placesFile)){const places=JSON.parse(fs.readFileSync(placesFile,'utf8'));if(places.wins?.['panel:chapters']?.open){places.wins['panel:chapters'].open=false;fs.writeFileSync(placesFile,JSON.stringify(places));}}const before=artifacts(),checks=[],{app,page,errors}=await launch({profile});let child;
+const check=async(name,run)=>{await run();checks.push(name);console.log('PASS '+name);};
+const shot=async(name,target=page)=>target.screenshot({path:path.join(OUT,name+'.png'),animations:'disabled'});
+const pop=async()=>{[child]=await Promise.all([app.waitForEvent('window'),page.locator('#chaptersPopOut').click()]);child.on('pageerror',error=>errors.push(error.stack||error.message));await child.waitForSelector('.cp-list');};
+try{
+ await page.setViewportSize({width:1400,height:950});await page.evaluate(()=>window.DeckStartup.all());
+ const data=await page.evaluate(async id=>({id,info:await window.deck.ytInfo(id),details:await window.deck.ytVideoDetails(id)}),id);fs.writeFileSync(path.join(OUT,'real-video.json'),JSON.stringify(data,null,2));
+ console.log('REAL DESCRIPTION '+JSON.stringify({id,infoChapters:data.info.chapters?.length,detailsChapters:data.details.chapters?.length,title:data.details.title}));
+ assert.equal(data.details.chapters.length,35);const chapters=data.details.chapters;
+ await page.evaluate(url=>window.__deck25.loadUrlSlot(url,0),url);await page.evaluate(()=>{window.__deck25.dkSlotPlay(0,false);window.__deck25.chapterBrowserOpen(0);});
+ await check('all real description chapters appear inline and in the detached window',async()=>{
+  await page.waitForFunction(()=>window.__deck25.chapterBrowserInfo()?.rows===35);assert.equal(await page.locator('#chaptersModal .cp-count').textContent(),'35 chapters');await shot('inline-description-chapters');await pop();await child.waitForFunction(()=>document.querySelectorAll('.cp-row').length===35);assert.deepEqual(await child.locator('.cp-name').allTextContents(),chapters.map(row=>row.title));await shot('native-description-chapters',child);
+ });
+ await check('native search and paused chapter seeks use description timestamps',async()=>{
+  await child.getByLabel('Search chapters',{exact:true}).fill(chapters[1].title);await child.waitForFunction(()=>document.querySelectorAll('.cp-row').length===1);await child.locator('.cp-row').click();await page.waitForFunction(t=>Math.abs(window.__deck25.pbPos(0)?.t-t)<1,chapters[1].t);assert.equal(await page.evaluate(()=>window.__deck25.pbPos(0).paused),true);await shot('native-description-search',child);await child.getByLabel('Search chapters',{exact:true}).fill('');await child.waitForFunction(()=>document.querySelectorAll('.cp-row').length===35);
+ });
+ await check('already gathered description chapters survive an empty provider response without a player strip',async()=>{
+  await child.getByRole('button',{name:'Return chapters to Deck',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('#chaptersModal')?.inert);await page.locator('#chaptersClose').click();
+  await app.evaluate(({ipcMain})=>{globalThis.__qaChapterDetailsHandler=ipcMain._invokeHandlers.get('yt-video-details');ipcMain._invokeHandlers.set('yt-video-details',async()=>({ok:true,chapters:[],limited:true,title:'Learn Python - Full Course for Beginners'}));});
+  await page.evaluate(({url,chapters})=>{window.__deck25.qaVinfoSeed(url,{chapters});document.querySelector('.screen-frame[data-slot="0"] .deck-chapters')?.remove();window.__deck25.chapterBrowserOpen(0);},{url,chapters});
+  await page.waitForFunction(()=>window.__deck25.chapterBrowserInfo()?.rows===35);await page.waitForTimeout(600);assert.equal(await page.locator('.screen-frame[data-slot="0"] .deck-chapters').count(),0);assert.equal((await page.evaluate(()=>window.__deck25.chapterBrowserInfo())).rows,35);await pop();await child.waitForFunction(()=>document.querySelectorAll('.cp-row').length===35);await shot('cached-description-chapters',child);
+ });
+ await check('provider chapters take priority over an AI fallback strip',async()=>{
+  await child.getByRole('button',{name:'Return chapters to Deck',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('#chaptersModal')?.inert);await page.locator('#chaptersClose').click();await page.evaluate(({id,chapters})=>{window.__deck25.chapterStripPaint(0,chapters.slice(0,1),true,id);window.__deck25.chapterBrowserOpen(0);},{id,chapters});await page.waitForFunction(()=>window.__deck25.chapterBrowserInfo()?.rows===35);assert.equal((await page.evaluate(()=>window.__deck25.chapterBrowserInfo())).source,'Video chapters');await shot('provider-over-ai');
+ });
+ await app.evaluate(({ipcMain})=>{ipcMain._invokeHandlers.set('yt-video-details',globalThis.__qaChapterDetailsHandler);delete globalThis.__qaChapterDetailsHandler;});
+ await check('slot changes reject stale chapters and follow another video without timestamped chapters',async()=>{
+  await pop();await page.evaluate(()=>window.__deck25.setActive(1));await child.waitForFunction(()=>document.querySelector('.cp-empty')?.textContent.includes('Load a video'));await page.evaluate(()=>window.__deck25.loadUrlSlot('https://www.youtube.com/watch?v=T5Vxmvbkyg8',1));await child.waitForFunction(()=>document.querySelector('.cp-video-title')?.textContent.includes('QUARTERFINALS'));await page.waitForTimeout(1500);assert.equal(await child.locator('.cp-row').count(),0);await shot('reported-video-empty',child);await page.evaluate(()=>window.__deck25.setActive(0));await child.waitForFunction(()=>document.querySelectorAll('.cp-row').length===35);
+ });
+ await check('hard reload restores description chapters in both views',async()=>{
+  await child.getByRole('button',{name:'Close chapters',exact:true}).click();await page.waitForSelector('#chaptersModal',{state:'detached'});await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__deckReady===true);await page.evaluate(url=>{window.DeckStartup.all();window.__deck25.loadUrlSlot(url,0);window.__deck25.dkSlotPlay(0,false);window.__deck25.chapterBrowserOpen(0);},url);await page.waitForFunction(()=>window.__deck25.chapterBrowserInfo()?.rows===35);await pop();await child.waitForFunction(()=>document.querySelectorAll('.cp-row').length===35);await shot('native-after-reload',child);
+ });
+ assert.deepEqual(errors,[]);assert.deepEqual(artifacts(),before);fs.writeFileSync(path.join(OUT,'verification.json'),JSON.stringify({passed:checks.length,checks,chapters:chapters.length,realVideo:url,errors,artifactsUnchanged:true,artifacts:before},null,2));
+}catch(error){await shot('failure').catch(()=>{});if(child&&!child.isClosed())await shot('failure-native',child).catch(()=>{});const state=await page.evaluate(async()=>({chapterWindow:await window.deck.chapterWindowStatus(),status:document.querySelector('.cp-status')?.textContent,detached:document.querySelector('#chaptersModal')?.inert})).catch(()=>null);fs.writeFileSync(path.join(OUT,'failure.json'),JSON.stringify({error:error.stack,checks,errors,state,windows:app.windows().map(window=>window.url())},null,2));throw error;
+}finally{await app.evaluate(({app,ipcMain})=>{if(globalThis.__qaChapterDetailsHandler)ipcMain._invokeHandlers.set('yt-video-details',globalThis.__qaChapterDetailsHandler);app.isQuitting=true;}).catch(()=>{});await app.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

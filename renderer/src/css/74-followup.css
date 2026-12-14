@@ -1,0 +1,48 @@
+  /* Isolate long History lists from the rest of the application layout. */
+  .hist-channel,.hs-ai-branch,.hs-stream{contain:layout style}
+  .hist-channel{content-visibility:auto;contain-intrinsic-size:auto 72px}
+  #fxModal.history-stats-dialog{backdrop-filter:none!important}
+  .hs-stream{content-visibility:auto;contain-intrinsic-size:auto 86px}
+  #histStatsScroll{isolation:isolate}
+  .website-toolbar{flex-wrap:wrap;container-type:inline-size}
+  .website-address{flex-basis:120px}
+  .website-menu{width:304px;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--bg-raised);box-shadow:0 8px 24px #0004;max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px);overflow-y:auto}
+  .website-menu .ctx-item{display:flex;align-items:center;gap:8px;min-height:30px;padding:5px 8px;width:100%;text-align:start;border-radius:4px;font-size:var(--fs-12)}
+  .website-menu .ctx-item>svg{width:18px;height:18px;flex:0 0 18px}
+  .website-menu .ctx-item>span{flex:1;min-width:0;white-space:normal}
+  .website-menu .ctx-item>em{flex-shrink:0;font-size:var(--fs-11);color:var(--text-dim);font-style:normal}
+  .website-menu .ctx-sep{margin:4px -4px;border-top:1px solid var(--line);height:0}
+  .website-zoom-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 8px;font-size:var(--fs-12)}
+  .website-zoom-row>div{display:flex;align-items:center;gap:4px}
+  .website-zoom-row button{display:grid;place-items:center;width:26px;height:26px;min-width:26px;padding:4px;border:1px solid var(--line);border-radius:5px;background:var(--bg-inset)}
+  .website-zoom-row button>svg{width:14px;height:14px}
+  .website-zoom-row output{min-width:44px;text-align:center;font-size:var(--fs-11);font-variant-numeric:tabular-nums;color:var(--text-dim)}
+  .website-zoom-row .website-zoom-reset{border-color:transparent;background:transparent}
+  .website-profile{border-top:1px solid var(--line);margin:4px -4px -4px;padding:7px 12px;font-size:var(--fs-11);color:var(--text-dim)}
+  .website-toolbar>button>svg{width:16px;height:16px}
+  #websiteCapture .ms-modal{width:min(1100px,calc(100vw - 24px));max-height:calc(100dvh - 24px);display:flex;flex-direction:column;overflow:hidden}
+  .web-capture-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;flex-shrink:0}
+  .web-capture-tools label{display:flex;gap:5px;align-items:center}
+  .web-capture-tools input[type=number]{width:55px}
+  .web-capture-tools input[type=text]{flex:1;min-width:110px}
+  .web-capture-scroll{overflow:auto;min-height:0;flex:1;background:var(--bg-inset)}
+  .web-capture-scroll canvas{display:block;max-width:100%;height:auto;cursor:crosshair;touch-action:none}
+  #websiteCapture .actions{flex-shrink:0;flex-wrap:wrap}
+  .vb-browse-controls{position:sticky;top:0;z-index:8;background:var(--bg-raised);border-bottom:1px solid var(--line);padding:4px 0}
+  .vb-browse-controls .vb-filters{margin:0}
+  .ai-usage-dialog>.modal{height:min(950px,calc(100dvh - 28px));max-height:calc(100dvh - 28px);display:flex;flex-direction:column;overflow:hidden}
+  .ai-usage-dialog #fxModalBody{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+  .aiu-filters{flex-wrap:nowrap;align-items:end;overflow-x:auto;flex-shrink:0;padding:0 0 8px;margin:8px 0}
+  .aiu-filters label{flex:1 0 100px;min-width:100px}
+  .aiu-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;contain:paint}
+  .aiu-actions,.aiu-status{flex-shrink:0}
+  .aiu-metrics{display:flex;overflow-x:auto;padding-bottom:6px}
+  .aiu-metric{flex:1 0 165px}
+  .aiu-section th,.aiu-section td{white-space:nowrap;max-width:none;overflow-wrap:normal}
+  .aiu-section details p{white-space:normal;max-width:420px}
+  .aiu-cost small,.aiu-feature-name small{display:inline;margin-inline-start:8px}
+  .aiu-table-shell{scrollbar-gutter:stable}
+  .vb-live-thumb>.vb-live-badge{position:static}
+  .vb-live-state{display:flex;align-items:center;gap:6px;margin-top:5px}
+  .vb-live-state>.vb-live-tag{position:static;display:inline-flex;flex-wrap:wrap}
+  body.panel-aiusage #fxModal .modal{height:100dvh;max-height:100dvh}
