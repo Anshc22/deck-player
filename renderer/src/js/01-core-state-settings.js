@@ -194,6 +194,25 @@
   let updateReady = false;
   let updateReadyVersion = '';
   const updateBtn = document.getElementById('updateBtn');
+  // Update #updateBtn's label in place without replacing its <svg class="dk-action-icon">,
+  // preventing DeckActionIcons from tearing down / re-inserting icons and flickering the top bar.
+  function setUpdateBtnLabel(text, iconName) {
+    if (!updateBtn) return;
+    if (iconName && updateBtn.getAttribute('data-action-icon') !== iconName) {
+      updateBtn.setAttribute('data-action-icon', iconName);
+    }
+    let textNode = null;
+    for (const n of updateBtn.childNodes) {
+      if (n.nodeType === 3 && n.nodeValue && n.nodeValue.trim()) { textNode = n; break; }
+    }
+    if (textNode) {
+      if (textNode.nodeValue !== text) textNode.nodeValue = text;
+    } else {
+      updateBtn.appendChild(document.createTextNode(text));
+    }
+    if (updateBtn.getAttribute('aria-label') !== text) updateBtn.setAttribute('aria-label', text);
+    try { tip(updateBtn, text); } catch (_) {}
+  }
   async function confirmAndInstallUpdate(ver) {
     const label = ver ? 'v' + ver : 'the new version';
     const msg = `Deck will close, silently install ${label}, and restart automatically. Your settings, library, and logins are kept.\n\nInstall and restart now?`;
@@ -248,16 +267,16 @@
       if (s.state === 'checking') errorLine.textContent = 'Checking for updates…';
       else if (s.state === 'available') {
         errorLine.textContent = 'Update v' + (s.version || '?') + ' available — click “Check for updates” to download & install.';
-        if (updateBtn && !updateReady) updateBtn.textContent = 'Download update v' + (s.version || '');
+        if (updateBtn && !updateReady) setUpdateBtnLabel('Download update v' + (s.version || ''), 'download');
       } else if (s.state === 'downloading') {
         const pct = typeof s.percent === 'number' ? ' (' + s.percent + '%)' : '';
         errorLine.textContent = 'Downloading update v' + (s.version || '?') + pct + '…';
-        if (updateBtn && !updateReady) updateBtn.textContent = 'Downloading' + pct + '…';
+        if (updateBtn && !updateReady) setUpdateBtnLabel('Downloading' + pct + '…', 'download');
       } else if (s.state === 'downloaded') {
         updateReady = true;
         updateReadyVersion = s.version || '';
         errorLine.textContent = 'Update v' + (s.version || '') + ' verified & ready — click to install and restart.';
-        if (updateBtn) updateBtn.textContent = 'Restart to install v' + (s.version || '');
+        if (updateBtn) setUpdateBtnLabel('Restart to install v' + (s.version || ''), 'refresh');
         confirmAndInstallUpdate(updateReadyVersion).catch(() => {});
       } else if (s.state === 'error') errorLine.textContent = 'Update error: ' + (s.message || 'unknown');
     });

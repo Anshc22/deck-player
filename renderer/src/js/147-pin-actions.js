@@ -53,13 +53,14 @@
       const src = document.getElementById(id);
       const c = bar && bar.querySelector('[data-pin-for="' + id + '"]');
       if (!bar || !src || !c) return;
-      const ic = src.querySelector(':scope > .dk-ic, :scope > .dk-plat, :scope > img.dk-site-img');
+      const ic = src.querySelector(':scope > .dk-ic, :scope > .dk-plat, :scope > .dk-action-icon, :scope > img.dk-site-img');
       const pin = src.querySelector(':scope > .menu-pin');
       const nonTextExtra = Array.from(src.childNodes).some(n => n !== pin && n !== ic && n.nodeType !== 3);
       const textParts = Array.from(src.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim());
-      const existingIc = c.querySelector(':scope > .dk-ic, :scope > .dk-plat, :scope > img.dk-site-img');
+      const existingIc = c.querySelector(':scope > .dk-ic, :scope > .dk-plat, :scope > .dk-action-icon, :scope > img.dk-site-img');
       const existingTxt = c.querySelector(':scope > .pin-txt');
-      if (!nonTextExtra && textParts.length === 1 && !!ic === !!existingIc && existingTxt && c.children.length === (ic ? 2 : 1)) {
+      const sameIcon = !!ic === !!existingIc && (!ic || (ic.dataset && existingIc.dataset && ic.dataset.actionIcon === existingIc.dataset.actionIcon));
+      if (!nonTextExtra && textParts.length === 1 && sameIcon && existingTxt && c.children.length === (ic ? 2 : 1)) {
         if (existingTxt.textContent !== textParts[0]) existingTxt.textContent = textParts[0];
       } else {
         c.innerHTML = '';
