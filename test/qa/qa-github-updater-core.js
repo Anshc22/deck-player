@@ -148,6 +148,18 @@ test('buildSilentInstallCommand waits for exit, runs silent /S /D=, cleans temp 
   });
   assert.match(cmd, /Wait-Process -Id 4321/);
   assert.match(cmd, /-ArgumentList '\/S \/D=F:\\Software\\Deck App' -Wait/);
+  assert.doesNotMatch(cmd, /-Verb RunAs/);
   assert.match(cmd, /Remove-Item -LiteralPath 'C:\\Temp\\Deck-Setup-1\.3\.10-x64\.exe'/);
-  assert.match(cmd, /Start-Process -FilePath 'F:\\Software\\Deck App\\Deck-Standard-x64\.exe'/);
+  assert.match(cmd, /Start-Process -FilePath 'explorer\.exe'/);
+
+  const elevCmd = buildSilentInstallCommand({
+    pid: 4321,
+    installerPath: 'C:\\Temp\\Deck-Setup-1.3.11-x64.exe',
+    installDir: 'C:\\Program Files\\Deck',
+    execPath: 'C:\\Program Files\\Deck\\Deck-Standard-x64.exe',
+    needsElevation: true,
+    logPath: 'C:\\Temp\\last-update.log'
+  });
+  assert.match(elevCmd, /-ArgumentList '\/allusers \/S \/D=C:\\Program Files\\Deck' -Verb RunAs -Wait/);
+  assert.match(elevCmd, /last-update\.log/);
 });

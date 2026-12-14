@@ -63,17 +63,34 @@ function extractExpectedSha256(asset, sumsMap) {
   return '';
 }
 
-function buildSilentInstallCommand({ pid, installerPath, installDir, execPath }) {
+function isDirWritable(dir) {
+  try {
+    const probe = path.join(dir, '.deck-upd-probe-' + process.pid);
+    fs.writeFileSync(probe, '');
+    fs.unlinkSync(probe);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function buildSilentInstallCommand({ pid, installerPath, installDir, execPath, needsElevation = false, logPath = '' }) {
   const esc = (s) => String(s).replace(/'/g, "''");
   // NSIS requires /D=<dir> to be the final unquoted token on the command line.
-  const argLine = `/S /D=${installDir}`;
+  // Per-machine installs (e.g. C:\Program Files\Deck) need /allusers + -Verb RunAs.
+  const argLine = (needsElevation ? '/allusers ' : '') + `/S /D=${installDir}`;
+  const verb = needsElevation ? ' -Verb RunAs' : '';
+  const logLine = logPath
+    ? `"[$(Get-Date -Format o)] exit=$($p.ExitCode) elevated=${needsElevation} dir=${esc(installDir)}" | Out-File -FilePath '${esc(logPath)}' -Encoding utf8 -Append`
+    : '';
   return [
     `Wait-Process -Id ${Number(pid) || 0} -Timeout 20 -ErrorAction SilentlyContinue`,
     'Start-Sleep -Milliseconds 600',
-    `$p = Start-Process -FilePath '${esc(installerPath)}' -ArgumentList '${esc(argLine)}' -Wait -PassThru`,
-    `Remove-Item -LiteralPath '${esc(installerPath)}' -Force -ErrorAction SilentlyContinue`,
-    `if (Test-Path -LiteralPath '${esc(execPath)}') { Start-Process -FilePath '${esc(execPath)}' }`
-  ].join('; ');
+    `$p = Start-Process -FilePath '${esc(installerPath)}' -ArgumentList '${esc(argLine)}'${verb} -Wait -PassThru`,
+    logLine,
+    `if ($p -and $p.ExitCode -eq 0) { Remove-Item -LiteralPath '${esc(installerPath)}' -Force -ErrorAction SilentlyContinue }`,
+    `if (Test-Path -LiteralPath '${esc(execPath)}') { Start-Process -FilePath 'explorer.exe' -ArgumentList '"${esc(execPath)}"' }`
+  ].filter(Boolean).join('; ');
 }
 
 function createGithubUpdater(opts = {}) {
@@ -242,11 +259,15 @@ function createGithubUpdater(opts = {}) {
     const installerPath = pendingUpdate.filePath;
     const execPath = getExecPath();
     const installDir = path.dirname(execPath);
+    const needsElevation = !isDirWritable(installDir);
+    const logPath = path.join(tempRoot, 'last-update.log');
     const psCmd = buildSilentInstallCommand({
       pid: process.pid,
       installerPath,
       installDir,
-      execPath
+      execPath,
+      needsElevation,
+      logPath
     });
     const child = spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', psCmd], {
       detached: true,
