@@ -499,8 +499,12 @@
     }
   }
 
-  function csScheduleDebouncedSync() {
+  function csScheduleDebouncedSync(ev) {
     if (!csMainWindow() || !CS.status || !CS.status.enabled || !CS.status.signedIn || !CS.status.unlocked) return;
+    // Playback ticks fire deck-collections-changed('continue') every 2-3s, which would
+    // reset the 4s debounce timer forever and starve Library/Favorites pushes.
+    const scopes = ev && ev.detail && Array.isArray(ev.detail.scopes) ? ev.detail.scopes : null;
+    if (scopes && scopes.length && scopes.every(s => s === 'continue')) return;
     clearTimeout(CS.debounceT);
     CS.debounceT = setTimeout(() => { csRunSync({ auto: true }); }, 4000);
   }
@@ -622,7 +626,7 @@
 
     const handleResetVault = async () => {
       const ok = typeof deckConfirm === 'function'
-        ? await deckConfirm({ title: 'Reset encrypted cloud vault?', message: 'This deletes all encrypted cloud rows in Supabase so you can start fresh with a new passphrase. Your local Deck data stays untouched.', okLabel: 'Reset cloud vault', danger: true })
+        ? await deckConfirm('Reset encrypted cloud vault?', 'This deletes all encrypted cloud rows in Supabase so you can start fresh with a new passphrase. Your local Deck data stays untouched.', 'Reset cloud vault')
         : false;
       if (!ok) return;
       const r = await window.deck.cloudSyncReset();
