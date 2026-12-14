@@ -2330,7 +2330,11 @@ try {
         }
       },
       log: (lvl, area, msg) => deckLog(lvl, area, msg),
-      quitApp: () => { app.isQuitting = true; app.quit(); }
+      quitApp: () => {
+        app.isQuitting = true;
+        try { app.quit(); } catch (_) {}
+        setTimeout(() => { try { app.exit(0); } catch (_) {} }, 2500).unref();
+      }
     });
   }
 } catch (e) { githubUpdater = null; }
@@ -2387,8 +2391,12 @@ ipcMain.handle('check-updates', async () => {
 ipcMain.handle('quit-and-install', () => {
   try {
     if (githubUpdater) return githubUpdater.quitAndInstall();
-  } catch (e) {}
-  return false;
+    return { ok: false, error: 'Updater unavailable in this build.' };
+  } catch (e) {
+    const msg = String((e && e.message) || e).slice(0, 200);
+    deckLog('error', 'updater', 'quit-and-install failed: ' + msg);
+    return { ok: false, error: msg };
+  }
 });
 
 // ——— Live notifications + tray tip ———

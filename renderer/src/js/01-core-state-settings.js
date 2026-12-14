@@ -229,7 +229,15 @@
       return;
     }
     errorLine.textContent = `Closing Deck to install ${label} and restart…`;
-    try { await window.deck.quitAndInstall(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('01-core-state-settings:181', e); }
+    try {
+      const r = await window.deck.quitAndInstall();
+      if (r === false || (r && r.ok === false)) {
+        errorLine.textContent = 'Could not start installer: ' + ((r && r.error) || 'unknown error');
+      }
+    } catch (e) {
+      errorLine.textContent = 'Could not start installer: ' + String((e && e.message) || e);
+      if (typeof deckWarn === 'function') deckWarn('01-core-state-settings:181', e);
+    }
   }
   async function runUpdateCheck() {
     if (!window.deck || !window.deck.checkUpdates) {

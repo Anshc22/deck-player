@@ -254,7 +254,7 @@ function createGithubUpdater(opts = {}) {
 
   function quitAndInstall() {
     if (!pendingUpdate || !pendingUpdate.filePath || !fs.existsSync(pendingUpdate.filePath)) {
-      return false;
+      return { ok: false, error: 'Downloaded installer file not found.' };
     }
     const installerPath = pendingUpdate.filePath;
     const execPath = getExecPath();
@@ -269,14 +269,15 @@ function createGithubUpdater(opts = {}) {
       needsElevation,
       logPath
     });
-    const child = spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', psCmd], {
+    const psExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const child = spawn(fs.existsSync(psExe) ? psExe : 'powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', psCmd], {
       detached: true,
       stdio: 'ignore',
       windowsHide: true
     });
     child.unref();
     quitApp();
-    return true;
+    return { ok: true };
   }
 
   return {
