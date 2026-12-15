@@ -74,6 +74,22 @@ function isDirWritable(dir) {
   }
 }
 
+// Where the installer for a pending update actually is: the recorded path, or
+// the same asset name inside the download folder (survives an app restart or a
+// later check that replaced the in-memory record). Returns '' when neither
+// exists.
+function resolveInstallerFile(info, tempRoot) {
+  if (!info) return '';
+  try {
+    if (info.filePath && fs.existsSync(info.filePath)) return info.filePath;
+    if (info.assetName) {
+      const onDisk = path.join(tempRoot, info.assetName);
+      if (fs.existsSync(onDisk)) return onDisk;
+    }
+  } catch (_) {}
+  return '';
+}
+
 function buildSilentInstallCommand({ pid, installerPath, installDir, execPath, needsElevation = false, logPath = '' }) {
   const esc = (s) => String(s).replace(/'/g, "''");
   // NSIS requires /D=<dir> to be the final unquoted token on the command line.
@@ -173,14 +189,20 @@ function createGithubUpdater(opts = {}) {
       throw new Error(`Release v${latestVersion} has no verified SHA-256 checksum for ${wantName}`);
     }
 
-    pendingUpdate = {
-      version: latestVersion,
-      assetName: wantName,
-      downloadUrl: asset.browser_download_url,
-      size: Number(asset.size) || 0,
-      sha256,
-      filePath: ''
-    };
+    pendingUpdate = pendingUpdate && pendingUpdate.version === latestVersion && pendingUpdate.assetName === wantName
+      ? Object.assign(pendingUpdate, {
+          downloadUrl: asset.browser_download_url,
+          size: Number(asset.size) || 0,
+          sha256
+        })
+      : {
+          version: latestVersion,
+          assetName: wantName,
+          downloadUrl: asset.browser_download_url,
+          size: Number(asset.size) || 0,
+          sha256,
+          filePath: ''
+        };
     emit({ state: 'available', version: latestVersion, assetName: wantName });
     log('info', 'updater', `update available: v${latestVersion} (${wantName})`);
     return { hasUpdate: true, version: latestVersion, assetName: wantName, sha256 };
@@ -192,7 +214,13 @@ function createGithubUpdater(opts = {}) {
       emit({ state: 'downloaded', version: pendingUpdate.version, filePath: pendingUpdate.filePath });
       return pendingUpdate;
     }
-    if (activeDownload) return activeDownload;
+    if (activeDownload) {
+      const done = await activeDownload;
+      // A second check while the first download is in flight must not leave the
+      // current pendingUpdate without the file the shared download produced.
+      if (pendingUpdate && done && done.filePath && !pendingUpdate.filePath) pendingUpdate.filePath = done.filePath;
+      return done;
+    }
 
     const info = pendingUpdate;
     activeDownload = (async () => {
@@ -274,10 +302,14 @@ function createGithubUpdater(opts = {}) {
   }
 
   function quitAndInstall() {
-    if (!pendingUpdate || !pendingUpdate.filePath || !fs.existsSync(pendingUpdate.filePath)) {
-      return { ok: false, error: 'Downloaded installer file not found.' };
+    // A download that finished before a later check replaced the in-memory
+    // record is still usable: adopt the file already on disk before failing.
+    const resolved = resolveInstallerFile(pendingUpdate, tempRoot);
+    if (resolved && pendingUpdate) pendingUpdate.filePath = resolved;
+    if (!resolved) {
+      return { ok: false, retry: true, error: 'Installer is no longer on disk — checking for it again.' };
     }
-    const installerPath = pendingUpdate.filePath;
+    const installerPath = resolved;
     const execPath = getExecPath();
     const installDir = path.dirname(execPath);
     const needsElevation = !isDirWritable(installDir);
@@ -323,5 +355,6 @@ module.exports = {
   expectedAssetName,
   parseSha256Sums,
   extractExpectedSha256,
-  buildSilentInstallCommand
+  buildSilentInstallCommand,
+  resolveInstallerFile
 };

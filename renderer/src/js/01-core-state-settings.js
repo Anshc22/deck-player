@@ -193,6 +193,7 @@
   // Updates: manual check + status from main
   let updateReady = false;
   let updateReadyVersion = '';
+  let updateBusy = false;
   const updateBtn = document.getElementById('updateBtn');
   // Update #updateBtn's label in place without replacing its <svg class="dk-action-icon">,
   // preventing DeckActionIcons from tearing down / re-inserting icons and flickering the top bar.
@@ -232,14 +233,31 @@
     try {
       const r = await window.deck.quitAndInstall();
       if (r === false || (r && r.ok === false)) {
+        // The downloaded-file record can outlive its file (cleanup tool, app
+        // restart). Reset the ready state so the next click re-checks and
+        // re-downloads instead of retrying an install that cannot start.
+        updateReady = false;
+        updateReadyVersion = '';
+        setUpdateBtnLabel('Retry update', 'download');
         errorLine.textContent = 'Could not start installer: ' + ((r && r.error) || 'unknown error');
+        if (r && r.retry) setTimeout(() => { runUpdateCheck().catch(() => {}); }, 400);
       }
     } catch (e) {
+      updateReady = false;
+      updateReadyVersion = '';
+      setUpdateBtnLabel('Retry update', 'download');
       errorLine.textContent = 'Could not start installer: ' + String((e && e.message) || e);
       if (typeof deckWarn === 'function') deckWarn('01-core-state-settings:181', e);
     }
   }
   async function runUpdateCheck() {
+    if (updateBusy) return;
+    updateBusy = true;
+    // A second click while a check/download is in flight used to start a second
+    // check, replacing the pending record the download fills in.
+    try { await runUpdateCheckBody(); } finally { updateBusy = false; }
+  }
+  async function runUpdateCheckBody() {
     if (!window.deck || !window.deck.checkUpdates) {
       errorLine.textContent = 'Updates unavailable in this build.';
       return;

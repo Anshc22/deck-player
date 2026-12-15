@@ -13,7 +13,8 @@ const {
   expectedAssetName,
   parseSha256Sums,
   extractExpectedSha256,
-  buildSilentInstallCommand
+  buildSilentInstallCommand,
+  resolveInstallerFile
 } = require('../../main-modules/github-updater');
 
 test('compareVersions handles semver, v prefix, and prereleases', () => {
@@ -134,6 +135,138 @@ test('createGithubUpdater downloads, verifies SHA-256, and rejects tampered payl
     await badUpdater.checkForUpdate({ owner: 'Anshc22', repo: 'deck-player' });
     await assert.rejects(() => badUpdater.downloadPendingUpdate(), /SHA-256 mismatch/);
     assert.equal(fs.existsSync(path.join(tmpDir, 'bad', 'Deck-Setup-1.3.10-x64.exe')), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('a repeat check keeps the installer already downloaded for the same version', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-upd-keep-'));
+  const payload = Buffer.from('MZ-repeat-check-payload');
+  const sha = crypto.createHash('sha256').update(payload).digest('hex');
+  let assetFetches = 0;
+  const releaseJson = {
+    tag_name: 'v1.3.10',
+    assets: [{
+      name: 'Deck-Setup-1.3.10-x64.exe',
+      size: payload.length,
+      browser_download_url: 'https://example.test/Deck-Setup-1.3.10-x64.exe',
+      digest: 'sha256:' + sha
+    }]
+  };
+  const updater = createGithubUpdater({
+    getCurrentVersion: () => '1.3.9',
+    arch: 'x64',
+    tempRoot: tmpDir,
+    fetchImpl: async (url) => {
+      if (url.endsWith('/releases/latest')) return { ok: true, json: async () => releaseJson };
+      assetFetches++;
+      let sent = false;
+      return {
+        ok: true,
+        headers: { get: (k) => k.toLowerCase() === 'content-length' ? String(payload.length) : null },
+        body: {
+          getReader: () => ({
+            async read() {
+              if (sent) return { done: true, value: undefined };
+              sent = true;
+              return { done: false, value: new Uint8Array(payload) };
+            }
+          })
+        }
+      };
+    }
+  });
+
+  try {
+    await updater.checkForUpdate({ owner: 'Anshc22', repo: 'deck-player' });
+    const dl = await updater.downloadPendingUpdate();
+    assert.equal(assetFetches, 1);
+
+    // A later check (boot check, user click) must not discard the ready file.
+    await updater.checkForUpdate({ owner: 'Anshc22', repo: 'deck-player' });
+    assert.equal(updater.getPendingUpdate().filePath, dl.filePath);
+    assert.equal(assetFetches, 1, 'no second download for the same version');
+    const again = await updater.downloadPendingUpdate();
+    assert.equal(again.filePath, dl.filePath);
+    assert.equal(fs.existsSync(dl.filePath), true);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('a second check during an active download still yields a ready installer', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-upd-race-'));
+  const payload = Buffer.from('MZ-double-click-payload');
+  const sha = crypto.createHash('sha256').update(payload).digest('hex');
+  let releaseGate;
+  const gate = new Promise((resolve) => { releaseGate = resolve; });
+  const releaseJson = {
+    tag_name: 'v1.3.10',
+    assets: [{
+      name: 'Deck-Setup-1.3.10-x64.exe',
+      size: payload.length,
+      browser_download_url: 'https://example.test/Deck-Setup-1.3.10-x64.exe',
+      digest: 'sha256:' + sha
+    }]
+  };
+  const updater = createGithubUpdater({
+    getCurrentVersion: () => '1.3.9',
+    arch: 'x64',
+    tempRoot: tmpDir,
+    fetchImpl: async (url) => {
+      if (url.endsWith('/releases/latest')) return { ok: true, json: async () => releaseJson };
+      await gate;
+      let sent = false;
+      return {
+        ok: true,
+        headers: { get: () => String(payload.length) },
+        body: {
+          getReader: () => ({
+            async read() {
+              if (sent) return { done: true, value: undefined };
+              sent = true;
+              return { done: false, value: new Uint8Array(payload) };
+            }
+          })
+        }
+      };
+    }
+  });
+
+  try {
+    await updater.checkForUpdate({ owner: 'Anshc22', repo: 'deck-player' });
+    const first = updater.downloadPendingUpdate();
+    await new Promise((r) => setImmediate(r));
+
+    // The second click re-checks while the first download is still streaming.
+    await updater.checkForUpdate({ owner: 'Anshc22', repo: 'deck-player' });
+    const second = updater.downloadPendingUpdate();
+    releaseGate();
+
+    const [a, b] = await Promise.all([first, second]);
+    for (const done of [a, b]) assert.equal(fs.existsSync(done.filePath), true);
+    const pending = updater.getPendingUpdate();
+    assert.equal(pending.filePath, a.filePath, 'pending record points at the downloaded file');
+    assert.equal(fs.existsSync(pending.filePath), true);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('resolveInstallerFile adopts an on-disk installer and rejects a missing one', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-upd-resolve-'));
+  try {
+    const name = 'Deck-Setup-1.3.10-x64.exe';
+    const file = path.join(tmpDir, name);
+    fs.writeFileSync(file, 'MZ');
+    // Recorded path lost (app restart, later check): the same asset on disk wins.
+    assert.equal(resolveInstallerFile({ filePath: '', assetName: name }, tmpDir), file);
+    assert.equal(resolveInstallerFile({ assetName: name }, tmpDir), file);
+    assert.equal(resolveInstallerFile({ filePath: file, assetName: name }, tmpDir), file);
+    fs.unlinkSync(file);
+    assert.equal(resolveInstallerFile({ assetName: name }, tmpDir), '');
+    assert.equal(resolveInstallerFile(null, tmpDir), '');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
