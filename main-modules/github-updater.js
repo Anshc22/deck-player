@@ -81,15 +81,15 @@ function buildSilentInstallCommand({ pid, installerPath, installDir, execPath, n
   const argLine = (needsElevation ? '/allusers ' : '') + `/S /D=${installDir}`;
   const verb = needsElevation ? ' -Verb RunAs' : '';
   const logLine = logPath
-    ? `"[$(Get-Date -Format o)] exit=$($p.ExitCode) elevated=${needsElevation} dir=${esc(installDir)}" | Out-File -FilePath '${esc(logPath)}' -Encoding utf8 -Append`
+    ? `"[$(Get-Date -Format o)] exit=$exitCode elevated=${needsElevation} dir=${esc(installDir)} err=$errMsg" | Out-File -FilePath '${esc(logPath)}' -Encoding utf8 -Append`
     : '';
   return [
     `Wait-Process -Id ${Number(pid) || 0} -Timeout 20 -ErrorAction SilentlyContinue`,
     'Start-Sleep -Milliseconds 600',
-    `$p = Start-Process -FilePath '${esc(installerPath)}' -ArgumentList '${esc(argLine)}'${verb} -Wait -PassThru`,
+    `$exitCode = -1; $errMsg = ''; try { $p = Start-Process -FilePath '${esc(installerPath)}' -ArgumentList '${esc(argLine)}'${verb} -Wait -PassThru -ErrorAction Stop; if ($p) { $exitCode = $p.ExitCode } } catch { $errMsg = $_.Exception.Message }`,
     logLine,
-    `if ($p -and $p.ExitCode -eq 0) { Remove-Item -LiteralPath '${esc(installerPath)}' -Force -ErrorAction SilentlyContinue }`,
-    `if (Test-Path -LiteralPath '${esc(execPath)}') { Start-Process -FilePath 'explorer.exe' -ArgumentList '"${esc(execPath)}"' }`
+    `Remove-Item -LiteralPath '${esc(installerPath)}' -Force -ErrorAction SilentlyContinue`,
+    `if ($exitCode -eq 0 -and (Test-Path -LiteralPath '${esc(execPath)}')) { Start-Process -FilePath 'explorer.exe' -ArgumentList '"${esc(execPath)}"' }`
   ].filter(Boolean).join('; ');
 }
 
@@ -112,14 +112,21 @@ function createGithubUpdater(opts = {}) {
   }
 
   async function fetchJson(url) {
-    const res = await fetchImpl(url, {
-      headers: {
-        'Accept': 'application/vnd.github+json',
-        'User-Agent': 'Deck-Updater/' + getCurrentVersion()
-      }
-    });
-    if (!res.ok) throw new Error(`GitHub HTTP ${res.status}`);
-    return await res.json();
+    const ctrl = new AbortController();
+    const to = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 15000);
+    try {
+      const res = await fetchImpl(url, {
+        headers: {
+          'Accept': 'application/vnd.github+json',
+          'User-Agent': 'Deck-Updater/' + getCurrentVersion()
+        },
+        signal: ctrl.signal
+      });
+      if (!res.ok) throw new Error(`GitHub HTTP ${res.status}`);
+      return await res.json();
+    } finally {
+      clearTimeout(to);
+    }
   }
 
   async function checkForUpdate(feed, { allowPrerelease = false } = {}) {
@@ -202,20 +209,33 @@ function createGithubUpdater(opts = {}) {
       const total = Number(res.headers.get('content-length')) || info.size || 0;
       const hash = crypto.createHash('sha256');
       const out = fs.createWriteStream(partPath);
+      let streamErr = null;
+      out.on('error', (err) => { streamErr = err; });
       let transferred = 0;
       let lastPct = -1;
 
       try {
         const reader = res.body.getReader();
         while (true) {
-          const { done, value } = await reader.read();
+          if (streamErr) throw streamErr;
+          let readTimer;
+          const { done, value } = await Promise.race([
+            reader.read(),
+            new Promise((_, reject) => {
+              readTimer = setTimeout(() => reject(new Error('Update download timed out')), 30000);
+            })
+          ]).finally(() => clearTimeout(readTimer));
           if (done) break;
+          if (streamErr) throw streamErr;
           const chunk = Buffer.from(value);
           hash.update(chunk);
           if (!out.write(chunk)) {
             await new Promise((resolve, reject) => {
-              out.once('drain', resolve);
-              out.once('error', reject);
+              if (streamErr) return reject(streamErr);
+              const onDrain = () => { out.off('error', onErr); resolve(); };
+              const onErr = (err) => { out.off('drain', onDrain); reject(err); };
+              out.once('drain', onDrain);
+              out.once('error', onErr);
             });
           }
           transferred += chunk.length;
@@ -225,8 +245,9 @@ function createGithubUpdater(opts = {}) {
             emit({ state: 'downloading', version: info.version, percent: pct, transferred, total });
           }
         }
+        if (streamErr) throw streamErr;
         await new Promise((resolve, reject) => {
-          out.on('error', reject);
+          out.once('error', reject);
           out.end(resolve);
         });
       } catch (e) {

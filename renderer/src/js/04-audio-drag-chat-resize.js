@@ -826,7 +826,10 @@
       const wrap = document.querySelector('.stage-wrap');
       const vrz = document.getElementById('vResizer');
       if (!wrap) return 1400;
-      return Math.max(0, Math.floor(wrap.clientHeight - (vrz ? vrz.offsetHeight : 0) - 8));
+      const wrapTop = Math.max(0, Math.round(wrap.getBoundingClientRect().top));
+      const viewAvail = Math.max(0, window.innerHeight - wrapTop);
+      const colAvail = wrap.clientHeight > 0 ? Math.min(wrap.clientHeight, viewAvail || wrap.clientHeight) : viewAvail;
+      return Math.max(0, Math.floor(colAvail - (vrz ? vrz.offsetHeight : 0) - 8));
     } catch (e) { return 1400; }
   }
   function effectiveStageHeight() {

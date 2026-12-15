@@ -41,6 +41,6 @@
     document.addEventListener('deck-settings-saved',onSaved);
     paint();return bd;
   }
-  const srButton=fxButton('Review changes',srOpen);srButton.id='settingsReviewChanges';srButton.dataset.actionIcon='list';srButton.dataset.keepActionLabel='';document.getElementById('settingsSave').before(srButton);
+  const srButton=fxButton('Review changes',srOpen);srButton.id='settingsReviewChanges';srButton.dataset.actionIcon='list';srButton.dataset.keepActionLabel='';const srSaveBtn=document.getElementById('settingsSave');if(srSaveBtn)srSaveBtn.before(srButton);
   fxCommand('Review pending settings and applied groups…',srOpen,'settings preview defaults group undo changes');
   Object.assign(window.__deck25,{settingsGroupReview:srOpen,settingsGroups:srRead,settingsGroupUndo:srUndo});

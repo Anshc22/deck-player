@@ -62,11 +62,15 @@
     }
     return lines.join('\n');
   }
+  function srStatus(msg) {
+    try { if (typeof deckToast === 'function') { deckToast(msg, 'info'); return; } } catch (_) {}
+    if (typeof errorLine !== 'undefined' && errorLine) errorLine.textContent = msg;
+  }
   async function deckSlotRecap(i) {
     if (typeof i !== 'number') i = activeSlot;
     const owner = slots[i];
-    if (!owner || !owner.url) { errorLine.textContent = 'Recap: slot ' + (i + 1) + ' is empty.'; return { ok: false, error: 'empty slot' }; }
-    errorLine.textContent = 'Recapping slot ' + (i + 1) + ' (chat + comments)…';
+    if (!owner || !owner.url) { srStatus('Recap: slot ' + (i + 1) + ' is empty.'); return { ok: false, error: 'empty slot' }; }
+    srStatus('Recapping slot ' + (i + 1) + ' (chat + comments)…');
     const chat = srChatMsgs(i);
     const comments = await srTopComments(i);
     const heading = 'Slot ' + (i + 1) + ' recap — ' + String(owner.label || owner.url).slice(0, 80);
@@ -94,7 +98,7 @@
       }
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:spikes', e); }
     srModal(heading + ' (' + via + ')', sections);
-    errorLine.textContent = 'Slot ' + (i + 1) + ' recap ready (' + via + ', ' + chat.length + ' chat, ' + comments.length + ' comments).';
+    srStatus('Slot ' + (i + 1) + ' recap ready (' + via + ', ' + chat.length + ' chat, ' + comments.length + ' comments).');
     return { ok: true, via, chat: chat.length, comments: comments.length, text };
   }
   async function srCaptureSample(i, seconds) {
@@ -103,6 +107,10 @@
     const stream = media.captureStream();
     const allTracks = stream ? stream.getTracks() : [];
     const tracks = stream ? stream.getAudioTracks() : [];
+    // Immediately stop video tracks so captureStream does not encode video frames for audio-only song ID.
+    if (stream && typeof stream.getVideoTracks === 'function') {
+      stream.getVideoTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+    }
     if (!tracks.length) {
       allTracks.forEach(t => { try { t.stop(); } catch (_) {} });
       return null;
@@ -152,17 +160,25 @@
   async function deckIdentifySong(i) {
     if (typeof i !== 'number') i = activeSlot;
     const owner = slots[i];
-    if (!owner || !owner.url) { errorLine.textContent = 'Identify song: slot ' + (i + 1) + ' is empty.'; return { ok: false, error: 'empty slot' }; }
-    errorLine.textContent = 'Identifying the song in slot ' + (i + 1) + '…';
+    if (!owner || !owner.url) { srStatus('Identify song: slot ' + (i + 1) + ' is empty.'); return { ok: false, error: 'empty slot' }; }
+    srStatus('Identifying the song in slot ' + (i + 1) + '…');
     const finish = (title, sections, result) => { srModal(title, sections, result && result.artist ? [
-      { label: 'Add to Watch Later', run: () => { try { deckWLAdd(owner.url, result.artist + ' — ' + result.title, owner.kind || ''); } catch (e) { if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:wl', e); } } },
+      { label: 'Add to Watch Later', run: () => {
+        try {
+          const wlLabel = result.via === 'ai-context'
+            ? result.artist + ' — ' + result.title + ' (from ' + String(owner.label || 'video').slice(0, 40) + ')'
+            : result.artist + ' — ' + result.title;
+          deckWLAdd(owner.url, wlLabel, owner.kind || '');
+        } catch (e) { if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:wl', e); }
+      } },
       { label: 'Copy artist — title', run: async (bd) => { try { await navigator.clipboard.writeText(result.artist + ' — ' + result.title); } catch (e) { if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:copy', e); } bd.remove(); } }
     ] : null); return result; };
     let info = {};
     try { info = deckVinfoGet(owner.url) || {}; } catch (e) { if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:vinfo', e); }
     const rawTitle = String(info.title || owner.label || '').trim();
     const parts = rawTitle.split(/\s+[–—-]\s+/).map(x => x.trim()).filter(Boolean);
-    let artist = parts.length >= 2 ? parts[0] : '', title = parts.length >= 2 ? parts.slice(1).join(' – ') : rawTitle;
+    const plausibleArtist = parts.length >= 2 && parts[0].length <= 60 && !/^(ep\.?\s*\d*|episode|part\s*\d+|chapter|vlog|live|stream|full|how to|why|top\s*\d+|review|react)/i.test(parts[0]);
+    let artist = plausibleArtist ? parts[0] : '', title = plausibleArtist ? parts.slice(1).join(' – ') : rawTitle;
     title = title.replace(/\s*\((official|audio|lyric|music)\s*video\)\s*$/i, '').trim();
     if (artist && title && typeof lyrFetch === 'function') {
       try {

@@ -327,13 +327,20 @@
   let duWireT=0;
   deckBodyObserve(records => {
     let needWire = false;
+    const targetCache = new Map();
     for (const r of records) {
       if (r.type === 'attributes') {
         if (r.attributeName === 'title') duNames(r.target);
-        else if (r.target.matches?.('.modal-backdrop,dialog')) { needWire = true; duModalDirty = true; }
+        else if (!duModalDirty && (r.target.tagName === 'DIALOG' || r.target.classList?.contains('modal-backdrop'))) { needWire = true; duModalDirty = true; }
       } else if (r.type === 'childList') {
-        const inVod = !!r.target.closest?.('#vodMerged');
-        const inToolbar = !inVod && !!r.target.matches?.(DU_TOOLBAR_SEL);
+        let tc = targetCache.get(r.target);
+        if (!tc) {
+          const inVod = !!r.target.closest?.('#vodMerged');
+          const inToolbar = !inVod && !!r.target.matches?.(DU_TOOLBAR_SEL);
+          tc = { inVod, inToolbar };
+          targetCache.set(r.target, tc);
+        }
+        const { inVod, inToolbar } = tc;
         let relevant = inToolbar;
         const candidates = [];
         for (const n of r.addedNodes) {
@@ -350,7 +357,9 @@
               if (n.matches?.(DU_BADGE_SEL) || n.querySelector?.(DU_BADGE_SEL)) duApplyBadges(n);
             } catch (_) { /* naming/badge only */ }
           }
-          try { if (n.matches?.('.modal,.modal-backdrop,dialog,.set-shell') || n.querySelector?.('.modal,.modal-backdrop,dialog')) duModalDirty = true; } catch (e) { /* naming only */ }
+          if (!duModalDirty) {
+            try { if (n.matches?.('.modal,.modal-backdrop,dialog,.set-shell') || n.querySelector?.('.modal,.modal-backdrop,dialog')) duModalDirty = true; } catch (e) { /* naming only */ }
+          }
         }
         if (!inVod && !relevant) for (const n of r.removedNodes) { if (n.nodeType === 1 && duRelevantNode(n)) { relevant = true; break; } }
         if (!inVod && relevant) {

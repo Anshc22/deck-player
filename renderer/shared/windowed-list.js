@@ -7,14 +7,32 @@
   function restore(host){const state=lists.get(host);if(!state)return;const active=document.activeElement,focus=host.contains(active),selection=getSelection(),range=selection&&!selection.isCollapsed&&host.contains(selection.anchorNode)?{anchor:selection.anchorNode,anchorOffset:selection.anchorOffset,focus:selection.focusNode,focusOffset:selection.focusOffset}:null;state.dispose();lists.delete(host);const fragment=host.ownerDocument.createDocumentFragment();for(const node of state.nodes)fragment.append(node);host.replaceChildren(fragment);delete host.dataset.windowed;if(focus&&active.isConnected)active.focus({preventScroll:true});if(range&&range.anchor.isConnected&&range.focus.isConnected)selection.setBaseAndExtent(range.anchor,range.anchorOffset,range.focus,range.focusOffset);}
   function scrollRoot(host){for(let p=host;p&&p!==document.body;p=p.parentElement)if(/auto|scroll/.test(getComputedStyle(p).overflowY)&&p.scrollHeight>p.clientHeight+1)return p;return document.scrollingElement;}
   function mount(host,{threshold=120}={}){
-    if(lists.has(host)||!host.isConnected)return;const nodes=Array.from(host.children);if(nodes.length<threshold)return;
+    if(lists.has(host)||!host.isConnected)return;const nodes=Array.from(host.children);if(nodes.length<60)return;
     const hostRect=host.getBoundingClientRect();if(!hostRect.width||!hostRect.height)return;
     // Keep the original nodes and their listeners/selection. Geometry is read
     // in one batch, then only visible bands remain in the live document.
-    const placed=nodes.map((node,index)=>({node,index,rect:node.getBoundingClientRect()})).filter(x=>x.rect.height&&x.rect.width);
-    if(placed.length<threshold)return;placed.sort((a,b)=>a.rect.top-b.rect.top||a.rect.left-b.rect.left);
+    const placed=[];
+    for(let index=0;index<nodes.length;index++){
+      const node=nodes[index];
+      if(node.hidden||node.classList.contains('lg-hidden'))continue;
+      const rect=node.getBoundingClientRect();
+      if(rect.height&&rect.width)placed.push({node,index,rect});
+    }
+    const hiddenCount=nodes.length-placed.length;
+    const collapsedOnly=placed.length>0&&hiddenCount>=30&&(placed.length<threshold||placed.length<12);
+    if(!collapsedOnly&&placed.length<threshold)return;
+    placed.sort((a,b)=>a.rect.top-b.rect.top||a.rect.left-b.rect.left);
     const bands=[];for(const item of placed){let band=bands.at(-1);if(!band||Math.abs(item.rect.top-band.top)>2){band={top:item.rect.top,bottom:item.rect.bottom,items:[]};bands.push(band);}band.bottom=Math.max(band.bottom,item.rect.bottom);band.items.push(item);}
-    if(bands.length<12)return; // Single-row carousels keep their native geometry.
+    const useCollapsedOnly=collapsedOnly||bands.length<12;
+    if(!useCollapsedOnly&&bands.length<12)return; // Single-row carousels keep their native geometry.
+    if(useCollapsedOnly){
+      if(hiddenCount<30)return;
+      const keep=new Set(placed.map(x=>x.node));
+      const state={nodes,scrollTo(){},dispose(){},stats:()=>({total:nodes.length,mounted:host.children.length,bands:bands.length,start:0,end:bands.length,collapsedOnly:true})};
+      lists.set(host,state);for(const node of nodes)owners.set(node,{host,state});host.dataset.windowed='true';
+      for(const node of Array.from(host.children))if(!keep.has(node))node.remove();
+      return;
+    }
     const first=bands[0].top,total=bands.at(-1).bottom-first,rootEl=scrollRoot(host),gap=Number.parseFloat(getComputedStyle(host).rowGap)||0;
     const spacer=()=>{const n=document.createElement('div');n.className='deck-window-spacer';n.setAttribute('aria-hidden','true');n.style.cssText='flex:0 0 auto;width:100%;grid-column:1 / -1;pointer-events:none;margin:0;padding:0;border:0;';return n;};
     const spacers=new Map();

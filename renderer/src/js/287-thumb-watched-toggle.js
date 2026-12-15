@@ -123,13 +123,24 @@
       return out;
     }
 
-    function positionFor(thumb, host) {
+    let lastPosThumb = null, lastPosHost = null, lastPosRect = null, lastPosX = null, lastPosY = null;
+    function resetPosCache() { lastPosThumb = null; lastPosHost = null; lastPosRect = null; lastPosX = null; lastPosY = null; }
+
+    function positionFor(thumb, host, force) {
       if (!thumb || !thumb.isConnected) { hideNow(); return false; }
       const r = thumb.getBoundingClientRect();
       if (r.width < 20 || r.height < 16 || r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth) {
         hideNow();
         return false;
       }
+      if (!force && lastPosThumb === thumb && lastPosHost === host && lastPosRect &&
+          Math.abs(r.left - lastPosRect.left) < 0.5 && Math.abs(r.top - lastPosRect.top) < 0.5 &&
+          Math.abs(r.width - lastPosRect.width) < 0.5 && Math.abs(r.height - lastPosRect.height) < 0.5) {
+        return true;
+      }
+      lastPosThumb = thumb;
+      lastPosHost = host;
+      lastPosRect = { left: r.left, top: r.top, width: r.width, height: r.height };
       const compact = r.height < 44 || r.width < 72;
       btn.classList.toggle('is-compact', compact);
       const size = compact ? 20 : 26;
@@ -165,13 +176,14 @@
         }
       }
       if (!picked) picked = [x0, y0];
-      btn.style.left = picked[0] + 'px';
-      btn.style.top = picked[1] + 'px';
+      if (lastPosX !== picked[0]) { btn.style.left = picked[0] + 'px'; lastPosX = picked[0]; }
+      if (lastPosY !== picked[1]) { btn.style.top = picked[1] + 'px'; lastPosY = picked[1]; }
       return true;
     }
 
     function showFor(info) {
       clearTimeout(hideT);
+      if (curThumb !== info.thumb) resetPosCache();
       curThumb = info.thumb;
       curUrl = info.url;
       curLabel = info.label;
@@ -218,24 +230,29 @@
       return false;
     }
 
-    let trackRaf = 0;
+    let trackRaf = 0, trackUntil = 0;
     function trackFrame() {
       trackRaf = 0;
       if (!btn.classList.contains('show')) return;
       if (!rebindThumb()) { hideNow(); return; }
-      if (positionFor(curThumb, curThumb.closest(HOST_SEL))) trackRaf = requestAnimationFrame(trackFrame);
+      if (positionFor(curThumb, curThumb.closest(HOST_SEL)) && performance.now() < trackUntil) {
+        trackRaf = requestAnimationFrame(trackFrame);
+      }
     }
     function startTrack() {
+      trackUntil = performance.now() + 360;
       if (!trackRaf) trackRaf = requestAnimationFrame(trackFrame);
     }
     function stopTrack() {
       if (trackRaf) cancelAnimationFrame(trackRaf);
       trackRaf = 0;
+      trackUntil = 0;
     }
 
     function hideNow() {
       clearTimeout(hideT);
       stopTrack();
+      resetPosCache();
       btn.classList.remove('show');
       if (document.activeElement === btn) try { btn.blur(); } catch (_e) {}
       delete btn.dataset.inTip;

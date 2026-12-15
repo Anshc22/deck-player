@@ -79,42 +79,76 @@ function writeManifest(dir, data) {
   try {
     fs.mkdirSync(dir, { recursive: true });
     const p = path.join(dir, 'manifest.json');
-    const tmp = p + '.tmp.' + process.pid;
+    const tmp = p + '.tmp.' + process.pid + '.' + crypto.randomBytes(4).toString('hex');
     fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
     fs.renameSync(tmp, p);
   } catch (_) {}
 }
 
-function resolveVendorFile(app, filename) {
-  const kind = filename === FILES.hls ? 'hls' : (filename === FILES.dash ? 'dash' : null);
-  if (!kind) return null;
+const verifiedCache = new Map(); // oFile -> { key: 'mtime:size:sha', ok: boolean }
+
+function validateOverride(app, kind) {
+  const filename = FILES[kind];
+  if (!filename) return null;
   const oDir = overrideDir(app);
   if (!oDir) return null;
   const oFile = path.join(oDir, filename);
   try {
     if (!fs.existsSync(oFile)) return null;
     const st = fs.statSync(oFile);
-    if (!st.isFile() || st.size < 50000) return null;
+    if (!st.isFile() || st.size < 50000 || st.size > 10 * 1024 * 1024) return null;
     const manifest = readManifest(oDir);
-    const oVer = (manifest[kind] && manifest[kind].version) || localVersion(kind, oDir);
+    const entry = manifest[kind];
+    const oVer = entry && entry.version;
+    const expectedSha = entry && typeof entry.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(entry.sha256)
+      ? entry.sha256.toLowerCase()
+      : '';
+    if (!oVer || !expectedSha) return null;
     const bVer = localVersion(kind, vendorDir(app)) || PINNED[kind];
-    if (oVer && cmp(oVer, bVer) > 0) return oFile;
+    if (cmp(oVer, bVer) <= 0) return null;
+    const cacheKey = `${st.mtimeMs}:${st.size}:${expectedSha}`;
+    const cached = verifiedCache.get(oFile);
+    if (cached && cached.key === cacheKey) {
+      return cached.ok ? { file: oFile, version: oVer } : null;
+    }
+    const actualSha = crypto.createHash('sha256').update(fs.readFileSync(oFile)).digest('hex').toLowerCase();
+    const ok = actualSha === expectedSha;
+    verifiedCache.set(oFile, { key: cacheKey, ok });
+    return ok ? { file: oFile, version: oVer } : null;
   } catch (_) {}
   return null;
 }
 
+function resolveVendorFile(app, filename) {
+  const kind = filename === FILES.hls ? 'hls' : (filename === FILES.dash ? 'dash' : null);
+  if (!kind) return null;
+  const v = validateOverride(app, kind);
+  return v ? v.file : null;
+}
+
 function activeVersion(kind, app) {
   const bVer = localVersion(kind, vendorDir(app)) || PINNED[kind];
-  const oDir = overrideDir(app);
-  if (oDir) {
-    const oFile = path.join(oDir, FILES[kind]);
-    if (fs.existsSync(oFile)) {
-      const manifest = readManifest(oDir);
-      const oVer = (manifest[kind] && manifest[kind].version) || localVersion(kind, oDir);
-      if (oVer && cmp(oVer, bVer) > 0) return { version: oVer, source: 'auto-updated' };
-    }
-  }
+  const v = validateOverride(app, kind);
+  if (v) return { version: v.version, source: 'auto-updated' };
   return { version: bVer, source: 'bundled' };
+}
+
+async function fetchPackageFileSha256(kind, version, ms) {
+  const ctrl = new AbortController();
+  const to = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, ms || 12000);
+  try {
+    const name = kind === 'hls' ? 'hls.js' : 'dashjs';
+    const targetPath = kind === 'hls' ? '/dist/hls.min.js' : '/dist/dash.all.min.js';
+    const r = await fetch(`https://data.jsdelivr.com/v1/packages/npm/${name}@${encodeURIComponent(version)}/flat`, {
+      headers: { 'User-Agent': UA, Accept: 'application/json' },
+      signal: ctrl.signal
+    });
+    if (!r.ok) throw new Error('metadata HTTP ' + r.status);
+    const j = await r.json();
+    const hit = Array.isArray(j && j.files) ? j.files.find(f => f && f.name === targetPath && typeof f.hash === 'string') : null;
+    if (!hit) throw new Error('missing integrity hash in package metadata');
+    return Buffer.from(hit.hash, 'base64').toString('hex').toLowerCase();
+  } finally { clearTimeout(to); }
 }
 
 async function latestNpm(pkg, ms) {
@@ -135,34 +169,46 @@ async function latestNpm(pkg, ms) {
 async function downloadAndInstall(app, kind, version, cdnUrl, onVendorUpdated) {
   const oDir = overrideDir(app);
   if (!oDir) throw new Error('no userData dir');
+  const expectedSha = await fetchPackageFileSha256(kind, version);
   const ctrl = new AbortController();
   const to = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 30000);
+  let part = '';
   try {
     const r = await fetch(cdnUrl, { headers: { 'User-Agent': UA }, signal: ctrl.signal });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    const text = await r.text();
-    if (!text || text.length < 50000 || text.length > 10 * 1024 * 1024 || /^\s*</.test(text)) {
+    const buf = Buffer.from(await r.arrayBuffer());
+    const text = buf.toString('utf8');
+    if (!text || buf.length < 50000 || buf.length > 10 * 1024 * 1024 || /^\s*</.test(text)) {
       throw new Error('invalid JS bundle');
+    }
+    const actualSha = crypto.createHash('sha256').update(buf).digest('hex').toLowerCase();
+    if (actualSha !== expectedSha) {
+      throw new Error('integrity mismatch for ' + FILES[kind]);
     }
     // Syntax-check before saving so a corrupt download can never break playback.
     new vm.Script(text, { filename: FILES[kind] });
     fs.mkdirSync(oDir, { recursive: true });
     const dest = path.join(oDir, FILES[kind]);
-    const part = dest + '.part.' + process.pid;
-    fs.writeFileSync(part, text, 'utf8');
+    part = dest + '.part.' + process.pid + '.' + crypto.randomBytes(4).toString('hex');
+    fs.writeFileSync(part, buf);
     fs.renameSync(part, dest);
+    part = '';
     const manifest = readManifest(oDir);
     manifest[kind] = {
       version,
-      sha256: crypto.createHash('sha256').update(text, 'utf8').digest('hex'),
+      sha256: actualSha,
       updatedAt: new Date().toISOString()
     };
     writeManifest(oDir, manifest);
+    verifiedCache.delete(dest);
     if (typeof onVendorUpdated === 'function') {
       try { onVendorUpdated(kind, dest, version); } catch (_) {}
     }
     return true;
-  } finally { clearTimeout(to); }
+  } finally {
+    clearTimeout(to);
+    if (part) { try { fs.unlinkSync(part); } catch (_) {} }
+  }
 }
 
 async function checkVersions(app, mock, opts = {}) {

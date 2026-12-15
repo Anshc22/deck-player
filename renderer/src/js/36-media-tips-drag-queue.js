@@ -284,26 +284,31 @@
     deckVinfoPaintT = setTimeout(() => {
       deckVinfoPaintT = 0;
       const urls = Array.from(deckVinfoChanged); deckVinfoChanged.clear();
+      const keySet = new Set();
+      for (let i = 0; i < urls.length; i++) { const k = deckVinfoKey(urls[i]); if (k) keySet.add(k); }
       try { window.dispatchEvent(new CustomEvent('deck-media-info', { detail: { urls } })); } catch (e) { if (typeof deckWarn === 'function') deckWarn('36-media-tips-drag-queue:249', e); }
       try { deckSlotStatsPaint(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('36-media-tips-drag-queue:250', e); }
       try {
+        const qByUrl = new Map();
+        const qArr = ytQueue || [];
+        for (let i = 0; i < qArr.length; i++) { const it = qArr[i]; if (it && it.url) qByUrl.set(it.url, it); }
         deckQueueRows().forEach(row => {
-          const item = (ytQueue || []).find(it => it && it.url === row._qurl);
-          if (item && urls.some(u => deckVinfoKey(u) === deckVinfoKey(item.url))) deckQueueMeta(item, row);
+          const item = qByUrl.get(row._qurl);
+          if (item && keySet.has(deckVinfoKey(item.url))) deckQueueMeta(item, row);
         });
         document.querySelectorAll('[data-views-url]').forEach(el => {
           const url = el.dataset.viewsUrl;
-          if (!urls.some(u => deckVinfoKey(u) === deckVinfoKey(url))) return;
+          if (!keySet.has(deckVinfoKey(url))) return;
           const views = deckVinfoGet(url).views;
           if (views == null) return;
           el.textContent = (el.dataset.viewsPrefix || '') + deckCompactViewers(views) + ' views'; el.hidden = false;
         });
         document.querySelectorAll('.continue-card[data-tip-url]').forEach(card => {
-          if (urls.some(u => deckVinfoKey(u) === deckVinfoKey(card.dataset.tipUrl))) deckContinueDetails(card);
+          if (keySet.has(deckVinfoKey(card.dataset.tipUrl))) deckContinueDetails(card);
         });
-        document.querySelectorAll('.rel-item[data-tip-url]').forEach(card=>{if(urls.some(u=>deckVinfoKey(u)===deckVinfoKey(card.dataset.tipUrl)))deckCardUploadDate(card,card.dataset.tipUrl);});
+        document.querySelectorAll('.rel-item[data-tip-url]').forEach(card=>{if(keySet.has(deckVinfoKey(card.dataset.tipUrl)))deckCardUploadDate(card,card.dataset.tipUrl);});
       } catch (e) { if (typeof deckWarn === 'function') deckWarn('36-media-tips-drag-queue:263', e); }
-    }, 0);
+    }, 60);
   }
 
   function deckViewsHtml(url, views, prefix) {

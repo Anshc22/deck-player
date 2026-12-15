@@ -122,16 +122,25 @@
       if(pane._htmlKey===key)return;
       const scroll=pane.scrollTop;pane.innerHTML=html;pane._htmlKey=key;pane.scrollTop=scroll;
     }
-    function ppMetadata(tip,it){
+    function ppMetadata(tip,it,rowEl){
       let pane=tip.querySelector('.section-video-preview');
       if(!pane){pane=document.createElement('aside');pane.className='section-video-preview media-tip';pane.tabIndex=0;pane.setAttribute('role','region');pane.setAttribute('aria-label','Video metadata preview');pane.addEventListener('keydown',event=>{if(!event.altKey&&!event.metaKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key))event.stopPropagation();});tip.querySelector('.section-preview-items').after(pane);}
-      tip.querySelectorAll('.section-preview-row').forEach(row=>{if(row.dataset.url===it.url)row.setAttribute('data-preview-active','true');else row.removeAttribute('data-preview-active');});
+      const nextRow=rowEl||tip.querySelector('.section-preview-row[data-url="'+CSS.escape(it.url)+'"]');
+      if(tip._activePreviewRow&&tip._activePreviewRow!==nextRow)tip._activePreviewRow.removeAttribute('data-preview-active');
+      if(nextRow){nextRow.setAttribute('data-preview-active','true');tip._activePreviewRow=nextRow;}
       pane.setAttribute('aria-label','Video preview: '+it.label);
       if(pane.dataset.url===it.url&&pane._label===it.label){ppMetadataPaint(pane);return;}
       const changedUrl=pane.dataset.url!==it.url;
       pane.dataset.url=it.url;pane.dataset.dragUrl=it.url;pane._label=it.label;if(changedUrl)pane.scrollTop=0;
       const paint=()=>{if(pane.isConnected&&pane.dataset.url===it.url)ppMetadataPaint(pane);};
-      paint();deckMediaTipAvatarLoad(it.url);Promise.resolve(deckMediaTipFetch(it.url,{facts:true})).then(paint).catch(()=>{});
+      if(pane._paintRaf)cancelAnimationFrame(pane._paintRaf);
+      pane._paintRaf=requestAnimationFrame(()=>{
+        pane._paintRaf=0;
+        if(!pane.isConnected||pane.dataset.url!==it.url)return;
+        paint();
+        deckMediaTipAvatarLoad(it.url);
+        Promise.resolve(deckMediaTipFetch(it.url,{facts:true})).then(paint).catch(()=>{});
+      });
     }
     function ppPatchRowThumb(row,thumb){
       if(!row||!thumb||!/^(https?:|data:image\/)/.test(thumb))return;
@@ -184,7 +193,7 @@
         const row=document.createElement('div');row.className='section-preview-row';row.dataset.url=it.url;row.setAttribute('role','listitem');row.setAttribute('aria-posinset',String(index+1));row.setAttribute('aria-setsize',String(items.length));
         row.dataset.dragUrl=it.url;row.draggable=true;
         row.addEventListener('dragstart',e=>{e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('text/uri-list',it.url);e.dataTransfer.setData('text/plain',it.url);e.dataTransfer.setData('application/x-deck-url',it.url);e.stopPropagation();});
-        const preview=()=>ppMetadata(tip,it);
+        const preview=()=>ppMetadata(tip,it,row);
         row.addEventListener('pointerenter',preview);row.addEventListener('focusin',preview);
         const thumb=it.thumb;if(thumb&&/^(https?:|data:image\/)/.test(thumb)){const im=document.createElement('img');im.src=thumb;im.alt='';im.loading='lazy';im.onerror=()=>im.remove();row.append(im);}
         const play=document.createElement('button');play.type='button';play.className='section-preview-play';play.textContent=it.label;play.title=it.label+' - Play in focused slot';play.setAttribute('aria-label','Play '+it.label+' in focused slot');play.onclick=e=>{e.stopPropagation();loadUrl(it.url,activeSlot);};

@@ -135,13 +135,28 @@
     if (machine.state === 'retrying') return true;
     if (machine.state === 'blocked' && machine.context.frame === frame) return true;
     const attempts = Number(machine.context.attempts) || 0;
+    if (code === 5) owner._ytCode5Count = (owner._ytCode5Count || 0) + 1;
+    // Repeated HTML5/SABR embed lockouts (code 5 twice in a row) cannot recover
+    // by retrying the iframe a third time; switch to the in-app page player
+    // immediately instead of leaving the slot black for ~60s.
+    if (code === 5 && (owner._ytCode5Count || 0) >= 2) {
+      try {
+        if (deckYtPageFallback(i, code)) {
+          owner._ytCode5Count = 0;
+          deckYtRetryReset(i);
+          wdHideOffline(i);
+          return true;
+        }
+      } catch (error) { deckWarn('youtube-page-fallback', error); }
+    }
     if (attempts >= 2) {
-      // The owner refuses third-party embeds (101/150/152). Retrying the embed
-      // can never succeed, so continue in the in-app YouTube page player while
-      // keeping the slot, queue entry and position intact.
+      // Owner-blocked embeds (101/150/152) cannot recover by retrying the
+      // iframe, so continue in the in-app YouTube page player while keeping
+      // slot, queue and position.
       if (reason === 'owner-blocked') {
         try {
           if (deckYtPageFallback(i, code)) {
+            owner._ytCode5Count = 0;
             deckYtRetryReset(i);
             wdHideOffline(i);
             return true;
@@ -153,7 +168,7 @@
       return true;
     }
     machine.send('RETRY', { code, reason, frame, slot: i, id: owner.parsed.id });
-    wdMarkProblem(i, reason, 'Retrying playback…', { retrying: true });
+    wdMarkProblem(i, reason, code === 5 ? 'YouTube embed stalled — retrying…' : 'Retrying playback…', { retrying: true });
     return true;
   }
   // Explicit machine cleanup on slot close: the registry must not keep a
@@ -243,7 +258,9 @@
     fr.replaceWith(w);
     try { wireHealth(si, w); } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:44', e); }
     try { wdHideOffline(si); } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:hide', e); }
-    errorLine.textContent = 'Slot ' + (si + 1) + ': this video only plays on YouTube itself — switched to the YouTube page player.';
+    errorLine.textContent = code === 5
+      ? 'Slot ' + (si + 1) + ': YouTube embed stalled — switched to the YouTube page player.'
+      : 'Slot ' + (si + 1) + ': this video only plays on YouTube itself — switched to the YouTube page player.';
     deckYtPagePoll(si, w, id);
     return true;
   }

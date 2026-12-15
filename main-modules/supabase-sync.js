@@ -289,7 +289,8 @@ function create(deps) {
   function loadState() {
     try {
       if (!fs.existsSync(statePath)) return state;
-      const raw = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+      const rawText = fs.readFileSync(statePath, 'utf8').replace(/^\uFEFF/, '');
+      const raw = JSON.parse(rawText);
       if (!raw || typeof raw !== 'object') return state;
       const merged = Object.assign(defaultState(), raw);
       pendingSecretDisk = false;
@@ -306,30 +307,48 @@ function create(deps) {
         merged.stats = { monthKey: monthKeyNow(nowFn()), bytesUp: 0, bytesDown: 0 };
       }
       state = merged;
-    } catch (_) {}
+    } catch (err) {
+      try {
+        if (fs.existsSync(statePath)) {
+          const bak = statePath + '.corrupt.' + Date.now();
+          fs.copyFileSync(statePath, bak);
+        }
+      } catch (_) {}
+      const msg = 'Sync state file was unreadable and reset (corrupt copy saved): ' + String((err && err.message) || err);
+      state = defaultState();
+      state.lastError = msg;
+      try { log('warn', 'cloud-sync', msg); } catch (_) {}
+    }
     return state;
   }
 
   function saveState() {
+    let tmp = '';
     try {
       fs.mkdirSync(path.dirname(statePath), { recursive: true });
       let priorRaw = {};
-      try { if (fs.existsSync(statePath)) priorRaw = JSON.parse(fs.readFileSync(statePath, 'utf8')) || {}; } catch (_) {}
+      try { if (fs.existsSync(statePath)) priorRaw = JSON.parse(fs.readFileSync(statePath, 'utf8').replace(/^\uFEFF/, '')) || {}; } catch (_) {}
       const out = Object.assign({}, state);
+      const canEnc = safeStore.canUse();
       for (const k of ['accessToken', 'refreshToken', 'derivedKeyB64']) {
         const plain = String(out[k] || '');
         if (!plain && pendingSecretDisk && typeof priorRaw[k] === 'string' && priorRaw[k].startsWith(LOCAL_ENC_PREFIX)) {
           out[k] = priorRaw[k];
         } else if (plain) {
-          out[k] = safeStore.canUse() ? safeStore.encrypt(plain) : plain;
+          // Never persist plaintext tokens/derived keys when OS credential encryption is unavailable.
+          out[k] = canEnc ? safeStore.encrypt(plain) : '';
         } else {
           out[k] = '';
         }
       }
-      const tmp = statePath + '.tmp.' + process.pid;
-      fs.writeFileSync(tmp, JSON.stringify(out, null, 2), 'utf8');
+      tmp = statePath + '.tmp.' + process.pid + '.' + crypto.randomBytes(4).toString('hex');
+      fs.writeFileSync(tmp, JSON.stringify(out, null, 2), { encoding: 'utf8', mode: 0o600 });
       fs.renameSync(tmp, statePath);
-    } catch (_) {}
+      tmp = '';
+    } catch (err) {
+      if (tmp) { try { fs.unlinkSync(tmp); } catch (_) {} }
+      try { log('warn', 'cloud-sync', 'saveState failed: ' + String((err && err.message) || err)); } catch (_) {}
+    }
   }
 
   function ensureLoaded() {
@@ -606,21 +625,30 @@ function create(deps) {
         try { server.close(); } catch (_) {}
         resolve(res);
       };
+      const finishToken = crypto.randomBytes(24).toString('hex');
       const server = http.createServer((req, res) => {
         try {
           const u = new URL(req.url || '/', 'http://127.0.0.1');
           if (u.pathname === '/callback') {
             // Supabase implicit/PKCE redirect delivers tokens in URL fragment (#access_token=...)
-            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
             res.end(`<!doctype html><html><body style="font-family:sans-serif;background:#111;color:#eee;padding:24px"><p>Completing Deck sign-in…</p><script>
               const h = new URLSearchParams(location.hash.slice(1));
               const q = new URLSearchParams(location.search);
               const payload = { access_token: h.get('access_token') || q.get('access_token') || '', refresh_token: h.get('refresh_token') || q.get('refresh_token') || '', expires_in: Number(h.get('expires_in') || 3600), error: h.get('error_description') || q.get('error_description') || h.get('error') || '' };
-              fetch('/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).then(() => { document.body.innerHTML = '<p>Signed in to Deck! You can close this window.</p>'; });
+              fetch('/finish', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Deck-Finish-Token': ${JSON.stringify(finishToken)} }, body: JSON.stringify(payload) }).then(() => { document.body.innerHTML = '<p>Signed in to Deck! You can close this window.</p>'; });
             </script></body></html>`);
             return;
           }
           if (u.pathname === '/finish' && req.method === 'POST') {
+            const tok = String(req.headers['x-deck-finish-token'] || '');
+            const tokBuf = Buffer.from(tok, 'utf8');
+            const expBuf = Buffer.from(finishToken, 'utf8');
+            if (tokBuf.length !== expBuf.length || !crypto.timingSafeEqual(tokBuf, expBuf)) {
+              res.writeHead(403, { 'Content-Type': 'text/plain' });
+              res.end('forbidden');
+              return;
+            }
             let body = '';
             req.on('data', c => { if (body.length < 32768) body += c; });
             req.on('end', async () => {
@@ -890,12 +918,30 @@ function create(deps) {
     try {
       fs.mkdirSync(backupDir, { recursive: true });
       const file = path.join(backupDir, 'deck-sync-prepull-backup.json');
-      fs.writeFileSync(file, JSON.stringify({
+      const snapshot = {
         createdAt: new Date(nowFn()).toISOString(),
         note: 'Automatic local snapshot taken before first Supabase cloud pull.',
         rendererBuckets: rendererBuckets || {},
         extraMain: collectExtraMain()
-      }, null, 2), 'utf8');
+      };
+      const key = getKeyBuf();
+      let payloadStr;
+      if (key) {
+        payloadStr = JSON.stringify({
+          createdAt: snapshot.createdAt,
+          encrypted: 'e2e:v1',
+          ciphertext: encryptPayload(snapshot, key).ciphertext
+        }, null, 2);
+      } else if (safeStore.canUse()) {
+        payloadStr = JSON.stringify({
+          createdAt: snapshot.createdAt,
+          encrypted: 'safeStorage',
+          ciphertext: safeStore.encrypt(JSON.stringify(snapshot))
+        }, null, 2);
+      } else {
+        payloadStr = JSON.stringify(snapshot, null, 2);
+      }
+      fs.writeFileSync(file, payloadStr, { encoding: 'utf8', mode: 0o600 });
       state.hasPrePullBackup = true;
       saveState();
     } catch (_) {}

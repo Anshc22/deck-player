@@ -69,6 +69,22 @@
       }).catch(() => {});
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('289-social-feeds:save', e); }
   }
+  function sfThemeCss(key) {
+    const mode = sfThemeResolved(key);
+    const dark = mode === 'dark';
+    const base = ':root{color-scheme:' + mode + '!important}';
+    if (key === 'reddit') {
+      return base + (dark
+        ? 'html,body,shreddit-app{background:#0b0f14!important;color:#e6edf3!important}'
+        : 'html,body,shreddit-app{background:#ffffff!important;color:#0f1419!important}');
+    }
+    if (key === 'bluesky') {
+      return base + (dark
+        ? 'html,body,#root{background:#0c1118!important;color:#eef2f7!important}'
+        : 'html,body,#root{background:#ffffff!important;color:#0f1419!important}');
+    }
+    return base;
+  }
   async function sfGuestCss(wv, css) {
     if (!wv) return null;
     try { return await wv.insertCSS(css); } catch (e) { return null; }
@@ -97,7 +113,7 @@
       if (st._compactKey != null) { await sfRemoveCss(wv, st._compactKey); st._compactKey = null; }
       if (sfCompact(key)) st._compactKey = await sfGuestCss(wv, site.compactCss);
       if (st._themeKey != null) { await sfRemoveCss(wv, st._themeKey); st._themeKey = null; }
-      st._themeKey = await sfGuestCss(wv, ':root{color-scheme:' + sfThemeResolved(key) + '!important}');
+      st._themeKey = await sfGuestCss(wv, sfThemeCss(key));
       if (where === 'panel' && st.restore && st.restore.url === (() => { try { return wv.getURL(); } catch (e) { return ''; } })() && st.restore.y > 0) {
         try { await wv.executeJavaScript('window.scrollTo(0,' + Math.round(st.restore.y) + ')'); } catch (e) { /* gone */ }
       }
@@ -127,6 +143,7 @@
     host.innerHTML =
       '<div class="sf-header"><b>' + site.label + ' feed</b><span class="sf-status" role="status"></span>' +
       '<button type="button" class="pin-btn" data-sf="expand" title="Expand">⛶</button>' +
+      '<button type="button" class="pin-btn" data-sf="popout" title="Open in separate window">↗</button>' +
       '<button type="button" class="pin-btn" data-sf="slot" title="Open in a stream slot">To slot</button>' +
       '<button type="button" class="pin-btn" data-sf="close" aria-label="Close ' + site.label + ' feed">×</button></div>' +
       '<div class="sf-bar">' + feedBtns + '<span class="sf-spacer"></span>' +
@@ -325,7 +342,7 @@
     if (st.wv) {
       (async () => {
         if (st._themeKey != null) await sfRemoveCss(st.wv, st._themeKey);
-        st._themeKey = await sfGuestCss(st.wv, ':root{color-scheme:' + sfThemeResolved(key) + '!important}');
+        st._themeKey = await sfGuestCss(st.wv, sfThemeCss(key));
       })();
     }
   }
@@ -450,6 +467,16 @@
   }
   function sfAction(key, action, btn) {
     const st = sfState(key), site = SF_SITES[key];
+    if (action === 'popout') {
+      let url = '';
+      try { url = st.wv ? st.wv.getURL() : ''; } catch (_) {}
+      if (!url) url = sfFeedUrl(key, sfMode(key) === 'keep' ? 'following' : sfMode(key));
+      try {
+        if (window.deck && typeof window.deck.socialFeedSignin === 'function') window.deck.socialFeedSignin(key);
+        else sfExternal(url);
+      } catch (e) { sfExternal(url); }
+      return;
+    }
     if (action.startsWith('feed:')) {
       const mode = action.slice(5);
       sfPut('deck_' + key + '_mode', mode);

@@ -72,6 +72,15 @@
     }
     function paint(id) {
       const s = states.get(id); if (!s?.box.isConnected) return;
+      if (!s.on && s.selected.size === 0 && !s.hadBoxes) {
+        const L = LGRP.lists[id];
+        const hasAny = L ? DeckWindowedList.children(s.box).some(el => el.matches('.queue-item,.rel-item,.continue-card')) : !!s.box.querySelector('.chip[data-url], .hs-row, .vb-card, .cat-card[data-u], .lp-row, .pl-item, .pl-row, [data-drag-url]');
+        if (s.bar.hidden !== !hasAny) s.bar.hidden = !hasAny;
+        if (s.box.classList.contains('deck-bulk-on')) s.box.classList.remove('deck-bulk-on');
+        deckAttr(s.bar.firstChild, 'aria-pressed', false);
+        const acts = s.bar.querySelector('.deck-bulk-acts'); if (acts && !acts.hidden) acts.hidden = true;
+        return;
+      }
       // Checkbox reconciliation does not depend on visual order. Sorting is
       // reserved for range selection and explicit "All shown" actions.
       const rows = rowsFor(id,s.box,false), present = new Set(rows.map(x=>canonical(x.url)));
@@ -81,11 +90,13 @@
       deckAttr(s.bar.firstChild,'aria-pressed',s.on);
       const acts=s.bar.querySelector('.deck-bulk-acts');if(acts.hidden!==!s.on)acts.hidden=!s.on;
       const count=s.bar.querySelector('.deck-bulk-count'),text=s.selected.size+' selected';if(count.textContent!==text)count.textContent=text;
+      let anyBox = false;
       for (const x of rows) {
         let cb = x.el.querySelector(':scope > .deck-bulk-box');
         if (s.on && !cb) { cb = document.createElement('input'); cb.type='checkbox'; cb.className='deck-bulk-box'; x.el.prepend(cb); }
-        if (cb) { cb.dataset.key=canonical(x.url); cb.setAttribute('aria-label','Select ' + (x.label || 'item')); cb.checked=s.selected.has(canonical(x.url)); cb.hidden=!s.on; }
+        if (cb) { anyBox = true; cb.dataset.key=canonical(x.url); cb.setAttribute('aria-label','Select ' + (x.label || 'item')); cb.checked=s.selected.has(canonical(x.url)); cb.hidden=!s.on; }
       }
+      s.hadBoxes = !!s.on || anyBox;
     }
     let sweepPending=false;
     function sweep() {

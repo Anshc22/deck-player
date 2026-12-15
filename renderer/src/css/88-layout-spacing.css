@@ -36,7 +36,7 @@ body.panelwin #relatedPanel .q-head > span:first-child { flex: 1 1 100%; }
 #settingsModal .row:hover > .setx-link,
 #settingsModal .row:focus-within > .setx-link { opacity: 1; }
 #settingsModal .row.set-web-engine-row {
-  display: grid !important;
+  display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start !important;
   gap: 10px 12px;

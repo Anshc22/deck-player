@@ -156,11 +156,15 @@
           delete st._yt; delete st._ytAt; st._yBad = 0; continue;
         }
         if (st._yt == null) { st._yt = s.ytTime; st._ytAt = Date.now(); continue; }
-        if (Math.abs(s.ytTime - st._yt) > 1) { st._yt = s.ytTime; st._ytAt = Date.now(); st._yBad = 0; continue; }
+        if (Math.abs(s.ytTime - st._yt) > 1) { st._yt = s.ytTime; st._ytAt = Date.now(); st._yBad = 0; st._yStepped = false; continue; }
         if (Date.now() - st._ytAt > 10000) {
           st._ytAt = Date.now(); st._yBad = (st._yBad || 0) + 1;
+          if (st._yStepped && st._yBad >= 2 && typeof deckYtPageFallback === 'function') {
+            st._yBad = 0; st._yStepped = false; st._at = Date.now();
+            try { if (deckYtPageFallback(i, 5)) continue; } catch (e) { if (typeof deckWarn === 'function') deckWarn('66-perf-safety:yt-fallback', e); }
+          }
           if (st._yBad >= 2 && (!st._at || Date.now() - st._at > 90000)) {
-            st._at = Date.now(); st._yBad = 0;
+            st._at = Date.now(); st._yBad = 0; st._yStepped = true;
             try {
               if (typeof qlSetRung === 'function' && typeof qlOn === 'function' && qlOn(i)) qlSetRung(i, (s._qlRung || 0) + 1, 'decoder');
               else if (typeof pbYtFrame === 'function' && typeof pbYtCmd === 'function') {

@@ -13,7 +13,11 @@
     'spotifyClientSecret', 'kickClientSecret', 'aiKey', 'aiVaultJson'
   ]);
   const CS_SKIP_LOCAL_KEYS = new Set([
-    'deck_ai_key', 'deck_ai_vault_v1', 'deck_rest_token', 'deck_dir_meta_v1'
+    'deck_ai_key', 'deck_ai_vault_v1', 'deck_rest_token', 'deck_dir_meta_v1',
+    // Disposable/regenerable caches & machine telemetry (keeps ai_meta compact on free tier).
+    'deck_emotes_v1', 'deck_vbfeed_v1', 'deck_vinfo_v1', 'deck_embed_cache_v1',
+    'deck_avatars_v1', 'deck_avatars_v2', 'deck_resume_thumbs_v1',
+    'deck_memory_trend_v1', 'deck_uploads_v1', 'deck_live_starts_v1'
   ]);
   const CS_URL_ARRAY_KEYS = new Set([
     'deck_yt_queue_v1', 'deck_play_queue_v1', 'deck_favorites_v1',
@@ -24,9 +28,13 @@
     'deck_speed_mem_v1', 'deck_viewed_channels_v1'
   ]);
 
+  const CS_LOCAL_MEDIA_MAP_KEYS = new Set([
+    'deck_resume_v1', 'deck_watched_v1', 'deck_series_pos_v1', 'deck_speed_mem_v1'
+  ]);
   const CS_LOCAL_MEDIA_FILTER_KEYS = new Set([
     'deck_yt_queue_v1', 'deck_play_queue_v1', 'deck_favorites_v1',
-    'deck_watchlater_v1', 'deck_recent_v1', 'deck_playlists_v1'
+    'deck_watchlater_v1', 'deck_recent_v1', 'deck_playlists_v1',
+    'deck_resume_v1', 'deck_watched_v1', 'deck_series_pos_v1', 'deck_speed_mem_v1'
   ]);
 
   function csIsLocalMediaUrl(u) {
@@ -70,6 +78,14 @@
         }
         return JSON.stringify(out);
       }
+      if (CS_LOCAL_MEDIA_MAP_KEYS.has(key) && parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const out = {};
+        for (const [k, v] of Object.entries(parsed)) {
+          if (csIsLocalMediaUrl(k) || csIsLocalMediaItem(v)) continue;
+          out[k] = v;
+        }
+        return JSON.stringify(out);
+      }
     } catch (_) {}
     return raw;
   }
@@ -107,6 +123,19 @@
           const incList = Array.isArray(inc[name]) ? inc[name].filter(it => !csIsLocalMediaItem(it)) : [];
           const curLocal = (cur && Array.isArray(cur[name])) ? cur[name].filter(csIsLocalMediaItem) : [];
           if (inc[name] !== undefined || curLocal.length) out[name] = appendUnique(incList, curLocal);
+        }
+        return JSON.stringify(out);
+      }
+      if (CS_LOCAL_MEDIA_MAP_KEYS.has(key) && inc && typeof inc === 'object' && !Array.isArray(inc)) {
+        const out = {};
+        for (const [k, v] of Object.entries(inc)) {
+          if (csIsLocalMediaUrl(k) || csIsLocalMediaItem(v)) continue;
+          out[k] = v;
+        }
+        if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
+          for (const [k, v] of Object.entries(cur)) {
+            if (csIsLocalMediaUrl(k) || csIsLocalMediaItem(v)) out[k] = v;
+          }
         }
         return JSON.stringify(out);
       }
