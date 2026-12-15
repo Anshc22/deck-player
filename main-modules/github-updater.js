@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
-const { spawn } = require('node:child_process');
+const { spawnSync } = require('node:child_process');
 
 const OWNER_REPO_RE = /^[A-Za-z0-9_.-]+$/;
 const SHA256_RE = /^[0-9a-f]{64}$/i;
@@ -291,12 +291,20 @@ function createGithubUpdater(opts = {}) {
       logPath
     });
     const psExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    const child = spawn(fs.existsSync(psExe) ? psExe : 'powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', psCmd], {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true
-    });
-    child.unref();
+    const cmdExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
+    // Node's detached:true passes DETACHED_PROCESS (no console), which causes Windows
+    // PowerShell 5.1 to abort immediately after Event 40961 before running any command.
+    // Launching synchronously via `cmd.exe /d /c start "" /min powershell.exe -EncodedCommand`
+    // starts PowerShell in its own detached hidden session before app.quit() fires.
+    const b64 = Buffer.from(psCmd, 'utf16le').toString('base64');
+    const res = spawnSync(
+      fs.existsSync(cmdExe) ? cmdExe : 'cmd.exe',
+      ['/d', '/c', 'start', '""', '/min', fs.existsSync(psExe) ? psExe : 'powershell.exe', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', b64],
+      { stdio: 'ignore', windowsHide: true, timeout: 5000 }
+    );
+    if (res.error || res.status !== 0) {
+      return { ok: false, error: (res.error && res.error.message) || ('Updater launcher exited ' + res.status) };
+    }
     quitApp();
     return { ok: true };
   }
