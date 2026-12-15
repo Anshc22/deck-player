@@ -251,6 +251,96 @@ function startMockSupabaseServer() {
       assert.ok(after.domText.includes('From 3050 Library') || after.domText.includes('LocalOnly.mkv'), 'Library DOM must immediately re-render without restart');
     });
 
+    await check('Library item removals sync across devices without resurrection on conflict, and watched % syncs live', async () => {
+      const crypto = require('node:crypto');
+      const sb = require('../../main-modules/supabase-sync');
+      const meta = mock.metaByUser.get('ui-user');
+      const keyBuf = await sb.deriveKeyAsync('my-deck-sync-passphrase', meta.kdf_salt, meta.kdf_params);
+
+      // Seed both devices with videoA + videoB, and videoA watched at 10% locally
+      const now = Date.now();
+      await page.evaluate((ts) => {
+        localStorage.setItem('deck_yt_queue_v1', JSON.stringify({
+          items: [
+            { url: 'https://www.youtube.com/watch?v=vidKeep1111', label: 'Keep Video', kind: 'youtube', addedAt: ts - 60000 },
+            { url: 'https://www.youtube.com/watch?v=vidDrop2222', label: 'Remove Me', kind: 'youtube', addedAt: ts - 60000 }
+          ],
+          index: 0
+        }));
+        localStorage.setItem('deck_watched_v1', JSON.stringify({
+          'yt:vidKeep1111': { max: 100, dur: 1000, first: ts - 60000, last: ts - 30000 }
+        }));
+        localStorage.setItem('deck_resume_v1', JSON.stringify({
+          'yt:vidKeep1111': { t: 100, dur: 1000, at: ts - 30000 }
+        }));
+        window.dispatchEvent(new StorageEvent('storage', { key: 'deck_yt_queue_v1' }));
+      }, now);
+      await page.evaluate(() => window.__deck25.cloudSync.syncNow({ force: false }));
+
+      // Concurrently: local device adds vidLocal3333, while remote device removed vidDrop2222 AND watched vidKeep1111 to 65%
+      await page.evaluate((ts) => {
+        const cur = JSON.parse(localStorage.getItem('deck_yt_queue_v1'));
+        cur.items.push({ url: 'https://www.youtube.com/watch?v=vidLocal333', label: 'Added Locally', kind: 'youtube', addedAt: ts - 5000 });
+        localStorage.setItem('deck_yt_queue_v1', JSON.stringify(cur));
+        window.dispatchEvent(new StorageEvent('storage', { key: 'deck_yt_queue_v1' }));
+      }, now);
+      const libRow = mock.itemsByUser.get('ui-user').get('library');
+      const remoteLibDel = {
+        deck_yt_queue_v1: JSON.stringify({
+          items: [{ url: 'https://www.youtube.com/watch?v=vidKeep1111', label: 'Keep Video', kind: 'youtube', addedAt: now - 60000 }],
+          index: 0
+        }),
+        deck_cs_del_library_v1: JSON.stringify({
+          'https://www.youtube.com/watch?v=vidDrop2222': now - 10000
+        })
+      };
+      const encLib = sb.encryptPayload(remoteLibDel, keyBuf);
+      mock.itemsByUser.get('ui-user').set('library', {
+        user_id: 'ui-user',
+        bucket: 'library',
+        revision: (libRow.revision || 1) + 1,
+        content_hash: crypto.createHash('sha256').update(JSON.stringify(remoteLibDel)).digest('hex'),
+        ciphertext: encLib.ciphertext,
+        byte_size: encLib.byteSize,
+        updated_by: 'laptop-3050',
+        updated_at: new Date().toISOString()
+      });
+
+      const histRow = mock.itemsByUser.get('ui-user').get('history');
+      const remoteHist = {
+        deck_watched_v1: JSON.stringify({
+          'yt:vidKeep1111': { max: 650, dur: 1000, first: now - 60000, last: now - 2000 }
+        })
+      };
+      const encHist = sb.encryptPayload(remoteHist, keyBuf);
+      mock.itemsByUser.get('ui-user').set('history', {
+        user_id: 'ui-user',
+        bucket: 'history',
+        revision: ((histRow && histRow.revision) || 1) + 1,
+        content_hash: crypto.createHash('sha256').update(JSON.stringify(remoteHist)).digest('hex'),
+        ciphertext: encHist.ciphertext,
+        byte_size: encHist.byteSize,
+        updated_by: 'laptop-3050',
+        updated_at: new Date().toISOString()
+      });
+
+      const syncRes = await page.evaluate(() => window.__deck25.cloudSync.syncNow({ force: false }));
+
+      const res = await page.evaluate(() => {
+        const items = JSON.parse(localStorage.getItem('deck_yt_queue_v1') || '{"items":[]}').items;
+        const watched = JSON.parse(localStorage.getItem('deck_watched_v1') || '{}')['yt:vidKeep1111'] || null;
+        return {
+          urls: items.map(x => x.url),
+          watchedMax: watched ? watched.max : 0,
+          watchedPct: watched && watched.dur ? Math.round((watched.max / watched.dur) * 100) : 0
+        };
+      });
+      assert.equal(res.urls.includes('https://www.youtube.com/watch?v=vidDrop2222'), false, 'deleted library item must NOT resurrect during conflict merge');
+      assert.equal(res.urls.includes('https://www.youtube.com/watch?v=vidKeep1111'), true, 'kept library item must remain');
+      assert.equal(res.urls.includes('https://www.youtube.com/watch?v=vidLocal333'), true, 'concurrently added local item must remain');
+      assert.equal(res.watchedPct, 65, 'remote watched % (65%) must merge over stale local 10%');
+    });
+
     await check('Hard reload preserves connected state with 0 page errors', async () => {
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => window.__deckReady === true, null, { timeout: 30000 });

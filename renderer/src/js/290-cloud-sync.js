@@ -14,11 +14,22 @@
   ]);
   const CS_SKIP_LOCAL_KEYS = new Set([
     'deck_ai_key', 'deck_ai_vault_v1', 'deck_rest_token', 'deck_dir_meta_v1',
+    'deck_cs_sync_base_v1',
     // Disposable/regenerable caches & machine telemetry (keeps ai_meta compact on free tier).
     'deck_emotes_v1', 'deck_vbfeed_v1', 'deck_vinfo_v1', 'deck_embed_cache_v1',
     'deck_avatars_v1', 'deck_avatars_v2', 'deck_resume_thumbs_v1',
     'deck_memory_trend_v1', 'deck_uploads_v1', 'deck_live_starts_v1'
   ]);
+  const CS_SYNC_BASE_KEY = 'deck_cs_sync_base_v1';
+  const CS_TOMBSTONE_TTL_MS = 30 * 24 * 3600 * 1000;
+  const CS_TOMBSTONE_MAX = 1000;
+  const CS_TOMBSTONE_MAP = {
+    deck_yt_queue_v1: 'deck_cs_del_library_v1',
+    deck_play_queue_v1: 'deck_cs_del_queue_v1',
+    deck_favorites_v1: 'deck_cs_del_favorites_v1',
+    deck_watchlater_v1: 'deck_cs_del_watchlater_v1'
+  };
+  const CS_TOMBSTONE_KEY_SET = new Set(Object.values(CS_TOMBSTONE_MAP));
   const CS_URL_ARRAY_KEYS = new Set([
     'deck_yt_queue_v1', 'deck_play_queue_v1', 'deck_favorites_v1',
     'deck_watchlater_v1', 'deck_recent_v1'
@@ -151,18 +162,94 @@
   }
 
   function csBucketForLocalKey(key) {
-    if (key === 'deck_yt_queue_v1') return 'library';
-    if (key === 'deck_play_queue_v1') return 'queue';
-    if (key === 'deck_favorites_v1' || /^deck_(fav_|groups)/i.test(key)) return 'favorites';
-    if (key === 'deck_watchlater_v1' || key === 'deck_playlists_v1' || key === 'deck_recent_v1') return 'playlists';
+    if (key === 'deck_yt_queue_v1' || key === 'deck_cs_del_library_v1') return 'library';
+    if (key === 'deck_play_queue_v1' || key === 'deck_cs_del_queue_v1') return 'queue';
+    if (key === 'deck_favorites_v1' || key === 'deck_cs_del_favorites_v1' || /^deck_(fav_|groups)/i.test(key)) return 'favorites';
+    if (key === 'deck_watchlater_v1' || key === 'deck_cs_del_watchlater_v1' || key === 'deck_playlists_v1' || key === 'deck_recent_v1') return 'playlists';
     if (key === 'deck_watched_v1' || key === 'deck_viewed_channels_v1' || /(^|_)hist/i.test(key)) return 'history';
-    if (key === 'deck_resume_v1' || key === 'deck_series_pos_v1' || key === 'deck_speed_mem_v1' || key === 'deck_speed_defaults_v1') return 'resume';
-    if (key === 'deck_layout_presets_v1' || key === 'deck_resident_workspaces_v2' || key === 'deck_crash_layout_v1' || /^deck_(shortcut|pin|theme|custom_theme)/i.test(key)) return 'layouts';
+    if (key === 'deck_resume_v1' || key === 'deck_series_pos_v1' || key === 'deck_speed_mem_v1' || key === 'deck_speed_defaults_v1' || key === 'deck_watched_pct' || key === 'deck_finish_overrides_v1') return 'resume';
+    if (key === 'deck_layout_presets_v1' || key === 'deck_resident_workspaces_v2' || key === 'deck_crash_layout_v1' || key === 'deck_global_hotkeys' || /^deck_(shortcut|pin|theme|custom_theme)/i.test(key)) return 'layouts';
     return 'ai_meta';
+  }
+
+  function csOnlineKeysFromRaw(listKey, raw) {
+    const out = new Set();
+    if (!raw || typeof raw !== 'string') return out;
+    try {
+      const parsed = JSON.parse(raw);
+      const arr = (listKey === 'deck_yt_queue_v1' || listKey === 'deck_play_queue_v1')
+        ? (parsed && Array.isArray(parsed.items) ? parsed.items : [])
+        : (Array.isArray(parsed) ? parsed : []);
+      for (const it of arr) {
+        if (csIsLocalMediaItem(it)) continue;
+        const k = csItemKey(it);
+        if (k) out.add(k);
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  function csPruneTombstones(map, nowMs) {
+    const now = nowMs || Date.now();
+    const entries = [];
+    for (const [k, ts] of Object.entries(map || {})) {
+      const n = Number(ts) || 0;
+      if (k && n > 0 && (now - n) <= CS_TOMBSTONE_TTL_MS) entries.push([k, n]);
+    }
+    if (entries.length > CS_TOMBSTONE_MAX) {
+      entries.sort((a, b) => b[1] - a[1]);
+      entries.length = CS_TOMBSTONE_MAX;
+    }
+    const out = {};
+    for (const [k, n] of entries) out[k] = n;
+    return out;
+  }
+
+  function csReadJsonObj(key) {
+    try {
+      const v = JSON.parse(localStorage.getItem(key) || '{}');
+      return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+    } catch (_) { return {}; }
+  }
+
+  function csSyncTombstonesFromLocal() {
+    const base = csReadJsonObj(CS_SYNC_BASE_KEY);
+    const now = Date.now();
+    for (const [listKey, delKey] of Object.entries(CS_TOMBSTONE_MAP)) {
+      const prevArr = Array.isArray(base[listKey]) ? base[listKey] : null;
+      if (!prevArr) continue;
+      const curKeys = csOnlineKeysFromRaw(listKey, localStorage.getItem(listKey));
+      const delMap = csReadJsonObj(delKey);
+      let changed = false;
+      for (const k of prevArr) {
+        if (k && !curKeys.has(k) && !delMap[k]) {
+          delMap[k] = now;
+          changed = true;
+        }
+      }
+      for (const k of curKeys) {
+        if (delMap[k]) {
+          delete delMap[k];
+          changed = true;
+        }
+      }
+      if (changed) {
+        try { localStorage.setItem(delKey, JSON.stringify(csPruneTombstones(delMap, now))); } catch (_) {}
+      }
+    }
+  }
+
+  function csUpdateSyncBaseline() {
+    const base = {};
+    for (const listKey of Object.keys(CS_TOMBSTONE_MAP)) {
+      base[listKey] = Array.from(csOnlineKeysFromRaw(listKey, localStorage.getItem(listKey)));
+    }
+    try { localStorage.setItem(CS_SYNC_BASE_KEY, JSON.stringify(base)); } catch (_) {}
   }
 
   function csCollectRendererState() {
     try { if (typeof deckPrefsFlush === 'function') deckPrefsFlush(); } catch (_) {}
+    try { csSyncTombstonesFromLocal(); } catch (_) {}
     const buckets = {
       settings: {},
       library: {},
@@ -216,20 +303,43 @@
 
   function csItemTs(it) {
     if (!it || typeof it !== 'object') return 0;
-    return Number(it.updatedAt || it.at || it.ts || it.addedAt || it.watchedAt || it.t || 0) || 0;
+    return Number(it.updatedAt || it.last || it.at || it.ts || it.addedAt || it.watchedAt || it.t || 0) || 0;
   }
 
-  function csMergeLocalValue(key, localRaw, remoteRaw) {
+  function csMergeTombstonesRaw(localRaw, remoteRaw) {
+    const l = (() => { try { const v = JSON.parse(localRaw || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (_) { return {}; } })();
+    const r = (() => { try { const v = JSON.parse(remoteRaw || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (_) { return {}; } })();
+    const merged = Object.assign({}, l);
+    for (const [k, ts] of Object.entries(r)) {
+      const n = Number(ts) || 0;
+      if (n > (Number(merged[k]) || 0)) merged[k] = n;
+    }
+    return JSON.stringify(csPruneTombstones(merged, Date.now()));
+  }
+
+  function csMergeLocalValue(key, localRaw, remoteRaw, tombstones) {
+    if (CS_TOMBSTONE_KEY_SET.has(key)) return csMergeTombstonesRaw(localRaw, remoteRaw);
     if (localRaw == null) return remoteRaw;
     if (remoteRaw == null) return localRaw;
-    if (localRaw === remoteRaw) return localRaw;
+    if (localRaw === remoteRaw && (!tombstones || !Object.keys(tombstones).length)) return localRaw;
     try {
       const l = JSON.parse(localRaw);
       const r = JSON.parse(remoteRaw);
+      const delMap = (tombstones && typeof tombstones === 'object') ? tombstones : null;
+      const isDeleted = (item) => {
+        if (!delMap) return false;
+        const k = csItemKey(item);
+        if (!k) return false;
+        const delTs = Number(delMap[k]) || 0;
+        if (!delTs) return false;
+        const itemTs = Number((item && typeof item === 'object') ? (item.addedAt || item.updatedAt || item.at || 0) : 0) || 0;
+        return itemTs <= delTs;
+      };
       const mergeUrlArr = (la, ra) => {
         const byKey = new Map();
         const order = [];
         const add = (item, fromRemote) => {
+          if (isDeleted(item)) return;
           const k = csItemKey(item);
           if (!k) return;
           if (!byKey.has(k)) { byKey.set(k, item); order.push(k); return; }
@@ -246,7 +356,39 @@
         return JSON.stringify(mergeUrlArr(l, r));
       }
       if ((key === 'deck_yt_queue_v1' || key === 'deck_play_queue_v1') && l && r && typeof l === 'object' && typeof r === 'object' && Array.isArray(l.items) && Array.isArray(r.items)) {
-        return JSON.stringify(Object.assign({}, l, r, { items: mergeUrlArr(l.items, r.items) }));
+        const items = mergeUrlArr(l.items, r.items);
+        const maxIdx = items.length ? items.length - 1 : (key === 'deck_play_queue_v1' ? -1 : 0);
+        const rawIdx = typeof r.index === 'number' ? r.index : (typeof l.index === 'number' ? l.index : 0);
+        return JSON.stringify(Object.assign({}, l, r, { items, index: Math.min(rawIdx, maxIdx) }));
+      }
+      if (key === 'deck_watched_v1' && l && r && typeof l === 'object' && typeof r === 'object' && !Array.isArray(l) && !Array.isArray(r)) {
+        const out = Object.assign({}, l);
+        for (const [k, rv] of Object.entries(r)) {
+          const lv = out[k];
+          if (lv == null) { out[k] = rv; continue; }
+          if (typeof lv === 'object' && typeof rv === 'object') {
+            const lt = Number(lv.last || lv.updatedAt || lv.at || 0) || 0;
+            const rt = Number(rv.last || rv.updatedAt || rv.at || 0) || 0;
+            const winner = rt >= lt ? rv : lv;
+            const other = rt >= lt ? lv : rv;
+            const merged = Object.assign({}, other, winner);
+            if (!winner.manualUnwatched) {
+              const maxPos = Math.max(Number(lv.max) || 0, Number(rv.max) || 0);
+              if (maxPos > 0) merged.max = maxPos;
+              const dur = Number(winner.dur) || Number(other.dur) || 0;
+              if (dur > 0) merged.dur = dur;
+              if (lv.done || rv.done) merged.done = true;
+            }
+            const firsts = [Number(lv.first) || 0, Number(rv.first) || 0].filter(Boolean);
+            if (firsts.length) merged.first = Math.min(...firsts);
+            const last = Math.max(lt, rt);
+            if (last > 0) merged.last = last;
+            out[k] = merged;
+          } else {
+            out[k] = rv;
+          }
+        }
+        return JSON.stringify(out);
       }
       if (CS_TS_MAP_KEYS.has(key) && l && r && typeof l === 'object' && typeof r === 'object' && !Array.isArray(l) && !Array.isArray(r)) {
         const out = Object.assign({}, l);
@@ -255,7 +397,10 @@
           if (lv == null) { out[k] = rv; continue; }
           if (typeof lv === 'object' && typeof rv === 'object') {
             const lt = csItemTs(lv), rt = csItemTs(rv);
-            if (rt > lt || (rt === lt && Number(rv.t || rv.secs || 0) > Number(lv.t || lv.secs || 0))) out[k] = rv;
+            const pickRemote = rt > lt || (rt === lt && Number(rv.t || rv.max || rv.secs || 0) > Number(lv.t || lv.max || lv.secs || 0));
+            const winner = pickRemote ? rv : lv;
+            const other = pickRemote ? lv : rv;
+            out[k] = (key === 'deck_resume_v1' && !winner.dur && other.dur) ? Object.assign({}, winner, { dur: other.dur }) : winner;
           } else if (typeof lv === 'number' && typeof rv === 'number') {
             out[k] = Math.max(lv, rv);
           } else {
@@ -263,6 +408,9 @@
           }
         }
         return JSON.stringify(out);
+      }
+      if (key === 'deck_shortcuts_v1' && l && r && typeof l === 'object' && typeof r === 'object' && !Array.isArray(l) && !Array.isArray(r)) {
+        return JSON.stringify(Object.assign({}, l, r));
       }
       if (/(^|_)hist/i.test(key) && Array.isArray(l) && Array.isArray(r)) {
         const seen = new Map();
@@ -311,9 +459,21 @@
       if (isConflict) {
         const cur = csCollectRendererState().rendererBuckets[bucket] || {};
         const keys = new Set([...Object.keys(cur), ...Object.keys(remoteData)]);
+        const mergedTombstones = {};
+        // Merge tombstone keys first so list merges drop deleted items instead of resurrecting them.
+        for (const [listKey, delKey] of Object.entries(CS_TOMBSTONE_MAP)) {
+          if (!keys.has(delKey)) continue;
+          const mDel = csMergeTombstonesRaw(cur[delKey], remoteData[delKey]);
+          mergedBucket[delKey] = mDel;
+          try { mergedTombstones[listKey] = JSON.parse(mDel); } catch (_) {}
+          if (localStorage.getItem(delKey) !== mDel) {
+            csWriteLocalKey(delKey, mDel);
+            localChanged = true;
+          }
+        }
         for (const k of keys) {
-          if (!k.startsWith('deck_') || CS_SKIP_LOCAL_KEYS.has(k)) continue;
-          const m = csMergeLocalValue(k, cur[k], remoteData[k]);
+          if (!k.startsWith('deck_') || CS_SKIP_LOCAL_KEYS.has(k) || CS_TOMBSTONE_KEY_SET.has(k)) continue;
+          const m = csMergeLocalValue(k, cur[k], remoteData[k], mergedTombstones[k] || null);
           if (typeof m === 'string') {
             mergedBucket[k] = csStripLocalItems(k, m);
             const nextLocal = csPreserveLocalItems(k, localStorage.getItem(k), m);
@@ -356,14 +516,29 @@
     }
     if (localChanged) {
       try { if (typeof deckPanelResync === 'function') deckPanelResync(); } catch (_) {}
+      try { if (typeof deckLoadShortcuts === 'function') deckLoadShortcuts(); } catch (_) {}
+      try { if (typeof deckRenderShortcutList === 'function') deckRenderShortcutList(); } catch (_) {}
+      try {
+        if (typeof DECK25 === 'object' && DECK25 && typeof deckApplyGlobalHotkeys === 'function') {
+          const nextGh = localStorage.getItem('deck_global_hotkeys') === '1';
+          if (!!DECK25.globalHotkeys !== nextGh) {
+            DECK25.globalHotkeys = nextGh;
+            deckApplyGlobalHotkeys(nextGh);
+          }
+        }
+      } catch (_) {}
+      try { if (typeof deckWatchNotify === 'function') deckWatchNotify(null, true); } catch (_) {}
       try { window.dispatchEvent(new CustomEvent('deck-cloud-sync-applied')); } catch (_) {}
       try { if (typeof renderQueue === 'function') renderQueue(); } catch (_) {}
+      try { if (typeof renderContinue === 'function') renderContinue(); } catch (_) {}
+      try { if (typeof renderRecent === 'function') renderRecent(); } catch (_) {}
       try { if (typeof renderFavorites === 'function') renderFavorites(); } catch (_) {}
       try { if (typeof renderChips === 'function') renderChips(); } catch (_) {}
       try { if (typeof renderWL === 'function') renderWL(); } catch (_) {}
       try { if (typeof deckPlRenderReel === 'function') deckPlRenderReel(); } catch (_) {}
       try { if (typeof deckPlWin === 'object' && deckPlWin && deckPlWin.name && typeof deckPlRenderWin === 'function') deckPlRenderWin(); } catch (_) {}
     }
+    try { csUpdateSyncBaseline(); } catch (_) {}
     return { localChanged, settingsChanged };
   }
 
@@ -381,6 +556,9 @@
       } catch (_) {}
     }
     try { localStorage.setItem(k, v); } catch (_) {}
+    try { if (typeof DECK_JSON_CACHE !== 'undefined' && DECK_JSON_CACHE) DECK_JSON_CACHE.delete(k); } catch (_) {}
+    try { if (typeof DECK_PREFS_CACHE !== 'undefined' && DECK_PREFS_CACHE) DECK_PREFS_CACHE.delete(k); } catch (_) {}
+    try { if (typeof deckStoreBump === 'function') deckStoreBump(k); } catch (_) {}
   }
 
   const CS = {
@@ -389,6 +567,7 @@
     busy: false,
     lastAutoAt: 0,
     debounceT: 0,
+    progressT: 0,
     pollT: 0
   };
 
@@ -528,12 +707,26 @@
     }
   }
 
+  function csScheduleProgressSync() {
+    if (!csMainWindow() || !CS.status || !CS.status.enabled || !CS.status.signedIn || !CS.status.unlocked) return;
+    // Non-resetting 12s throttle so playback ticks & watched-% updates push promptly
+    // without ever resetting or starving CS.debounceT (Library/Favorites edits).
+    if (CS.progressT) return;
+    CS.progressT = setTimeout(() => {
+      CS.progressT = 0;
+      csRunSync({ auto: true });
+    }, 12000);
+  }
+
   function csScheduleDebouncedSync(ev) {
     if (!csMainWindow() || !CS.status || !CS.status.enabled || !CS.status.signedIn || !CS.status.unlocked) return;
     // Playback ticks fire deck-collections-changed('continue') every 2-3s, which would
     // reset the 4s debounce timer forever and starve Library/Favorites pushes.
     const scopes = ev && ev.detail && Array.isArray(ev.detail.scopes) ? ev.detail.scopes : null;
-    if (scopes && scopes.length && scopes.every(s => s === 'continue')) return;
+    if (scopes && scopes.length && scopes.every(s => s === 'continue')) {
+      csScheduleProgressSync();
+      return;
+    }
     clearTimeout(CS.debounceT);
     CS.debounceT = setTimeout(() => { csRunSync({ auto: true }); }, 4000);
   }
@@ -707,6 +900,7 @@
         });
         document.addEventListener('deck-settings-saved', csScheduleDebouncedSync);
         window.addEventListener('deck-collections-changed', csScheduleDebouncedSync);
+        window.addEventListener('deck-watch-changed', csScheduleProgressSync);
       }
       if (typeof DECK_PALETTE_EXTRA !== 'undefined' && Array.isArray(DECK_PALETTE_EXTRA)) {
         DECK_PALETTE_EXTRA.push({

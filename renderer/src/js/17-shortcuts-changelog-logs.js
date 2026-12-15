@@ -207,6 +207,7 @@
   }
   function deckPersistShortcuts() {
     try { deckLS('deck_shortcuts_v1', JSON.stringify(DECK_SC.map)); } catch (e) { if (typeof deckWarn === 'function') deckWarn('17-shortcuts-changelog-logs:133', e); }
+    try { window.dispatchEvent(new CustomEvent('deck-collections-changed', { detail: { scopes: ['shortcuts'] } })); } catch (_) {}
   }
   function deckLoadShortcuts() {
     try {

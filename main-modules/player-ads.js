@@ -171,6 +171,20 @@ const WATCH_JS = (c) => `(() => {
               const m = String(document.body.textContent || '').match(/([\d,]+)\s+watching now/i);
               if (m) viewers = m[1];
             } catch (_) {}
+            try {
+              const errEl = document.querySelector('#movie_player .ytp-error, .ytp-error');
+              const errVis = !!(errEl && getComputedStyle(errEl).display !== 'none' && errEl.offsetHeight > 0);
+              if (errVis) {
+                const txt = String(errEl.innerText || errEl.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+                if (/something went wrong|refresh or try again|an error occurred|playback id/i.test(txt) && !/video unavailable|private|removed|age/i.test(txt)) {
+                  const nowErr = Date.now();
+                  if (!window.__deckYtErrAt || nowErr - window.__deckYtErrAt > 12000) {
+                    window.__deckYtErrAt = nowErr;
+                    window.parent.postMessage(JSON.stringify({ event: 'deckYtDomError', text: txt }), '*');
+                  }
+                }
+              }
+            } catch (_) {}
           }
           window.__deckMeta = (drops || viewers) ? { drops: !!drops, viewers: String(viewers || '') } : null;
         } catch (_) {}

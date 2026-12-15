@@ -8,13 +8,45 @@
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
   const context = canvas.getContext('2d', { willReadFrequently: true });
   const probe = document.createElement('span'); probe.style.setProperty('display', 'none', 'important');
+  const colorCache = new Map();
   function channels(value) {
-    probe.style.setProperty('color', value, 'important');
-    document.documentElement.appendChild(probe);
-    const color = getComputedStyle(probe).color;
-    probe.remove();
-    context.clearRect(0, 0, 1, 1); context.fillStyle = color; context.fillRect(0, 0, 1, 1);
-    return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    const raw = String(value || '').trim();
+    if (!raw) return [0, 0, 0];
+    const cached = colorCache.get(raw);
+    if (cached) return cached;
+    let rgb = null;
+    if (raw[0] === '#') {
+      if (raw.length === 7 || raw.length === 9) {
+        const r = parseInt(raw.slice(1, 3), 16), g = parseInt(raw.slice(3, 5), 16), b = parseInt(raw.slice(5, 7), 16);
+        if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) rgb = [r, g, b];
+      } else if (raw.length === 4 || raw.length === 5) {
+        const r = parseInt(raw[1] + raw[1], 16), g = parseInt(raw[2] + raw[2], 16), b = parseInt(raw[3] + raw[3], 16);
+        if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) rgb = [r, g, b];
+      }
+    } else if (/^rgba?\(/i.test(raw)) {
+      const m = raw.match(/[\d.]+/g);
+      if (m && m.length >= 3) rgb = [Math.round(+m[0]), Math.round(+m[1]), Math.round(+m[2])];
+    }
+    if (!rgb) {
+      // Canvas 2D resolves CSS colors (hsl, named, color-mix) without touching DOM or forcing style recalc.
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = '#000000';
+      context.fillStyle = raw;
+      context.fillRect(0, 0, 1, 1);
+      const d = context.getImageData(0, 0, 1, 1).data;
+      rgb = [d[0], d[1], d[2]];
+      // Fallback to probe only if value used var(...) that canvas couldn't parse.
+      if (raw.includes('var(') && rgb[0] === 0 && rgb[1] === 0 && rgb[2] === 0) {
+        probe.style.setProperty('color', raw, 'important');
+        document.documentElement.appendChild(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        context.clearRect(0, 0, 1, 1); context.fillStyle = color; context.fillRect(0, 0, 1, 1);
+        rgb = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      }
+    }
+    if (colorCache.size < 512) colorCache.set(raw, rgb);
+    return rgb;
   }
   const hex = color => '#' + color.map(n => Math.round(n).toString(16).padStart(2, '0')).join('');
   const luminance = color => color.map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((n, v, i) => n + v * [.2126, .7152, .0722][i], 0);

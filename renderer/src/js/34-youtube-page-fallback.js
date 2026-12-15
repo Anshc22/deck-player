@@ -136,10 +136,10 @@
     if (machine.state === 'blocked' && machine.context.frame === frame) return true;
     const attempts = Number(machine.context.attempts) || 0;
     if (code === 5) owner._ytCode5Count = (owner._ytCode5Count || 0) + 1;
-    // Repeated HTML5/SABR embed lockouts (code 5 twice in a row) cannot recover
-    // by retrying the iframe a third time; switch to the in-app page player
-    // immediately instead of leaving the slot black for ~60s.
-    if (code === 5 && (owner._ytCode5Count || 0) >= 2) {
+    // Mid-playback SABR/HTML5 error (video already played >=5s) or repeated
+    // code-5 lockouts cannot recover cleanly by retrying the iframe; switch
+    // to the in-app page player immediately at the current timestamp.
+    if (code === 5 && ((owner._ytCode5Count || 0) >= 2 || (Number(owner.ytTime) || 0) >= 5)) {
       try {
         if (deckYtPageFallback(i, code)) {
           owner._ytCode5Count = 0;
@@ -150,10 +150,10 @@
       } catch (error) { deckWarn('youtube-page-fallback', error); }
     }
     if (attempts >= 2) {
-      // Owner-blocked embeds (101/150/152) cannot recover by retrying the
-      // iframe, so continue in the in-app YouTube page player while keeping
-      // slot, queue and position.
-      if (reason === 'owner-blocked') {
+      // Owner-blocked embeds (101/150/152) and exhausted recoverable embed
+      // errors (e.g. 5/153/2) continue in the in-app YouTube page player
+      // while keeping slot, queue and position.
+      if (reason === 'owner-blocked' || reason === 'youtube-error') {
         try {
           if (deckYtPageFallback(i, code)) {
             owner._ytCode5Count = 0;
@@ -276,10 +276,30 @@
       const revision=s._ytPageCommand||0,eventSequence=s._ytPageEvent||0;
       try { w.setAudioMuted(!!effectiveMuted(si)); } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:55', e); }
       let p;
-      try { p = w.executeJavaScript('(() => { const v = document.querySelector("#movie_player video"); return v ? [v.currentTime, v.duration, v.ended, v.paused] : null; })()'); } catch (e) { return; }
+      try { p = w.executeJavaScript('(() => { const v = document.querySelector("#movie_player video"); const e = document.querySelector("#movie_player .ytp-error, .ytp-error"); const errVis = !!(e && getComputedStyle(e).display !== "none" && e.offsetHeight > 0); const errText = errVis ? String(e.innerText || e.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 180) : ""; return v ? [v.currentTime, v.duration, v.ended, v.paused, errText] : (errText ? [null, null, false, true, errText] : null); })()'); } catch (e) { return; }
       pending = true;
       Promise.resolve(p).then((r) => {
-        if (!r || !current()||revision!==(s._ytPageCommand||0)||eventSequence!==(s._ytPageEvent||0)) return;
+        if (!r || !current()) return;
+        const errText = typeof r[4] === 'string' ? r[4] : '';
+        if (errText && /something went wrong|refresh or try again|an error occurred|playback id/i.test(errText) && !/video unavailable|private|removed|age/i.test(errText)) {
+          const now = Date.now();
+          const hist = Array.isArray(s._ytPageErrAt) ? s._ytPageErrAt.filter(ts => now - ts < 300000) : [];
+          const lastAt = hist.length ? hist[hist.length - 1] : 0;
+          if (hist.length < 3 && now - lastAt >= 10000) {
+            hist.push(now);
+            s._ytPageErrAt = hist;
+            const resumeAt = Math.max(0, Math.floor(isFinite(r[0]) && r[0] > 0 ? r[0] : (s.ytTime || 0)));
+            const nextSrc = 'https://www.youtube.com/watch?v=' + encodeURIComponent(id) + (resumeAt > 0 ? '&t=' + resumeAt + 's' : '') + '#deck-watch=1&deck-paused=' + (s.userPaused ? '1' : '0');
+            try {
+              w.src = nextSrc;
+              if (typeof errorLine !== 'undefined' && errorLine) {
+                errorLine.textContent = 'Slot ' + (si + 1) + ': YouTube playback error — refreshing' + (resumeAt > 0 ? ' at ' + Math.floor(resumeAt / 60) + ':' + String(resumeAt % 60).padStart(2, '0') : '') + '…';
+              }
+            } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:err-reload', e); }
+            return;
+          }
+        }
+        if (revision !== (s._ytPageCommand || 0) || eventSequence !== (s._ytPageEvent || 0)) return;
         if (isFinite(r[0])) s.ytTime = r[0];
         w._deckPlaybackAt=Date.now();
         if (isFinite(r[1]) && r[1] > 0) s.ytDur = r[1];
@@ -300,8 +320,16 @@
   window.addEventListener('message', (event) => {
     try {
       let data = event.data;
-      if (typeof data === 'string') { if (data.indexOf('onError') < 0) return; data = JSON.parse(data); }
-      if (!data || data.event !== 'onError' || !DECK_YT_EMBED_BLOCKED[data.info]) return;
+      if (typeof data === 'string') { if (data.indexOf('onError') < 0 && data.indexOf('deckYtDomError') < 0) return; data = JSON.parse(data); }
+      if (!data) return;
+      if (data.event === 'deckYtDomError') {
+        for (let si = 0; si < MAX_SLOTS; si++) {
+          const fr = screens[si] && screens[si].querySelector('iframe');
+          if (fr && fr.contentWindow === event.source) { deckYtRetryInApp(si, 5); break; }
+        }
+        return;
+      }
+      if (data.event !== 'onError' || !DECK_YT_EMBED_BLOCKED[data.info]) return;
       for (let si = 0; si < MAX_SLOTS; si++) {
         const fr = screens[si] && screens[si].querySelector('iframe');
         if (fr && fr.contentWindow === event.source) { deckYtRetryInApp(si, data.info); break; }

@@ -287,12 +287,13 @@
     // reset() clears the inline --focus too, so restore a custom accent before
     // deriving the readable text/ink colours from it.
     if (DECK25.accent) deckApplyAccent(DECK25.accent);
-    try { window.DeckThemePalette.ensureReadable(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('15-appearance:279', e); }
+    let palette = null;
+    try { palette = window.DeckThemePalette.ensureReadable(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('15-appearance:279', e); }
     // Resolved light/dark flag in shared storage: same-origin windows (the
     // Torrent Browser) follow it without needing the theme catalog.
     try { deckLS('deck_theme_light', deckThemeResolvedLight(name) ? '1' : '0'); } catch (e) { if (typeof deckWarn === 'function') deckWarn('15-appearance:282', e); }
     try { if (typeof deckPrefsFlush === 'function') deckPrefsFlush(); } catch (_e) { deckDebugCatch('15-appearance', _e); }
-    try { deckBroadcastTheme(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('15-appearance:283', e); }
+    try { deckBroadcastTheme(palette); } catch (e) { if (typeof deckWarn === 'function') deckWarn('15-appearance:283', e); }
     return name;
   }
   // Settings is the single source of truth. Push the RESOLVED theme (not the
@@ -300,18 +301,18 @@
   // which relays it to every secondary window. Secondary windows and PiP never
   // broadcast — they only apply. Deduped so clock ticks don't spam IPC.
   let deckThemeLastBroadcast = '';
-  function deckSharedThemePayload() {
+  function deckSharedThemePayload(precomputedPalette) {
     try {
       const name = deckEffectiveTheme();
-      return { theme: name || 'default', light: deckThemeResolvedLight(name), accent: DECK25.accent || '', palette: window.DeckThemePalette.read() };
+      return { theme: name || 'default', light: deckThemeResolvedLight(name), accent: DECK25.accent || '', palette: precomputedPalette || window.DeckThemePalette.read() };
     } catch (e) { return { theme: 'default', light: false, accent: '' }; }
   }
-  function deckBroadcastTheme() {
+  function deckBroadcastTheme(precomputedPalette) {
     try { if (typeof DECK25_SECONDARY !== 'undefined' && DECK25_SECONDARY) return false; } catch (e) { return false; }
     try { if (new URLSearchParams(location.search).get('pip') === '1') return false; } catch (e) { if (typeof deckWarn === 'function') deckWarn('15-appearance:299', e); }
     let payload = null;
     try {
-      payload = deckSharedThemePayload();
+      payload = deckSharedThemePayload(precomputedPalette);
       const sig = JSON.stringify(payload);
       if (sig === deckThemeLastBroadcast) return false;
       deckThemeLastBroadcast = sig;
@@ -489,8 +490,13 @@
   }
   function deckThemeRestoreVisual(snap) {
     try {
-      DECK25.accent = snap.accent || '';
+      const nextAccent = (snap && snap.accent) || '';
+      const curName = DECK25.effectiveTheme || '';
+      const wantName = deckEffectiveTheme();
+      const unchanged = !DECK25.accentTouched && (DECK25.accent || '') === nextAccent && curName === wantName;
+      DECK25.accent = nextAccent;
       DECK25.accentTouched = false;
+      if (unchanged) return;
       deckApplyAccent(snap.accent);
       deckApplyEffectiveTheme();
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('15-appearance:476', e); }

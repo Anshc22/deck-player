@@ -147,14 +147,17 @@
   }
   function deckBlockSaveSettings() {
     try {
+      const prev = deckBlocked();
+      const prevSig = JSON.stringify([prev.channels, prev.keywords]);
       const c = document.getElementById('setBlockChannels');
       const k = document.getElementById('setBlockKeywords');
       deckBlockedSave({
-        channels: c ? String(c.value || '').split(/\r?\n/) : deckBlocked().channels,
-        keywords: k ? String(k.value || '').split(',') : deckBlocked().keywords,
-        videos: deckBlocked().videos
+        channels: c ? String(c.value || '').split(/\r?\n/) : prev.channels,
+        keywords: k ? String(k.value || '').split(',') : prev.keywords,
+        videos: prev.videos
       });
-      deckBlockRefreshViews();
+      const next = deckBlocked();
+      if (JSON.stringify([next.channels, next.keywords]) !== prevSig) deckBlockRefreshViews();
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('100-video-filters:158', e); }
   }
   try {

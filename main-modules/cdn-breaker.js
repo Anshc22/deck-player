@@ -15,8 +15,11 @@ const PROBE_TIMEOUT_MS = 2000;
 const HUNG_ABORT_MIN_MS = 1500;
 const STALL_ABORT_SINGLE_MS = 8500;
 const STALL_ABORT_STREAK_MS = 4500;
-const CHUNKED_SLOW_SINGLE_MS = 12000;
-const CHUNKED_SLOW_STREAK_MS = 7000;
+// Healthy 1080p YouTube SABR chunked (Content-Length: 0) responses routinely
+// stay open 9.5-13 s while streaming a full segment batch; only demote truly
+// stalled/congested chunked hosts (>=16.5 s single or 2x >=13.5 s).
+const CHUNKED_SLOW_SINGLE_MS = 16500;
+const CHUNKED_SLOW_STREAK_MS = 13500;
 const CHUNKED_FAST_MIN_MS = 400;
 const CHUNKED_FAST_MAX_MS = 3500;
 const PENDING_SOFT_TTL_MS = 90000;

@@ -560,7 +560,7 @@ test('dead-CDN breaker detects live/small-segment slow-drips (<1 MB) on both sin
   }
   assert.equal(brkB.checkRequest({ id: 20, url: liveBad }), true, '3 consecutive >5.8s <3 Mbps live segments must trigger failover probe');
 
-  // Case C: normal real-time 5s live chunks (cl=0, ~4.9s) must NOT false-trip, while 2x >=7.0s cl=0 slow-drips DO
+  // Case C: normal real-time 5s live chunks (cl=0, ~4.9s) must NOT false-trip, while 2x >=13.5s cl=0 slow-drips DO
   t = 1750000;
   const brkC = createBreaker({ now: () => t, tcpProbe: async () => ({ ok: true, code: 'OK' }) });
   for (let i = 0; i < 3; i++) {
@@ -571,13 +571,13 @@ test('dead-CDN breaker detects live/small-segment slow-drips (<1 MB) on both sin
   }
   assert.equal(brkC.checkRequest({ id: 35, url: liveBad }), false, 'real-time ~5s live chunks must not false-trip');
   brkC.onResponseStarted({ id: 35, url: liveBad, statusCode: 200 });
-  t += 7500;
+  t += 14000;
   brkC.onCompleted({ id: 35, url: liveBad, statusCode: 200 });
-  assert.equal(brkC.checkRequest({ id: 36, url: liveBad }), false, 'single 7.5s cl=0 chunk alone does not trip');
+  assert.equal(brkC.checkRequest({ id: 36, url: liveBad }), false, 'single 14s cl=0 chunk alone does not trip');
   brkC.onResponseStarted({ id: 36, url: liveBad, statusCode: 200 });
-  t += 7600;
+  t += 14200;
   brkC.onCompleted({ id: 36, url: liveBad, statusCode: 200 });
-  assert.equal(brkC.checkRequest({ id: 37, url: liveBad }), true, '2x >=7s cl=0 SABR slow-drips must trigger failover probe');
+  assert.equal(brkC.checkRequest({ id: 37, url: liveBad }), true, '2x >=13.5s cl=0 SABR slow-drips must trigger failover probe');
 });
 
 test('dead-CDN breaker does not wipe pendingSoft on a single lucky burst and ignores orphaned inflight entries', async () => {
@@ -617,4 +617,27 @@ test('dead-CDN breaker does not wipe pendingSoft on a single lucky burst and ign
   // id=2 never receives onCompleted/onErrorOccurred; 9 s later id=3 must NOT falsely ban flapUrl
   t += 9000;
   assert.equal(brk2.checkRequest({ id: 3, url: flapUrl }), false, 'orphaned inflight entry must never falsely ban a healthy host');
+});
+
+test('dead-CDN breaker does not false-positive on healthy 10-12.6s chunked SABR streams', async () => {
+  let t = 2000000;
+  const brk = createBreaker({ now: () => t, tcpProbe: async () => ({ ok: true, code: 'OK' }) });
+  const altUrl = 'https://rr2---sn-gwpa-a0ik.googlevideo.com/videoplayback?id=1';
+  const mainUrl = 'https://rr8---sn-gwpa-25uy.googlevideo.com/videoplayback?id=1';
+
+  // Another healthy host is already present (e.g. second slot or previous video)
+  assert.equal(await brk.checkRequest({ id: 1, url: altUrl }), false);
+  brk.onResponseStarted({ id: 1, url: altUrl, statusCode: 200 });
+  t += 1200;
+  brk.onCompleted({ id: 1, url: altUrl, statusCode: 200 });
+
+  // Healthy 1080p SABR chunked responses (Content-Length: 0) stay open 9.7-12.6s
+  for (const [idx, dur] of [[2, 9700], [3, 11600], [4, 12550], [5, 11130]]) {
+    assert.equal(await brk.checkRequest({ id: idx, url: mainUrl }), false, `healthy SABR chunk ${idx} must not be cancelled`);
+    brk.onResponseStarted({ id: idx, url: mainUrl, statusCode: 200 });
+    t += dur;
+    brk.onCompleted({ id: idx, url: mainUrl, statusCode: 200 });
+  }
+  assert.equal(brk.checkRequest({ id: 6, url: mainUrl }), false, 'healthy SABR host must remain unbanned after 9.7-12.6s chunks');
+  assert.equal(brk.stats().deadHosts.length, 0);
 });

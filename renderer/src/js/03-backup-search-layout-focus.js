@@ -350,9 +350,10 @@
     if (deckSettingsTask) return deckSettingsTask;
     deckSettingsTask = (async () => {
       const save = document.getElementById('settingsSave');
+      const cancel = document.getElementById('settingsCancel');
       const failure = document.getElementById('settingsSaveError');
       const status = document.getElementById('settingsSaveStatus');
-      const controls = Array.from(settingsModal.querySelectorAll('button,input,select,textarea'));
+      const controls = [save, cancel].filter(Boolean);
       const disabled = controls.map(control => control.disabled);
       let persisted = false;
       let succeeded = false;
