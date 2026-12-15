@@ -172,16 +172,22 @@ const WATCH_JS = (c) => `(() => {
               if (m) viewers = m[1];
             } catch (_) {}
             try {
-              const errEl = document.querySelector('#movie_player .ytp-error, .ytp-error');
-              const errVis = !!(errEl && getComputedStyle(errEl).display !== 'none' && errEl.offsetHeight > 0);
-              if (errVis) {
-                const txt = String(errEl.innerText || errEl.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 200);
-                if (/something went wrong|refresh or try again|an error occurred|playback id/i.test(txt) && !/video unavailable|private|removed|age/i.test(txt)) {
-                  const nowErr = Date.now();
-                  if (!window.__deckYtErrAt || nowErr - window.__deckYtErrAt > 12000) {
-                    window.__deckYtErrAt = nowErr;
-                    window.parent.postMessage(JSON.stringify({ event: 'deckYtDomError', text: txt }), '*');
-                  }
+              const errNodes = document.querySelectorAll('#movie_player .ytp-error, .ytp-error, .ytp-error-content-wrap, .ytp-error-content, #error-screen, yt-playability-error-supported-renderers');
+              let errTxt = '';
+              for (const errEl of errNodes) {
+                const st = getComputedStyle(errEl);
+                if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0 || !(errEl.offsetHeight > 0)) continue;
+                const cand = String(errEl.innerText || errEl.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 200);
+                if (/something went wrong|refresh or try again|an error occurred|playback id/i.test(cand) && !/video unavailable|private|removed|age/i.test(cand)) {
+                  errTxt = cand;
+                  break;
+                }
+              }
+              if (errTxt) {
+                const nowErr = Date.now();
+                if (!window.__deckYtErrAt || nowErr - window.__deckYtErrAt > 12000) {
+                  window.__deckYtErrAt = nowErr;
+                  window.parent.postMessage(JSON.stringify({ event: 'deckYtDomError', text: errTxt }), '*');
                 }
               }
             } catch (_) {}

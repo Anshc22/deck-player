@@ -235,7 +235,7 @@
     w.className = fr.className;
     w.style.cssText = 'width:100%;height:100%;border:0;background:#000;';
     w.dataset.ytPage = id;
-    w.src = 'https://www.youtube.com/watch?v=' + encodeURIComponent(id) + (t > 0 ? '&t=' + t + 's' : '') + '#deck-watch=1&deck-paused=' + (s.userPaused?'1':'0');
+    w.src = 'https://www.youtube.com/watch?v=' + encodeURIComponent(id) + (t > 0 ? '&t=' + t + 's' : '') + '#deck-watch=1&deck-paused=' + (s.userPaused?'1':'0') + (t > 0 ? '&deck-start=' + t : '');
     w.addEventListener('ipc-message',event=>{
       if(event.channel!=='deck-yt-playback'||!w.isConnected||slots[si]!==s||s.parsed.id!==id)return;
       const data=event.args?.[0];
@@ -266,18 +266,18 @@
   }
 
   function deckYtPagePoll(si, w, id) {
-    let ended = false, pending = false;
+    let ended = false, pending = false, pendingAt = 0;
     const owner = slots[si];
     const current = () => w.isConnected && slots[si] === owner && owner?.parsed?.id === id;
     const timer = setInterval(() => {
       if (!current()) { clearInterval(timer); return; }
-      if (pending) return;
+      if (pending && Date.now() - pendingAt < 8000) return;
       const s = slots[si];
       const revision=s._ytPageCommand||0,eventSequence=s._ytPageEvent||0;
       try { w.setAudioMuted(!!effectiveMuted(si)); } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:55', e); }
       let p;
-      try { p = w.executeJavaScript('(() => { const v = document.querySelector("#movie_player video"); const e = document.querySelector("#movie_player .ytp-error, .ytp-error"); const errVis = !!(e && getComputedStyle(e).display !== "none" && e.offsetHeight > 0); const errText = errVis ? String(e.innerText || e.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 180) : ""; return v ? [v.currentTime, v.duration, v.ended, v.paused, errText] : (errText ? [null, null, false, true, errText] : null); })()'); } catch (e) { return; }
-      pending = true;
+      try { p = w.executeJavaScript('(() => { const v = document.querySelector("#movie_player video, video"); const nodes = document.querySelectorAll("#movie_player .ytp-error, .ytp-error, .ytp-error-content-wrap, .ytp-error-content, #error-screen, yt-playability-error-supported-renderers"); let errText = ""; for (const e of nodes) { const st = getComputedStyle(e); if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0 || !(e.offsetHeight > 0)) continue; const txt = String(e.innerText || e.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 180); if (/something went wrong|refresh or try again|an error occurred|playback id/i.test(txt) && !/video unavailable|private|removed|age/i.test(txt)) { errText = txt; break; } } return v ? [v.currentTime, v.duration, v.ended, v.paused, errText] : (errText ? [null, null, false, true, errText] : null); })()'); } catch (e) { return; }
+      pending = true; pendingAt = Date.now();
       Promise.resolve(p).then((r) => {
         if (!r || !current()) return;
         const errText = typeof r[4] === 'string' ? r[4] : '';
@@ -289,13 +289,23 @@
             hist.push(now);
             s._ytPageErrAt = hist;
             const resumeAt = Math.max(0, Math.floor(isFinite(r[0]) && r[0] > 0 ? r[0] : (s.ytTime || 0)));
-            const nextSrc = 'https://www.youtube.com/watch?v=' + encodeURIComponent(id) + (resumeAt > 0 ? '&t=' + resumeAt + 's' : '') + '#deck-watch=1&deck-paused=' + (s.userPaused ? '1' : '0');
+            const nextSrc = 'https://www.youtube.com/watch?v=' + encodeURIComponent(id) + (resumeAt > 0 ? '&t=' + resumeAt + 's' : '') + '#deck-watch=1&deck-paused=' + (s.userPaused ? '1' : '0') + (resumeAt > 0 ? '&deck-start=' + resumeAt : '');
             try {
-              w.src = nextSrc;
+              if (w.src === nextSrc) {
+                if (typeof w.reloadIgnoringCache === 'function') w.reloadIgnoringCache();
+                else if (typeof w.reload === 'function') w.reload();
+                else w.src = nextSrc;
+              } else {
+                w.src = nextSrc;
+              }
               if (typeof errorLine !== 'undefined' && errorLine) {
                 errorLine.textContent = 'Slot ' + (si + 1) + ': YouTube playback error — refreshing' + (resumeAt > 0 ? ' at ' + Math.floor(resumeAt / 60) + ':' + String(resumeAt % 60).padStart(2, '0') : '') + '…';
               }
             } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:err-reload', e); }
+            return;
+          }
+          if (hist.length >= 3 && now - lastAt >= 10000 && typeof wdMarkProblem === 'function') {
+            wdMarkProblem(si, 'youtube-error', 'YouTube reported a playback error after automatic refreshes — click Retry to reload.');
             return;
           }
         }

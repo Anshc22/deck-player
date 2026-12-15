@@ -161,6 +161,7 @@
       // A native player that already has frames is alive, even when the
       // element was re-attached after 'loadeddata' / 'playing' had fired.
       if (!st.lastLoadAt && (el.tagName === 'VIDEO' || el.tagName === 'AUDIO') && !el.error && (el.readyState >= 2 || el.currentTime > 0)) { wdAlive(i); continue; }
+      if (!st.lastLoadAt && el.tagName === 'IFRAME' && s.parsed && /^youtube/.test(s.parsed.kind) && (s.ytTime > 0 || (s._ytAt && now - s._ytAt < 15000))) { wdAlive(i); continue; }
       const native = el.tagName === 'VIDEO' || el.tagName === 'AUDIO';
       // A native player that already failed shows its own explanation (file
       // moved, unsupported format); a generic timeout replaced it.
