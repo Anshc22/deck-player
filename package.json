@@ -1,7 +1,7 @@
 {
   "name": "deck-player",
   "productName": "Deck",
-  "version": "1.3.17",
+  "version": "1.3.18",
   "description": "Multi-stream Deck player for YouTube, Twitch, Kick, local files, torrents and social feeds",
   "author": "Deck",
   "main": "main.js",
@@ -9,7 +9,7 @@
     "prestart": "node scripts/build-renderer.js",
     "start": "electron .",
     "pretest": "node scripts/build-renderer.js",
-    "test": "node --test test/qa/qa-state-machine-core.js test/qa/qa-transcription-state-core.js test/qa/qa-ai-allowance-core.js test/qa/qa-catalog-9-core.js test/qa/qa-cdn-breaker-core.js test/qa/qa-chapter-position-core.js test/qa/qa-description-chapters-core.js test/qa/qa-dynamic-lists-core.js test/qa/qa-home-upnext-core.js test/qa/qa-kick-realtime-core.js test/qa/qa-live-preview-core.js test/qa/qa-media-workflows-core.js test/qa/qa-notification-queue-core.js test/qa/qa-online-translation-core.js test/qa/qa-reported-media-core.js test/qa/qa-resource-diagnostics-core.js test/qa/qa-scrobble-core.js test/qa/qa-search-review-core.js test/qa/qa-selected-extensions-core.js test/qa/qa-storyboard-history-core.js test/qa/qa-fetch-public-core.js test/qa/qa-supabase-sync-core.js test/qa/qa-github-updater-core.js",
+    "test": "node --test test/qa/qa-state-machine-core.js test/qa/qa-transcription-state-core.js test/qa/qa-ai-allowance-core.js test/qa/qa-catalog-9-core.js test/qa/qa-cdn-breaker-core.js test/qa/qa-chapter-position-core.js test/qa/qa-description-chapters-core.js test/qa/qa-dynamic-lists-core.js test/qa/qa-home-upnext-core.js test/qa/qa-kick-realtime-core.js test/qa/qa-live-preview-core.js test/qa/qa-media-workflows-core.js test/qa/qa-notification-queue-core.js test/qa/qa-online-translation-core.js test/qa/qa-reported-media-core.js test/qa/qa-resource-diagnostics-core.js test/qa/qa-scrobble-core.js test/qa/qa-search-review-core.js test/qa/qa-selected-extensions-core.js test/qa/qa-storyboard-history-core.js test/qa/qa-fetch-public-core.js test/qa/qa-supabase-sync-core.js test/qa/qa-github-updater-core.js test/qa/qa-audit-2026-12-16-core.js",
     "presmoke": "node scripts/build-renderer.js",
     "smoke": "node scripts/pkg-smoke.js",
     "predist": "node scripts/qa-gate.js && node scripts/clean-dist.js --staging && node scripts/build-renderer.js && node scripts/minify-renderer.js",

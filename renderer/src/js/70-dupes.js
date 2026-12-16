@@ -77,7 +77,7 @@
     const bd = msModal('dupModal', '<h2>Cross-platform duplicates</h2><p class="hint">The same stream saved twice — a Twitch VOD and its YouTube upload, a Kick VOD and a highlight. Keep whichever copy you prefer.</p><div class="ev-list" id="dupList"></div><div class="actions"><button type="button" class="primary" id="dupClose">Close</button></div>', 'ms-modal');
     bd.querySelector('#dupList').innerHTML = groups.length ? groups.map((g, j) =>
       '<div class="dup-group" data-j="' + j + '"><div class="dup-t"></div>' +
-      g.items.map((it, k) => '<button type="button" class="dup-item" data-j="' + j + '" data-k="' + k + '"><span class="vm-tag">' + it.plat + '</span><span class="lp-m"></span><span class="lp-s"></span></button>').join('') + '</div>').join('')
+      g.items.map((it, k) => '<button type="button" class="dup-item" data-j="' + j + '" data-k="' + k + '"><span class="vm-tag">' + escHtml(it.plat) + '</span><span class="lp-m"></span><span class="lp-s"></span></button>').join('') + '</div>').join('')
       : '<div class="ms-empty">No cross-posts found in favorites, history and queue.</div>';
     bd.querySelectorAll('.dup-group').forEach((box, j) => {
       box.querySelector('.dup-t').textContent = groups[j].items[0].title.slice(0, 80);

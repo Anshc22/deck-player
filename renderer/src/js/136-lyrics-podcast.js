@@ -126,7 +126,7 @@
     }
     const lines = r.synced ? lyrParseSynced(r.synced) : String(r.plain || '').split('\n').map(t => ({ t: null, text: t }));
     box.innerHTML = lines.filter(l => String(l.text || '').trim()).map((l, k) =>
-      '<div class="tg-row lyr-line" data-k="' + k + '"' + (l.t != null ? ' data-t="' + l.t + '"' : '') + '><span class="tg-sp" style="flex:1">' + escHtml(l.text) + '</span></div>').join('') || '<div class="ms-empty">Empty lyrics.</div>';
+      '<div class="tg-row lyr-line" data-k="' + k + '"' + (l.t != null ? ' data-t="' + Number(l.t) + '"' : '') + '><span class="tg-sp" style="flex:1">' + escHtml(l.text) + '</span></div>').join('') || '<div class="ms-empty">Empty lyrics.</div>';
     // Click a synced line to jump the active slot there.
     box.querySelectorAll('.lyr-line[data-t]').forEach(row => {
       row.style.cursor = 'pointer';

@@ -15,10 +15,12 @@
   const CS_SKIP_LOCAL_KEYS = new Set([
     'deck_ai_key', 'deck_ai_vault_v1', 'deck_rest_token', 'deck_dir_meta_v1',
     'deck_cs_sync_base_v1',
-    // Disposable/regenerable caches & machine telemetry (keeps ai_meta compact on free tier).
+    // Disposable/regenerable caches & machine telemetry (keeps buckets compact on free tier).
     'deck_emotes_v1', 'deck_vbfeed_v1', 'deck_vinfo_v1', 'deck_embed_cache_v1',
     'deck_avatars_v1', 'deck_avatars_v2', 'deck_resume_thumbs_v1',
-    'deck_memory_trend_v1', 'deck_uploads_v1', 'deck_live_starts_v1'
+    'deck_memory_trend_v1', 'deck_uploads_v1', 'deck_live_starts_v1',
+    'deck_hist_ai_profiles_v1', 'deck_net_hist_v1', 'deck_workspace_revisions_v1',
+    'deck_transcript_v1'
   ]);
   const CS_SYNC_BASE_KEY = 'deck_cs_sync_base_v1';
   const CS_TOMBSTONE_TTL_MS = 30 * 24 * 3600 * 1000;

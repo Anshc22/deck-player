@@ -3,7 +3,16 @@ const fs = require('node:fs'), path = require('node:path');
 function register({ app, BrowserWindow, ipcMain }, context) {
   let win = null, snapshot = null, saveTimer = null, reason = 'close', collapsed = false, expandedHeight = 420;
   const savedPath = () => path.join(app.getPath('userData'), 'deck-play-queue-window.json');
-  const owner = () => context.getWin()?.webContents;
+  const owner = () => {
+    const w = context.getWin();
+    if (!w || w.isDestroyed()) return null;
+    try {
+      const wc = w.webContents;
+      return wc && !wc.isDestroyed() ? wc : null;
+    } catch (_) {
+      return null;
+    }
+  };
   const send = (channel, value) => { const target = owner(); if (target && !target.isDestroyed()) target.send(channel, value); };
   const save = () => {
     clearTimeout(saveTimer);
@@ -76,7 +85,7 @@ function register({ app, BrowserWindow, ipcMain }, context) {
     current.loadURL(context.origin + '/play-queue-window.html?deckwindow=panel&panel=playqueue');
     return status();
   }
-  const mainEvent = event => event.sender === owner();
+  const mainEvent = event => { const target = owner(); return !!target && event.sender === target; };
   const childEvent = event => win && !win.isDestroyed() && event.sender === win.webContents;
   ipcMain.handle('play-queue-window-open', (event, rect) => mainEvent(event) ? open(rect) : { ok: false, error: 'Only the player window can open Media queue.' });
   ipcMain.handle('play-queue-window-status', event => mainEvent(event) ? status() : { ok: false });

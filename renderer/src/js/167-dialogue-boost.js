@@ -123,7 +123,7 @@
           const n = dlgLevel(i);
           const row = document.createElement('div');
           row.className = 'slot-popup-row dlg-row';
-          row.innerHTML = '<span>Dialogue</span><span class="slot-popup-opts">' + DLG_LEVELS.map((l, k) => '<button type="button" data-dlg="' + k + '"' + (k === n ? ' class="on"' : '') + '>' + l.name + '</button>').join('') + '</span>';
+          row.innerHTML = '<span>Dialogue</span><span class="slot-popup-opts">' + DLG_LEVELS.map((l, k) => '<button type="button" data-dlg="' + k + '"' + (k === n ? ' class="on"' : '') + '>' + escHtml(l.name) + '</button>').join('') + '</span>';
           const note = pop.querySelector('.slot-popup-note');
           pop.insertBefore(row, note || null);
           row.addEventListener('click', (ev) => {

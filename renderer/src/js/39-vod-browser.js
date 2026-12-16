@@ -1250,7 +1250,7 @@
       b.type = 'button';
       b.className = 'vb-result vb-channel-result'; b._vbChannel = c;
       if (c.url) b.dataset.url = c.url;   // right-click menu (favorite / follow / copy…)
-      b.innerHTML = (c.thumb ? '<img alt="" loading="lazy" decoding="async">' : deckPlatSvg(c.platform)) + '<span class="vb-r-main"><b></b><em></em></span><span class="vb-r-plat plat-' + c.platform + '">' + deckPlatSvg(c.platform) + ({ youtube: 'YouTube', twitch: 'Twitch', kick: 'Kick' }[c.platform] || c.platform) + '</span>';
+      b.innerHTML = (c.thumb ? '<img alt="" loading="lazy" decoding="async">' : deckPlatSvg(c.platform)) + '<span class="vb-r-main"><b></b><em></em></span><span class="vb-r-plat plat-' + escHtml(c.platform) + '">' + deckPlatSvg(c.platform) + ({ youtube: 'YouTube', twitch: 'Twitch', kick: 'Kick' }[c.platform] || escHtml(c.platform)) + '</span>';
       if (c.thumb) b.querySelector('img').src = c.thumb;
       b.querySelector('b').textContent = c.label;
       b.querySelector('em').textContent = (c.live ? 'LIVE · ' : '') + (c.sub || '');

@@ -186,7 +186,7 @@
     const sel = sec.querySelector('[data-pxs="subFont"]');
     const fillFonts = (list) => {
       const cur = pxStyle().c.subFont || '';
-      sel.innerHTML = PX_GENERIC.map(g => '<option value="' + g[0] + '">' + g[1] + '</option>').join('') + '<optgroup label="Fonts on this PC (' + list.length + ')"></optgroup>';
+      sel.innerHTML = PX_GENERIC.map(g => '<option value="' + escHtml(g[0]) + '">' + escHtml(g[1]) + '</option>').join('') + '<optgroup label="Fonts on this PC (' + list.length + ')"></optgroup>';
       const og = sel.querySelector('optgroup');
       list.forEach((f) => { const o = document.createElement('option'); o.value = f; o.textContent = f; o.style.fontFamily = '"' + f + '"'; og.appendChild(o); });
       if (cur && !sel.querySelector('option[value="' + CSS.escape(cur) + '"]')) { const o = document.createElement('option'); o.value = cur; o.textContent = cur; og.appendChild(o); }

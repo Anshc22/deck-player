@@ -141,7 +141,7 @@
     host.setAttribute('role', 'region'); host.setAttribute('aria-label', site.label + ' feed');
     const feedBtns = site.feeds.map(f => '<button type="button" class="pin-btn" data-sf-feed="' + f.id + '">' + f.label + '</button>').join('');
     host.innerHTML =
-      '<div class="sf-header"><b>' + site.label + ' feed</b><span class="sf-status" role="status"></span>' +
+      '<div class="sf-header"><b>' + escHtml(site.label) + ' feed</b><span class="sf-status" role="status"></span>' +
       '<button type="button" class="pin-btn" data-sf="expand" title="Expand">⛶</button>' +
       '<button type="button" class="pin-btn" data-sf="popout" title="Open in separate window">↗</button>' +
       '<button type="button" class="pin-btn" data-sf="slot" title="Open in a stream slot">To slot</button>' +

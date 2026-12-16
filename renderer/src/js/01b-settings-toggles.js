@@ -10,7 +10,7 @@
     const row = document.createElement('div');
     row.className = 'row';
     row.dataset.deckRow = o.id;
-    row.innerHTML = '<label for="' + o.id + '"></label>' + inner;
+    row.innerHTML = '<label for="' + escHtml(o.id) + '"></label>' + inner;
     const lab = row.querySelector('label');
     lab.textContent = o.label;
     if (o.hint) { const h = document.createElement('small'); h.className = 'set-hint'; h.textContent = o.hint; lab.appendChild(document.createTextNode(' ')); lab.appendChild(h); }

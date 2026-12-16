@@ -442,7 +442,7 @@
     const sel = wrap.querySelector('select');
     const opts = [['platform', 'Platform › channel'],['topics','Categories'], ['ai', 'AI topic tree'],['ai-format','AI format › topic'], ['off', 'No grouping']].filter(o => !o[0].startsWith('ai') || lgAiReady());
     const sig = opts.map(o => o[0]).join();
-    if (sel.dataset.sig !== sig) { sel.innerHTML = opts.map(o => '<option value="' + o[0] + '">' + o[1] + '</option>').join(''); sel.dataset.sig = sig; }
+    if (sel.dataset.sig !== sig) { sel.innerHTML = opts.map(o => '<option value="' + escHtml(o[0]) + '">' + escHtml(o[1]) + '</option>').join(''); sel.dataset.sig = sig; }
     if (sel.value !== mode) sel.value = mode==='ai-subtopic'?'ai':mode;
     const refine=wrap.querySelector('.lg-refine');refine.hidden=!mode.startsWith('ai');refine.disabled=LGRP.aiBusy;
     const title = mode.startsWith('ai') ? 'Specific topics in expandable sections, based on available titles, descriptions, tags, chapters and saved speech. Shared with History & stats.' : mode === 'topics' ? 'Shared categories, manual corrections and aliases. Drag media onto a category to correct its classification.' : mode === 'off' ? 'Not grouped' : 'Grouped by platform, then by channel';

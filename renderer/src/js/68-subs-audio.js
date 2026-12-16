@@ -667,7 +667,7 @@
       const at = subAudioTracks(i);
       const aud = bd.querySelector('#subAud');
       aud.innerHTML = at.length > 1
-        ? at.map(t => '<button type="button" class="sub-track' + (t.on ? ' on' : '') + '" data-i="' + t.i + '"><span class="sub-radio"></span><b></b>' + (t.sub ? '<em></em>' : '') + (t.tag ? '<span class="sub-tag' + (t.warn ? ' warn' : '') + '">' + subEsc(t.tag) + '</span>' : '') + '</button>').join('')
+        ? at.map(t => '<button type="button" class="sub-track' + (t.on ? ' on' : '') + '" data-i="' + Number(t.i) + '"><span class="sub-radio"></span><b></b>' + (t.sub ? '<em></em>' : '') + (t.tag ? '<span class="sub-tag' + (t.warn ? ' warn' : '') + '">' + subEsc(t.tag) + '</span>' : '') + '</button>').join('')
         : '<div class="sub-empty">' + (at.length ? 'One audio track' + (at[0].sub ? ': ' + subEsc(at[0].sub) : '') + '.' : 'Single audio track.') + '</div>';
       aud.querySelectorAll('.sub-track').forEach((b, j) => { b.querySelector('b').textContent = at[j].label; const em = b.querySelector('em'); if (em) em.textContent = at[j].sub; });
       try {

@@ -32,20 +32,45 @@ for (const dir of ['renderer/src/js', 'renderer/src/lazy']) {
 // expression. Escaping is convention-based today (escHtml is used widely);
 // this lists sites a reviewer should eyeball. It is deliberately not a hard
 // fail: nested escHtml(...) calls and internal constants false-positive.
-const CALL_METHODS = new Set(['map', 'join', 'filter', 'flatMap', 'slice', 'forEach', 'replace', 'split', 'trim', 'toLowerCase', 'toUpperCase', 'toFixed', 'round', 'indexOf', 'includes', 'startsWith', 'endsWith', 'test', 'exec', 'match']);
-const SAFE_PREFIXES = ['escHtml(', 'esc(', 'String(', 'Number(', 'encodeURIComponent(', 'deckPlatSvg(', 'deckIcon(', 'deckAvatarTag(', 'deckContentTag(', 'hsTopicIconHtml('];
+const CALL_METHODS = new Set(['map', 'join', 'filter', 'flatMap', 'slice', 'forEach', 'replace', 'split', 'trim', 'toLowerCase', 'toUpperCase', 'toFixed', 'round', 'floor', 'ceil', 'max', 'min', 'keys', 'has', 'indexOf', 'includes', 'startsWith', 'endsWith', 'test', 'exec', 'match']);
+const SAFE_PREFIXES = ['escHtml(', 'esc(', 'subEsc(', 'String(', 'Number(', 'encodeURIComponent(', 'deckPlatSvg(', 'deckIcon(', 'deckAvatarTag(', 'deckContentTag(', 'hsTopicIconHtml('];
+function extractInnerHtmlRhs(lines, startIdx) {
+  const line = lines[startIdx];
+  const pos = line.indexOf('.innerHTML');
+  if (pos < 0) return '';
+  const eq = line.indexOf('=', pos + 10);
+  if (eq < 0 || line[eq + 1] === '=') return '';
+  const seg = line.slice(eq + 1) + '\n' + lines.slice(startIdx + 1, startIdx + 3).join('\n');
+  // Stop at the first statement-terminating semicolon outside quotes/parens.
+  let quote = '', esc = false, depth = 0;
+  for (let i = 0; i < seg.length; i++) {
+    const ch = seg[i];
+    if (esc) { esc = false; continue; }
+    if (quote) {
+      if (ch === '\\') esc = true;
+      else if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') { quote = ch; continue; }
+    if (ch === '(' || ch === '{' || ch === '[') depth++;
+    else if (ch === ')' || ch === '}' || ch === ']') depth = Math.max(0, depth - 1);
+    else if (ch === ';' && depth === 0) return seg.slice(0, i);
+  }
+  return seg;
+}
 function innerHtmlSuspects(file, text) {
   const lines = text.split(/\r?\n/);
   const out = [];
   const re = /\+\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])+)/g;
   for (let i = 0; i < lines.length; i++) {
     if (!lines[i].includes('.innerHTML')) continue;
-    const seg = lines.slice(i, i + 3).join('\n');
+    const seg = extractInnerHtmlRhs(lines, i);
+    if (!seg) continue;
     for (const m of seg.matchAll(re)) {
       const expr = m[1];
       const last = expr.split('.').pop().replace(/\[.*$/, '');
       if (CALL_METHODS.has(last) || last === 'length' || last === 'size') continue;
-      const before = seg.slice(Math.max(0, m.index - 60), m.index);
+      const before = seg.slice(Math.max(0, m.index - 80), m.index);
       if (SAFE_PREFIXES.some(p => before.includes(p))) continue;
       out.push(path.relative(root, file) + ':' + (i + 1) + ' ' + expr);
     }

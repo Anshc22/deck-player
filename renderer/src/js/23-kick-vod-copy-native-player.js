@@ -1166,7 +1166,7 @@
               const max = Math.max.apply(null, buckets.map(b => b.n).concat([1]));
               spikesEl.innerHTML = buckets.map(b =>
                 '<span style="height:' + Math.max(15, Math.round((b.n / max) * 100)) + '%"' +
-                (b.n >= max * 0.7 ? ' class="hot"' : '') + ' aria-label="' + fmtTime(b.t) + ' · ' + b.n + ' msgs"></span>'
+                (b.n >= max * 0.7 ? ' class="hot"' : '') + ' aria-label="' + fmtTime(b.t) + ' · ' + Number(b.n) + ' msgs"></span>'
               ).join('');
             }
           }

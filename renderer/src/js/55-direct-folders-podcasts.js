@@ -187,7 +187,7 @@
     const pop = document.createElement('div');
     pop.className = 'dm-chap-pop';
     const cur = dmCurChapter(v);
-    pop.innerHTML = items.map(c => '<button type="button" data-j="' + c.j + '"' + (c.j === cur ? ' class="on"' : '') + '><span>' + escHtml(c.title || ('Chapter ' + (c.j + 1))) + '</span><em>' + (v._chapterFiles ? '' : fmtTime(c.t)) + '</em></button>').join('');
+    pop.innerHTML = items.map(c => '<button type="button" data-j="' + Number(c.j) + '"' + (c.j === cur ? ' class="on"' : '') + '><span>' + escHtml(c.title || ('Chapter ' + (c.j + 1))) + '</span><em>' + (v._chapterFiles ? '' : fmtTime(c.t)) + '</em></button>').join('');
     pop.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-j]');
       if (!b) return;
@@ -509,7 +509,7 @@
   async function msRender(bd) {
     const st = msLoad();
     const side = bd.querySelector('.ms-list'), main = bd.querySelector('.ms-main');
-    side.innerHTML = st.sources.map(s => '<button type="button" class="ms-src' + (s.id === MS.sel ? ' on' : '') + '" data-id="' + s.id + '" title="' + escHtml(s.path || s.location || '') + '"><b>' + (s.type === 'dlna' ? '📡' : (/^\\\\/.test(s.path || '') ? '🖧' : '📁')) + '</b><span>' + escHtml(s.name) + '</span>' + (s.watch ? '<em>👁</em>' : '') + '</button>').join('') || '<div class="ms-empty">No sources yet — add a folder, a network path (\\\\server\\share) or discover DLNA servers.</div>';
+    side.innerHTML = st.sources.map(s => '<button type="button" class="ms-src' + (s.id === MS.sel ? ' on' : '') + '" data-id="' + escHtml(s.id) + '" title="' + escHtml(s.path || s.location || '') + '"><b>' + (s.type === 'dlna' ? '📡' : (/^\\\\/.test(s.path || '') ? '🖧' : '📁')) + '</b><span>' + escHtml(s.name) + '</span>' + (s.watch ? '<em>👁</em>' : '') + '</button>').join('') || '<div class="ms-empty">No sources yet — add a folder, a network path (\\\\server\\share) or discover DLNA servers.</div>';
     side.querySelectorAll('.ms-src').forEach(b => b.addEventListener('click', () => { MS.sel = b.dataset.id; MS.filter = ''; MS.dlna = { stack: [], data: null }; msRender(bd); }));
     // No sources yet: one centred empty state across the whole body, with the add buttons in a row.
     const body = bd.querySelector('.ms-body');

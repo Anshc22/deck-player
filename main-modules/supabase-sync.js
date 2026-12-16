@@ -19,6 +19,8 @@ const zlib = require('node:zlib');
 const ENC_PREFIX = 'e2e:v1:';
 const LOCAL_ENC_PREFIX = 'enc:v1:';
 const MAX_BUCKET_BYTES = 15 * 1024 * 1024; // 15 MB compressed safety ceiling per bucket
+const AI_USAGE_SYNC_MIN_MS = 15 * 60 * 1000; // throttle heavy AI usage log pushes
+const MAX_SYNC_AI_USAGE_EVENTS = 2000;
 const VERIFY_SENTINEL = 'deck-cloud-sync-v1';
 
 const PER_DEVICE_SETTINGS_KEYS = new Set([
@@ -261,7 +263,7 @@ function create(deps) {
       includeSecrets: true,
       includeOAuth: true,
       includeTorrentLogins: false, // opt-in: qBittorrent/Jackett usually point to localhost
-      includeAiUsage: true,
+      includeAiUsage: false, // opt-in: deck-ai-usage.json can be multi-MB; synced in its own throttled bucket when enabled
       autoSyncSec: 60,
       accessToken: '',
       refreshToken: '',
@@ -791,7 +793,6 @@ function create(deps) {
   function collectExtraMain() {
     const files = {};
     const names = [...EXTRA_MAIN_FILES];
-    if (state.includeAiUsage) names.push('deck-ai-usage.json');
     try {
       for (const entry of fs.readdirSync(userDataDir)) {
         if (/^deck-torrent-.*\.json$/i.test(entry) && !TORRENT_EXTRA_EXCLUDE.has(entry)) {
@@ -809,6 +810,35 @@ function create(deps) {
       } catch (_) {}
     }
     return { files };
+  }
+
+  function collectAiUsage() {
+    const full = path.join(userDataDir, 'deck-ai-usage.json');
+    try {
+      if (!fs.existsSync(full)) return null;
+      const st = fs.statSync(full);
+      if (!st.isFile() || st.size > 20 * 1024 * 1024) return null;
+      const data = JSON.parse(fs.readFileSync(full, 'utf8'));
+      if (data && Array.isArray(data.events) && data.events.length > MAX_SYNC_AI_USAGE_EVENTS) {
+        return Object.assign({}, data, { events: data.events.slice(-MAX_SYNC_AI_USAGE_EVENTS) });
+      }
+      return data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function applyAiUsage(data) {
+    if (!data || typeof data !== 'object' || !state.includeAiUsage) return 0;
+    const full = path.join(userDataDir, 'deck-ai-usage.json');
+    try {
+      const tmp = full + '.sync.' + process.pid;
+      fs.writeFileSync(tmp, JSON.stringify(data), 'utf8');
+      fs.renameSync(tmp, full);
+      return 1;
+    } catch (_) {
+      return 0;
+    }
   }
 
   function applyExtraMain(payload) {
@@ -1083,6 +1113,10 @@ function create(deps) {
         // 1. Collect all local buckets (renderer + main + secrets + oauth)
         const localBuckets = Object.assign({}, p.rendererBuckets || {});
         localBuckets.extra_main = collectExtraMain();
+        if (state.includeAiUsage) {
+          const aiUsageData = collectAiUsage();
+          if (aiUsageData) localBuckets.ai_usage = aiUsageData;
+        }
         if (state.includeSecrets) localBuckets.secrets_static = collectStaticSecrets(p.subsSecrets);
         if (state.includeOAuth) localBuckets.secrets_oauth = collectOAuthPayload();
 
@@ -1095,6 +1129,7 @@ function create(deps) {
         for (const bucket of allNames) {
           if (bucket === 'secrets_static' && !state.includeSecrets) continue;
           if (bucket === 'secrets_oauth' && !state.includeOAuth) continue;
+          if (bucket === 'ai_usage' && !state.includeAiUsage) continue;
 
           const localData = localBuckets[bucket];
           const localHash = localData !== undefined ? sha256Hex(localData) : '';
@@ -1109,12 +1144,23 @@ function create(deps) {
             continue;
           }
 
+          // Throttle heavy ai_usage pushes unless forced or remote changed.
+          if (bucket === 'ai_usage' && localChanged && !remoteChanged && !p.force && last && last.updatedAt) {
+            const lastMs = Date.parse(last.updatedAt) || 0;
+            if (lastMs && (nowFn() - lastMs) < AI_USAGE_SYNC_MIN_MS) {
+              unchanged.push(bucket);
+              continue;
+            }
+          }
+
           // Case A: Only remote changed -> pull & apply
           if (remoteChanged && !localChanged) {
             const fetched = await pullBucket(bucket, keyBuf);
             if (!fetched) continue;
             if (bucket === 'extra_main') {
               applyExtraMain(fetched.data);
+            } else if (bucket === 'ai_usage') {
+              applyAiUsage(fetched.data);
             } else if (bucket === 'secrets_static') {
               const r = applyStaticSecrets(fetched.data);
               if (r.subs) subsSecretsOut = r.subs;
@@ -1146,6 +1192,18 @@ function create(deps) {
             if (bucket === 'extra_main') {
               const merged = mergeExtraMain(localData, fetched.data, true);
               applyExtraMain(merged);
+              if (sha256Hex(merged) !== fetched.hash) {
+                await pushBucket(bucket, merged, keyBuf, fetched.revision);
+                pushed.push(bucket);
+              } else {
+                state.buckets[bucket] = { revision: fetched.revision, hash: fetched.hash, updatedAt: fetched.updatedAt };
+              }
+            } else if (bucket === 'ai_usage') {
+              const merged = mergeExtraMain({ files: { 'deck-ai-usage.json': localData } }, { files: { 'deck-ai-usage.json': fetched.data } }, true).files['deck-ai-usage.json'] || localData;
+              if (merged && Array.isArray(merged.events) && merged.events.length > MAX_SYNC_AI_USAGE_EVENTS) {
+                merged.events = merged.events.slice(-MAX_SYNC_AI_USAGE_EVENTS);
+              }
+              applyAiUsage(merged);
               if (sha256Hex(merged) !== fetched.hash) {
                 await pushBucket(bucket, merged, keyBuf, fetched.revision);
                 pushed.push(bucket);

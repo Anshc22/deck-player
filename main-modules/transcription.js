@@ -50,6 +50,9 @@ function exportText(segments,format){
   const vtt=format==='vtt',escape=text=>String(text).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   return (vtt?'WEBVTT\n\n':'')+segments.map((s,i)=>(vtt?'':(i+1)+'\n')+formatTime(s.t,vtt?'.':',')+' --> '+formatTime(s.t+s.d,vtt?'.':',')+'\n'+escape(s.text)+'\n').join('\n');
 }
+const WEB_AUDIO_CAP=1.5*1024*1024*1024;
+const WEB_AUDIO_MAX_AGE_MS=14*24*3600*1000;
+const WEB_AUDIO_ORPHAN_GRACE_MS=3600*1000;
 class TranscriptionService extends EventEmitter{
   constructor({root,toolsDir,resolveTarget,chunkSeconds,tools,cloud=engine.cloudAudio,translator=translateSegments,concurrency}){
     super();this.root=path.resolve(root);this.toolsDir=path.resolve(toolsDir);this.resolveTarget=resolveTarget||((p)=>p);this.tools=tools||engine.createTools(this.toolsDir);this.cloud=cloud;this.translator=translator;this.chunkSeconds=chunkSeconds;this.jobs=[];this.credentials=new Map();this.controllers=new Map();this.extraWrites=new Map();this.writes=Promise.resolve();this.web={};this.webDir=path.join(this.root,'web-audio');this.runs=new Map();this.thumbJobs=new Map();this.thumbActive=0;this.thumbWait=[];this.limits=concurrency?{offline:concurrency,ai:concurrency}:{...LIMITS};this.closed=false;this.ready=this.init();this.jobMachines=new Map();
@@ -60,6 +63,49 @@ class TranscriptionService extends EventEmitter{
     try{const data=JSON.parse(await fsp.readFile(path.join(this.root,'web.json'),'utf8'));if(data&&data.web&&typeof data.web==='object')this.web=data.web;}catch(_){}
     for(const job of this.jobs)if(ACTIVE.has(job.state)){job.state='paused';job.phase='Interrupted — resume from the last completed section';job.interrupted=true;}
     await this.persist();
+    this.pruneWebAudio().catch(()=>{});
+  }
+  async pruneWebAudio({capBytes=WEB_AUDIO_CAP,maxAgeMs=WEB_AUDIO_MAX_AGE_MS,orphanGraceMs=WEB_AUDIO_ORPHAN_GRACE_MS,now=Date.now()}={}){
+    if(this.webController)return {removed:0,bytesFreed:0};
+    let names;try{names=await fsp.readdir(this.webDir);}catch(_){return {removed:0,bytesFreed:0};}
+    const protectedFiles=new Set();
+    const referencedFiles=new Set();
+    for(const job of this.jobs){
+      if(!job||typeof job.file!=='string')continue;
+      const resolved=path.resolve(job.file);
+      if(path.dirname(resolved)!==this.webDir)continue;
+      const base=path.basename(resolved);
+      referencedFiles.add(base);
+      if(ACTIVE.has(job.state)||job.state==='paused'||job.state==='queued')protectedFiles.add(base);
+    }
+    const entries=[];
+    for(const name of names){
+      const full=path.join(this.webDir,name);
+      try{
+        const st=await fsp.stat(full);
+        if(!st.isFile())continue;
+        entries.push({name,full,size:st.size,mtimeMs:st.mtimeMs,protected:protectedFiles.has(name),orphan:!referencedFiles.has(name)});
+      }catch(_){}
+    }
+    entries.sort((a,b)=>b.mtimeMs-a.mtimeMs);
+    let total=0,removed=0,bytesFreed=0,webDirty=false;
+    for(const e of entries){
+      if(e.protected){total+=e.size;continue;}
+      const age=now-e.mtimeMs;
+      const expiredOrphan=e.orphan&&age>orphanGraceMs;
+      const expiredDone=maxAgeMs>0&&age>maxAgeMs;
+      const overCap=(total+e.size)>capBytes;
+      if(expiredOrphan||expiredDone||overCap){
+        try{await fsp.rm(e.full,{force:true});removed++;bytesFreed+=e.size;if(this.web[e.name]){delete this.web[e.name];webDirty=true;}}catch(_){}
+      }else{
+        total+=e.size;
+      }
+    }
+    for(const name of Object.keys(this.web)){
+      if(!names.includes(name)){delete this.web[name];webDirty=true;}
+    }
+    if(webDirty)await this.persistWeb().catch(()=>{});
+    return {removed,bytesFreed};
   }
   persist(){const value={version:1,jobs:this.jobs.map(({controller,...job})=>job)};this.writes=this.writes.catch(()=>{}).then(()=>engine.atomic(path.join(this.root,'jobs.json'),value));return this.writes;}
   summary(job){if(!job)return null;const {fingerprint,...value}=job,web=this.webInfo(job.file);return web?{...value,sourceUrl:web.url,live:!!web.live,capturedAt:web.at}:{...value};}
@@ -140,7 +186,7 @@ class TranscriptionService extends EventEmitter{
       this.web[path.basename(file)]=entry;await this.persistWeb();
       complete=true;return {file,cached:false,live:entry.live,title:entry.title};
     }catch(e){if(!complete&&partialFile){delete this.web[path.basename(partialFile)];await fsp.rm(partialFile,{force:true}).catch(()=>{});}if(!complete&&downloadPrefix)for(const name of await fsp.readdir(this.webDir).catch(()=>[]))if(name.startsWith(downloadPrefix))await fsp.rm(path.join(this.webDir,name),{force:true}).catch(()=>{});if(signal.aborted)throw signal.reason||Error('Stopped');if(videoRuntime.extractionIssue(e)&&!e.repairable)throw Object.assign(Error(videoRuntime.explain(e)),{repairable:true});throw e;}
-    finally{if(this.webController===controller)this.webController=null;if(jar)await fsp.rm(jar,{force:true}).catch(()=>{});}
+    finally{if(this.webController===controller)this.webController=null;if(jar)await fsp.rm(jar,{force:true}).catch(()=>{});if(complete)this.pruneWebAudio().catch(()=>{});}
   }
   list(){return this.jobs.map(j=>this.summary(j)).sort((a,b)=>b.createdAt-a.createdAt);}
   // True while any transcription work (including a web-audio download) can
@@ -307,6 +353,7 @@ class TranscriptionService extends EventEmitter{
         await fsp.unlink(wav).catch(()=>{});await fsp.unlink(prefix+'.json').catch(()=>{});
       }
       signal.throwIfAborted();this.transition(job,'COMPLETE',{phase:segments.length?'Transcript ready':'No speech detected',progress:100,error:null});await this.persist();
+      this.pruneWebAudio().catch(()=>{});
     }catch(e){if(!signal.aborted)this.transition(job,'FAIL',{phase:'Needs attention — completed sections are saved',error:engine.safeError(e)});await this.persist();}
     finally{this.controllers.delete(job.id);this.credentials.delete(job.id);await fsp.unlink(wav).catch(()=>{});await fsp.unlink(prefix+'.json').catch(()=>{});}
   }

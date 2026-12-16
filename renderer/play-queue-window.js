@@ -76,7 +76,7 @@ function showPreview(item) {
   }
   previewUrl.textContent = item.url || '';
 }
-listEl.addEventListener('mouseleave', () => showPreview(null));
+if (list) list.addEventListener('mouseleave', () => showPreview(null));
 document.addEventListener('mouseleave', () => showPreview(null));
 window.addEventListener('blur', () => showPreview(null));
 

@@ -283,7 +283,7 @@
       row.querySelector('.hs-when').textContent = '';
       const datesText = it.kind === 'website' ? deckWatchDatesText(it).replaceAll('watched', 'visited') : deckWatchDatesText(it);
       row.title = [rowTitle, it.channel, it.url, datesText].filter(Boolean).join('\n');
-      row.querySelector('.hs-prog').innerHTML = it.live ? '<span class="live-badge vid">STREAM</span>' : (it.done ? '<span class="hs-done">' + deckIcon('eye') + ' Finished</span>' : (it.pct != null ? '<span class="hs-bar"><i style="width:' + it.pct + '%"></i></span>' + it.pct + '%' : (it.max ? fmtTime(it.max) : '')));
+      row.querySelector('.hs-prog').innerHTML = it.live ? '<span class="live-badge vid">STREAM</span>' : (it.done ? '<span class="hs-done">' + deckIcon('eye') + ' Finished</span>' : (it.pct != null ? '<span class="hs-bar"><i style="width:' + Number(it.pct) + '%"></i></span>' + Number(it.pct) + '%' : (it.max ? fmtTime(it.max) : '')));
       if (it.kind === 'website') row.querySelector('.hs-prog').textContent = 'WEBSITE';
       row.querySelector('.hs-del').setAttribute('aria-label', 'Remove ' + deckHistRowTitle(it) + ' from watch history');
       row.querySelector('.hs-del').addEventListener('click', (ev) => {

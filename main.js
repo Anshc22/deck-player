@@ -1472,10 +1472,39 @@ async function createWindow() {
   // 60s, stop and tell the user instead of looping.
   const crashTimes = [];
   let crashLoopHalted = false;
+  let unresponsiveDialogOpen = false;
+  function crashDiagnostics() {
+    try {
+      const m = process.memoryUsage();
+      const rssMB = Math.round((m.rss || 0) / 1048576);
+      const heapMB = Math.round((m.heapUsed || 0) / 1048576);
+      const wins = BrowserWindow.getAllWindows().filter(w => w && !w.isDestroyed()).length;
+      let top = '';
+      try {
+        const metrics = typeof app.getAppMetrics === 'function' ? app.getAppMetrics() : [];
+        top = metrics
+          .map(p => ({ type: p.type || '?', mb: Math.round(((p.memory && p.memory.workingSetSize) || 0) / 1024) }))
+          .sort((a, b) => b.mb - a.mb)
+          .slice(0, 4)
+          .map(p => p.type + ':' + p.mb + 'MB')
+          .join(',');
+      } catch (_) {}
+      let url = '';
+      try {
+        if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents && !mainWindow.webContents.isDestroyed()) {
+          url = String(mainWindow.webContents.getURL() || '').replace(/[?#].*$/, '').slice(0, 120);
+        }
+      } catch (_) {}
+      return 'rss=' + rssMB + 'MB heap=' + heapMB + 'MB wins=' + wins + (top ? ' top=[' + top + ']' : '') + (url ? ' url=' + url : '');
+    } catch (_) {
+      return '';
+    }
+  }
   try {
     mainWindow.webContents.on('render-process-gone', (_e, details) => {
       try {
-        logCrash('render-process-gone reason=' + ((details && details.reason) || '?') + ' exit=' + ((details && details.exitCode) || '?'));
+        const diag = crashDiagnostics();
+        logCrash('render-process-gone reason=' + ((details && details.reason) || '?') + ' exit=' + ((details && details.exitCode) || '?') + (diag ? ' ' + diag : ''));
       } catch (_) {}
       if (details && details.reason === 'clean-exit') return;
       if (crashLoopHalted) return;
@@ -1504,9 +1533,15 @@ async function createWindow() {
         }
       } catch (_) {}
     });
+    mainWindow.on('responsive', () => {
+      try { logCrash('window responsive'); } catch (_) {}
+    });
     mainWindow.on('unresponsive', async () => {
       try {
-        logCrash('window unresponsive');
+        const diag = crashDiagnostics();
+        logCrash('window unresponsive' + (diag ? ' ' + diag : ''));
+        if (unresponsiveDialogOpen) return;
+        unresponsiveDialogOpen = true;
         const { dialog } = require('electron');
         const r = await dialog.showMessageBox(mainWindow, {
           type: 'warning',
@@ -1519,6 +1554,7 @@ async function createWindow() {
         if (r.response === 0) { try { mainWindow.reload(); } catch (_) {} }
         else { try { app.isQuitting = true; app.quit(); } catch (_) {} }
       } catch (_) {}
+      finally { unresponsiveDialogOpen = false; }
     });
   } catch (_) {}
   // Silent update check shortly after launch (packaged builds only)

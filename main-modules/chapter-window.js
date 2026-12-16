@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path');
 function register({app,BrowserWindow,ipcMain,clipboard},context){
   let win=null,snapshot=null,saveTimer=null,reason='close';
   const savedPath=()=>path.join(app.getPath('userData'),'deck-chapter-window.json');
-  const owner=()=>context.getWin()?.webContents;
+  const owner=()=>{const w=context.getWin();if(!w||w.isDestroyed())return null;try{const wc=w.webContents;return wc&&!wc.isDestroyed()?wc:null;}catch(_){return null;}};
   const send=(channel,value)=>{const target=owner();if(target&&!target.isDestroyed())target.send(channel,value);};
   const save=()=>{clearTimeout(saveTimer);if(win&&!win.isDestroyed())try{fs.writeFileSync(savedPath(),JSON.stringify(win.getNormalBounds()));}catch(_){}};
   const status=()=>({ok:true,open:!!win&&!win.isDestroyed(),id:win&&!win.isDestroyed()?win.id:null,bounds:win&&!win.isDestroyed()?win.getBounds():null});
@@ -21,7 +21,7 @@ function register({app,BrowserWindow,ipcMain,clipboard},context){
     current.on('close',save);current.on('closed',()=>{clearTimeout(saveTimer);if(win===current){win=null;send('chapter-window-closed',{reason});}});
     current.loadURL(context.origin+'/chapters-window.html?deckwindow=panel&panel=chapters');return status();
   }
-  const mainEvent=event=>event.sender===owner();
+  const mainEvent=event=>{const target=owner();return !!target&&event.sender===target;};
   const childEvent=event=>win&&!win.isDestroyed()&&event.sender===win.webContents;
   ipcMain.handle('chapter-window-open',(event,rect)=>mainEvent(event)?open(rect):{ok:false,error:'Only the player window can open chapters.'});
   ipcMain.handle('chapter-window-status',event=>mainEvent(event)?status():{ok:false});

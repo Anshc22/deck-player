@@ -35,9 +35,40 @@ function write(file, text) {
   return next;
 }
 async function flush() { while (tails.size) await Promise.allSettled([...tails.values()]); }
+async function sweepStalePending(dir) {
+  if (!dir) return 0;
+  let removed = 0;
+  let entries;
+  try { entries = await fs.promises.readdir(dir); } catch (_) { return 0; }
+  const now = Date.now();
+  for (const name of entries) {
+    const m = /\.pending\.(\d+)\.\d+$/.exec(name);
+    if (!m) continue;
+    const pid = Number(m[1]);
+    if (pid === process.pid) continue;
+    const full = path.join(dir, name);
+    try {
+      const st = await fs.promises.stat(full);
+      if (!st.isFile()) continue;
+      // Remove orphaned pending files from crashed/exited PIDs (or stale zero-byte files).
+      let alive = false;
+      if (pid > 0) {
+        try { process.kill(pid, 0); alive = true; } catch (e) { alive = e && e.code === 'EPERM'; }
+      }
+      if (!alive || (st.size === 0 && now - st.mtimeMs > 60_000)) {
+        await fs.promises.rm(full, { force: true });
+        removed++;
+      }
+    } catch (_) {}
+  }
+  return removed;
+}
 function attach(app) {
   if (!app || apps.has(app) || typeof app.on !== 'function') return;
   apps.add(app);
+  if (typeof app.getPath === 'function') {
+    Promise.resolve().then(() => sweepStalePending(app.getPath('userData'))).catch(() => {});
+  }
   let firstPass = false, flushing = false;
   app.on('before-quit', event => {
     if (!event || typeof event.preventDefault !== 'function' || typeof app.quit !== 'function') return;
@@ -51,4 +82,4 @@ function attach(app) {
     Promise.resolve().then(flush).finally(() => { flushing = false; app.quit(); });
   });
 }
-module.exports = { write, flush, attach };
+module.exports = { write, flush, attach, sweepStalePending };

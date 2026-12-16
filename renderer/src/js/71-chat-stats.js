@@ -70,7 +70,7 @@
       '<div class="menu-group-label">Top chatters</div><div class="ev-list" id="csUsers"></div>' +
       '<div class="menu-group-label">Top emotes</div><div class="ew-grid" id="csEmotes" style="max-height:180px;overflow:auto"></div>' +
       '<div class="actions"><button type="button" class="primary" id="csClose">Close</button></div>', 'ms-modal');
-    bd.querySelector('#csUsers').innerHTML = agg.topChatters.length ? agg.topChatters.map(u => '<div class="lp-series-row"><span class="lp-m"></span><span class="lp-s">' + u.n + '</span></div>').join('') : '<div class="ms-empty">Nobody yet.</div>';
+    bd.querySelector('#csUsers').innerHTML = agg.topChatters.length ? agg.topChatters.map(u => '<div class="lp-series-row"><span class="lp-m"></span><span class="lp-s">' + Number(u.n) + '</span></div>').join('') : '<div class="ms-empty">Nobody yet.</div>';
     bd.querySelectorAll('#csUsers .lp-m').forEach((el, j) => { el.textContent = agg.topChatters[j].name; });
     bd.querySelector('#csEmotes').innerHTML = agg.topEmotes.length ? agg.topEmotes.map(x => '<div class="ew-cell" title="' + escHtml(String(x.name)) + ' ×' + x.n + '">' + (x.url ? '<img loading="lazy" alt="" src="' + escHtml(String(x.url)) + '">' : '<span></span>') + '<em>×' + x.n + '</em></div>').join('') : '<div class="ms-empty">No emotes yet.</div>';
     bd.querySelector('#csClose').addEventListener('click', () => bd.remove());

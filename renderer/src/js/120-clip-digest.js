@@ -70,9 +70,10 @@
       try { if (typeof deckHoverStop === 'function') deckHoverStop(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('120-clip-digest:69', e); }
       const body = bd.querySelector('#cdBody');
       if (!pick) { body.innerHTML = '<div class="ms-empty">No clips this week — try again tomorrow.</div>'; return; }
+      const pickMeta = (pick.plat === 'kick' ? 'Kick · ' : 'Twitch · ') + pick.login + (pick.game ? ' · ' + pick.game : '') + (pick.views ? ' · ' + pick.views + ' views' : '');
       body.innerHTML = '<div class="cd-hero">' +
         (pick.thumb ? '<img loading="lazy" decoding="async" alt="" src="' + escHtml(pick.thumb) + '" data-remove-on-error="1">' : '') +
-        '<div><b></b><span class="lp-s">' + escHtml((pick.plat === 'kick' ? 'Kick · ' : 'Twitch · ') + pick.login + (pick.game ? ' · ' + pick.game : '') + (pick.views ? ' · ' + pick.views + ' views' : '')) + ' · ' + escHtml(cdDayKey()) + '</span></div></div>';
+        '<div><b></b><span class="lp-s">' + escHtml(pickMeta) + ' · ' + escHtml(cdDayKey()) + '</span></div></div>';
       body.querySelector('b').textContent = pick.title || pick.url;
       bd._pick = pick;
     };

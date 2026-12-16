@@ -53,7 +53,8 @@ const CODEC_NAMES = {
   mpeg1video: 'MPEG-1', vc1: 'VC-1', wmv3: 'WMV', msmpeg4v3: 'DivX 3', theora: 'Theora',
   subrip: 'SRT', ass: 'ASS', ssa: 'SSA', mov_text: 'MP4 text', webvtt: 'WebVTT', hdmv_pgs_subtitle: 'PGS (picture)', dvd_subtitle: 'VobSub (picture)', dvb_subtitle: 'DVB (picture)'
 };
-const CACHE_CAP = 25 * 1024 * 1024 * 1024;
+const CACHE_CAP = 15 * 1024 * 1024 * 1024;
+const CACHE_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
 
 let cacheDir = null, subDir = null;
 let ctx = { getWin: () => null, getPort: () => 0, media: null, resolve: () => null };
@@ -320,16 +321,32 @@ function cancel(file) {
   if (cancelled) pump();
   return { ok: true, cancelled };
 }
-function prune() {
+function prune(opts) {
+  const o = opts || {};
+  const dir = o.dir || cacheDir;
+  if (!dir) return { removed: 0, bytesFreed: 0 };
+  const cap = Number.isFinite(o.capBytes) ? o.capBytes : CACHE_CAP;
+  const maxAge = Number.isFinite(o.maxAgeMs) ? o.maxAgeMs : CACHE_MAX_AGE_MS;
+  const now = Number.isFinite(o.now) ? o.now : Date.now();
+  let removed = 0, bytesFreed = 0;
   try {
     const keep = new Set(Array.from(jobs.values()).filter(j => j.state === 'running' || j.state === 'queued').map(j => j.out));
-    const files = fs.readdirSync(cacheDir).filter(n => /\.mkv$/.test(n)).map((n) => {
-      const p = path.join(cacheDir, n);
+    const files = fs.readdirSync(dir).filter(n => /\.mkv$/.test(n)).map((n) => {
+      const p = path.join(dir, n);
       try { const st = fs.statSync(p); return { p, size: st.size, t: st.mtimeMs }; } catch (_) { return null; }
     }).filter(Boolean).sort((a, b) => b.t - a.t);
     let total = 0;
-    files.forEach((f) => { total += f.size; if (total > CACHE_CAP && !keep.has(f.p)) { try { fs.unlinkSync(f.p); } catch (_) {} } });
+    files.forEach((f) => {
+      const expired = maxAge > 0 && (now - f.t) > maxAge;
+      const overCap = (total + f.size) > cap;
+      if ((expired || overCap) && !keep.has(f.p)) {
+        try { fs.unlinkSync(f.p); removed++; bytesFreed += f.size; } catch (_) {}
+      } else {
+        total += f.size;
+      }
+    });
   } catch (_) {}
+  return { removed, bytesFreed };
 }
 function cacheInfo() {
   let n = 0, bytes = 0;
@@ -420,6 +437,8 @@ function register(ipcMain, electron, opts) {
   subDir = path.join(electron.app.getPath('userData'), 'subcache');
   try { fs.mkdirSync(cacheDir, { recursive: true }); } catch (_) {}
   try { fs.readdirSync(cacheDir).forEach((n) => { if (/\.part$/.test(n)) { try { fs.unlinkSync(path.join(cacheDir, n)); } catch (_) {} } }); } catch (_) {}
+  const startupPrune = setTimeout(() => prune(), 4000);
+  if (startupPrune && typeof startupPrune.unref === 'function') startupPrune.unref();
   probeHwEngine().catch(() => {});   // encoder list, once; convertArgs falls back to libx264 until it resolves
   const P = (t) => ctx.resolve(t);
   ipcMain.handle('media-probe', async (_e, target) => {
@@ -511,5 +530,5 @@ function killChild(pid) {
   return false;
 }
 
-module.exports = { register, children, killChild, handleHttp, probe, start, subToSrt, embeddedSubs, siblings, SAFE_AUDIO, SAFE_VIDEO,
+module.exports = { register, children, killChild, handleHttp, probe, start, prune, CACHE_CAP, CACHE_MAX_AGE_MS, subToSrt, embeddedSubs, siblings, SAFE_AUDIO, SAFE_VIDEO,
   convertArgs, outFor, selectEngine, videoEncodeArgs, engineLabel, progFor, PROG_MIN_BYTES, PLAYABLE_TAG };

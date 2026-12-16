@@ -525,7 +525,7 @@
           card.className = 'series-card';
           card.innerHTML = (ser.art ? '<img loading="lazy" class="series-art" src="' + escHtml(ser.art) + '" alt="">' : '<div class="series-art">📺</div>') +
             '<div class="series-card-body"><b>' + escHtml(ser.title) + '</b>' +
-            '<small style="color:var(--text-dim)">' + ser.seasons.length + ' season' + (ser.seasons.length === 1 ? '' : 's') + ' · ' + ser.watchedEpisodes + '/' + ser.totalEpisodes + ' watched (' + ser.pct + '%)</small>' +
+            '<small style="color:var(--text-dim)">' + ser.seasons.length + ' season' + (ser.seasons.length === 1 ? '' : 's') + ' · ' + Number(ser.watchedEpisodes) + '/' + Number(ser.totalEpisodes) + ' watched (' + Number(ser.pct) + '%)</small>' +
             '<div class="series-progress-bar"><i style="width:' + ser.pct + '%"></i></div>' +
             '<div class="wu-inline"><button type="button" class="primary" data-act="open">Seasons</button>' +
             (ser.nextUp ? '<button type="button" data-act="next">Next: ' + escHtml(ser.nextUp.code) + '</button>' : '') + '</div></div>';
@@ -555,8 +555,8 @@
       ser.seasons.forEach(sn => {
         const box = document.createElement('div');
         box.className = 'series-season';
-        box.innerHTML = '<div class="series-season-head"><b>' + escHtml(sn.title) + '</b><small style="color:var(--text-dim)">' + sn.watchedEpisodes + ' / ' + sn.totalEpisodes + ' episodes (' + sn.pct + '%)' + (sn.remainingSec > 0 ? ' · ' + fmtTime(sn.remainingSec) + ' left' : '') + '</small></div>' +
-          '<div class="series-progress-bar" style="margin-bottom:8px"><i style="width:' + sn.pct + '%"></i></div><div class="series-ep-list"></div>';
+        box.innerHTML = '<div class="series-season-head"><b>' + escHtml(sn.title) + '</b><small style="color:var(--text-dim)">' + Number(sn.watchedEpisodes) + ' / ' + Number(sn.totalEpisodes) + ' episodes (' + Number(sn.pct) + '%)' + (sn.remainingSec > 0 ? ' · ' + fmtTime(sn.remainingSec) + ' left' : '') + '</small></div>' +
+          '<div class="series-progress-bar" style="margin-bottom:8px"><i style="width:' + Number(sn.pct) + '%"></i></div><div class="series-ep-list"></div>';
         const epList = box.querySelector('.series-ep-list');
         sn.episodes.forEach(ep => {
           const row = document.createElement('div');
