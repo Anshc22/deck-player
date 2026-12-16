@@ -1,0 +1,118 @@
+/* Library panel inline search filter */
+#queuePanel.q-is-empty > .q-search-wrap { display: none !important; }
+#queuePanel > .q-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 8px 6px;
+  padding: 0 8px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--bg-inset, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+#queuePanel > .q-search-wrap:focus-within {
+  border-color: var(--focus, #58a6ff);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--focus, #58a6ff) 35%, transparent);
+}
+#queuePanel > .q-search-wrap .q-search-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-dim, #8b949e);
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+#queuePanel > .q-search-wrap .q-search-ic svg {
+  width: 13px;
+  height: 13px;
+}
+#queuePanel > .q-search-wrap .q-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text, #e6edf3);
+  font-size: var(--fs-11_5, 11.5px);
+  padding: 0;
+  margin: 0;
+}
+#queuePanel > .q-search-wrap .q-search:focus,
+#queuePanel > .q-search-wrap .q-search:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+#queuePanel > .q-search-wrap .q-search::placeholder {
+  color: var(--text-dim, #8b949e);
+  opacity: 0.85;
+}
+#queuePanel > .q-search-wrap .q-search::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+#queuePanel > .q-search-wrap .q-search-count {
+  flex: 0 0 auto;
+  font-size: var(--fs-10_5, 10.5px);
+  color: var(--text-dim, #8b949e);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#queuePanel > .q-search-wrap .q-search-clear {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-dim, #8b949e);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+#queuePanel > .q-search-wrap .q-search-clear:hover {
+  background: color-mix(in srgb, var(--text, #e6edf3) 12%, transparent);
+  color: var(--text, #e6edf3);
+}
+#queuePanel > .q-search-wrap .q-search-clear[hidden],
+#queuePanel > .q-search-wrap .q-search-count[hidden] {
+  display: none !important;
+}
+#queueList > .queue-item.q-search-hide {
+  display: none !important;
+}
+#queueList.q-search-active > .queue-item.lg-hidden:not(.q-search-hide) {
+  display: grid !important;
+}
+#queueList.q-search-active > .lg-head.lg-closed .lg-chev {
+  transform: none;
+}
+#queueList > .q-search-empty {
+  order: 999999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 20px 12px;
+  text-align: center;
+  color: var(--text-dim, #8b949e);
+  font-size: var(--fs-12, 12px);
+}
+#queueList > .q-search-empty button {
+  padding: 4px 10px;
+  font-size: var(--fs-11_5, 11.5px);
+  border-radius: 6px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
+  background: var(--bg-inset, rgba(255, 255, 255, 0.05));
+  color: var(--text, #e6edf3);
+  cursor: pointer;
+}
+#queueList > .q-search-empty button:hover {
+  border-color: var(--focus, #58a6ff);
+}

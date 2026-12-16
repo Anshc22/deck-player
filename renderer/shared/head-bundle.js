@@ -921,7 +921,7 @@ return {model};
   function restore(host){const state=lists.get(host);if(!state)return;const active=document.activeElement,focus=host.contains(active),selection=getSelection(),range=selection&&!selection.isCollapsed&&host.contains(selection.anchorNode)?{anchor:selection.anchorNode,anchorOffset:selection.anchorOffset,focus:selection.focusNode,focusOffset:selection.focusOffset}:null;state.dispose();lists.delete(host);const fragment=host.ownerDocument.createDocumentFragment();for(const node of state.nodes)fragment.append(node);host.replaceChildren(fragment);delete host.dataset.windowed;if(focus&&active.isConnected)active.focus({preventScroll:true});if(range&&range.anchor.isConnected&&range.focus.isConnected)selection.setBaseAndExtent(range.anchor,range.anchorOffset,range.focus,range.focusOffset);}
   function scrollRoot(host){for(let p=host;p&&p!==document.body;p=p.parentElement)if(/auto|scroll/.test(getComputedStyle(p).overflowY)&&p.scrollHeight>p.clientHeight+1)return p;return document.scrollingElement;}
   function mount(host,{threshold=120}={}){
-    if(lists.has(host)||!host.isConnected)return;const nodes=Array.from(host.children);if(nodes.length<60)return;
+    if(lists.has(host)||!host.isConnected||host.classList?.contains('q-search-active'))return;const nodes=Array.from(host.children);if(nodes.length<60)return;
     const hostRect=host.getBoundingClientRect();if(!hostRect.width||!hostRect.height)return;
     // Keep the original nodes and their listeners/selection. Geometry is read
     // in one batch, then only visible bands remain in the live document.

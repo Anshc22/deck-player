@@ -103,6 +103,7 @@
     "css/94-catalog-upgrades.css",
     "css/95-play-queue.css",
     "css/96-thumb-watched-toggle.css",
+    "css/97-library-search.css",
     "css/90-cloud-sync.css",
     "css/91-password-toggle.css",
     "html/10-body-header-menu.html",
@@ -421,6 +422,7 @@
     "js/289-social-feeds.js",
     "js/290-cloud-sync.js",
     "js/291-password-toggle.js",
+    "js/292-library-search.js",
     "js/99-iife-close.js",
     "html/99-end.html"
   ]

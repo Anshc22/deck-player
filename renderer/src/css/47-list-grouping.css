@@ -1,5 +1,5 @@
   /* ═══ Grouped lists (queue, watch later, continue watching, favorites) ═══ */
-  .lg-hidden, .lg-on > .lg-hidden, #queueList > .queue-item.lg-hidden { display: none !important; }
+  .lg-hidden, .lg-on > .lg-hidden, #queueList:not(.q-search-active) > .queue-item.lg-hidden { display: none !important; }
   .lg-on { display: flex; }
   .lg-on:not(.lg-reel) { flex-direction: column; }
   /* Regrouping and expanding must expose rows immediately, including when

@@ -1,0 +1,216 @@
+  // ═══ Library panel inline search filter ═══
+  (function initLibrarySearch() {
+    let query = '';
+    let applying = false;
+
+    function ensureBar() {
+      const panel = document.getElementById('queuePanel');
+      const list = document.getElementById('queueList');
+      if (!panel || !list) return null;
+      let wrap = document.getElementById('queueSearchWrap');
+      if (!wrap) {
+        wrap = document.createElement('div');
+        wrap.id = 'queueSearchWrap';
+        wrap.className = 'q-search-wrap';
+        wrap.innerHTML =
+          '<span class="q-search-ic" aria-hidden="true">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+              '<circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>' +
+            '</svg>' +
+          '</span>' +
+          '<input type="search" id="queueSearch" class="q-search" placeholder="Search library…" aria-label="Search library" autocomplete="off" spellcheck="false">' +
+          '<span class="q-search-count" id="queueSearchCount" hidden></span>' +
+          '<button type="button" class="q-search-clear" id="queueSearchClear" title="Clear search (Esc)" aria-label="Clear library search" hidden>×</button>';
+        const input = wrap.querySelector('#queueSearch');
+        const clearBtn = wrap.querySelector('#queueSearchClear');
+        input.addEventListener('input', () => {
+          query = input.value || '';
+          applyFilter();
+        });
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && input.value) {
+            e.preventDefault();
+            e.stopPropagation();
+            input.value = '';
+            query = '';
+            applyFilter();
+          }
+        });
+        clearBtn.addEventListener('click', () => {
+          input.value = '';
+          query = '';
+          applyFilter();
+          input.focus({ preventScroll: true });
+        });
+      }
+      // Keep directly above #queueList (below .fx-queue-estimate / .q-filter-status).
+      if (wrap.parentElement !== panel || wrap.nextElementSibling !== list) {
+        const active = document.activeElement === wrap.querySelector('#queueSearch');
+        const selStart = active ? document.activeElement.selectionStart : null;
+        const selEnd = active ? document.activeElement.selectionEnd : null;
+        list.before(wrap);
+        if (active) {
+          const inp = wrap.querySelector('#queueSearch');
+          if (inp) {
+            inp.focus({ preventScroll: true });
+            if (selStart != null && selEnd != null) {
+              try { inp.setSelectionRange(selStart, selEnd); } catch (_) {}
+            }
+          }
+        }
+      }
+      return wrap;
+    }
+
+    function buildGroupLabels(list) {
+      const map = new WeakMap();
+      const heads = list.querySelectorAll(':scope > .lg-head');
+      heads.forEach((h) => {
+        const label = (h.querySelector('.lg-name')?.textContent || h.textContent || '').trim().toLowerCase();
+        if (!label || !Array.isArray(h._lgItems)) return;
+        for (const row of h._lgItems) {
+          const prev = map.get(row);
+          map.set(row, prev ? prev + ' ' + label : label);
+        }
+      });
+      return map;
+    }
+
+    function rowMatches(row, idx, terms, groupLabels) {
+      const it = (typeof ytQueue !== 'undefined' && ytQueue[idx]) || null;
+      const url = (it && it.url) || row._qurl || '';
+      let vinfo = null;
+      try { if (url && typeof deckVinfoGet === 'function') vinfo = deckVinfoGet(url); } catch (_) {}
+      const hay = [
+        it && it.label,
+        row.querySelector('.q-label')?.textContent,
+        row.querySelector('.q-meta')?.textContent,
+        vinfo && vinfo.title,
+        vinfo && vinfo.channel,
+        url,
+        groupLabels.get(row)
+      ].filter(Boolean).join(' ').toLowerCase();
+      for (const term of terms) {
+        if (!hay.includes(term)) return false;
+      }
+      return true;
+    }
+
+    function applyFilter() {
+      if (applying) return;
+      const wrap = ensureBar();
+      const list = document.getElementById('queueList');
+      if (!wrap || !list) return;
+      applying = true;
+      try {
+        const trimmed = query.trim();
+        const terms = trimmed ? trimmed.toLowerCase().split(/\s+/).filter(Boolean) : [];
+        const active = terms.length > 0;
+        const countEl = wrap.querySelector('#queueSearchCount');
+        const clearBtn = wrap.querySelector('#queueSearchClear');
+
+        if (active && typeof DeckWindowedList !== 'undefined' && typeof DeckWindowedList.restoreWithin === 'function') {
+          DeckWindowedList.restoreWithin(list);
+        }
+
+        const rows = list.querySelectorAll(':scope > .queue-item');
+        const groupLabels = active ? buildGroupLabels(list) : new WeakMap();
+        let matched = 0;
+        let total = 0;
+
+        rows.forEach((row, idx) => {
+          const viewHidden = row.style.display === 'none';
+          if (!viewHidden) total++;
+          if (!active) {
+            row.classList.remove('q-search-hide');
+            if (!viewHidden) matched++;
+            return;
+          }
+          const ok = !viewHidden && rowMatches(row, idx, terms, groupLabels);
+          row.classList.toggle('q-search-hide', !ok);
+          if (ok) matched++;
+        });
+
+        list.classList.toggle('q-search-active', active);
+        if (typeof deck189HideEmptyGroups === 'function') deck189HideEmptyGroups(list);
+
+        if (clearBtn) clearBtn.hidden = !query.length;
+        if (countEl) {
+          countEl.hidden = !active;
+          if (active) countEl.textContent = matched + '/' + total;
+        }
+
+        let empty = list.querySelector(':scope > .q-search-empty');
+        if (active && matched === 0 && rows.length > 0) {
+          if (!empty) {
+            empty = document.createElement('div');
+            empty.className = 'q-search-empty';
+            const msg = document.createElement('span');
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = 'Clear search';
+            btn.addEventListener('click', () => {
+              const inp = document.getElementById('queueSearch');
+              if (inp) { inp.value = ''; inp.focus({ preventScroll: true }); }
+              query = '';
+              applyFilter();
+            });
+            empty.append(msg, btn);
+            list.appendChild(empty);
+          }
+          const msg = empty.querySelector('span');
+          if (msg) msg.textContent = 'No library items match "' + trimmed.slice(0, 60) + '".';
+        } else if (empty) {
+          empty.remove();
+        }
+
+        if (!active && typeof perfScanSoon === 'function') perfScanSoon();
+      } catch (e) {
+        if (typeof deckWarn === 'function') deckWarn('292-library-search', e);
+      } finally {
+        applying = false;
+      }
+    }
+
+    window.deckLibrarySearchFilter = function(val) {
+      const wrap = ensureBar();
+      const inp = wrap && wrap.querySelector('#queueSearch');
+      if (typeof val === 'string') {
+        query = val;
+        if (inp) inp.value = val;
+      }
+      applyFilter();
+      return {
+        query,
+        active: !!query.trim(),
+        visible: document.querySelectorAll('#queueList > .queue-item:not(.q-search-hide)').length
+      };
+    };
+
+    try {
+      if (typeof deckHookAfter === 'function') {
+        deckHookAfter('renderQueue', '292-library-search', () => applyFilter(), { order: 950 });
+      }
+    } catch (e) {
+      if (typeof deckWarn === 'function') deckWarn('292-library-search:hook', e);
+    }
+
+    // Re-apply after grouping updates or view-filter toggles.
+    try {
+      const origApply = typeof lgApply === 'function' ? lgApply : null;
+      if (origApply) {
+        lgApply = function(id) {
+          const r = origApply.apply(this, arguments);
+          if (id === 'queue') applyFilter();
+          return r;
+        };
+      }
+    } catch (_) {}
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => applyFilter(), { once: true });
+    } else {
+      ensureBar();
+      [0, 500, 1800].forEach(ms => setTimeout(() => applyFilter(), ms));
+    }
+  })();

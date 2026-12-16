@@ -448,7 +448,7 @@
         try {
           // Headers follow CSS order, not DOM order; roots may contain several
           // nested headers. Collapsing must not count as filtering an item out.
-          const rows=h._lgItems||[],visible=rows.filter(row=>row.isConnected&&row.style.display!=='none');
+          const rows=h._lgItems||[],visible=rows.filter(row=>row.isConnected&&row.style.display!=='none'&&!row.classList.contains('q-search-hide'));
           h.style.display = visible.length ? '' : 'none';
           const count=h.querySelector('.lg-count');if(count)count.textContent=String(visible.length);
         } catch (e) { if (typeof deckWarn === 'function') deckWarn('189-slot-autoclose-loop-views-dupe-import-pitch-codec-health-costream:455', e); }
