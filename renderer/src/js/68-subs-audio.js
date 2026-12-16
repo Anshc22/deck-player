@@ -19,7 +19,7 @@
       const els = v ? Array.from(v.querySelectorAll('track')) : [];
       for (let k = 0; tt && k < tt.length; k++) {
         const el = els.find(x => x.track === tt[k]);
-        out.push({ i: k, label: tt[k].label || ('Track ' + (k + 1)), lang: tt[k].language || '', showing: tt[k].mode === 'showing', key: (el && el._deckKey) || '', kind: (el && el._deckKind) || '', cues: tt[k].cues?.length || 0, firstCue: tt[k].cues?.length ? tt[k].cues[0].startTime : null, loadState: el?.readyState });
+        out.push({ i: k, label: tt[k].label || ('Track ' + (k + 1)), lang: tt[k].language || '', showing: tt[k].mode === 'showing', key: (el && el._deckKey) || '', kind: (el && el._deckKind) || '', file: (el && el._deckFile) || '', cues: tt[k].cues?.length || 0, firstCue: tt[k].cues?.length ? tt[k].cues[0].startTime : null, loadState: el?.readyState });
       }
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('68-subs-audio:24', e); }
     return out;
@@ -480,6 +480,22 @@
       return { ok: true, items, total: (d && d.total_count) || items.length, pages: (d && d.total_pages) || 1 };
     } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 100) }; }
   }
+  const SUB_OS_DL_KEY = 'deck_os_downloaded_v1';
+  function subOsDownloadedMap() {
+    try { const v = JSON.parse(localStorage.getItem(SUB_OS_DL_KEY) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (_) { return {}; }
+  }
+  function subOsRecordDownload(fileId, info) {
+    if (!fileId) return;
+    try {
+      const m = subOsDownloadedMap();
+      m[String(fileId)] = { saved: (info && info.saved) || '', name: String((info && info.name) || '').slice(0, 120), lang: String((info && info.lang) || ''), at: Date.now() };
+      const keys = Object.keys(m);
+      if (keys.length > 500) {
+        keys.sort((a, b) => (m[a]?.at || 0) - (m[b]?.at || 0)).slice(0, keys.length - 500).forEach(k => { delete m[k]; });
+      }
+      localStorage.setItem(SUB_OS_DL_KEY, JSON.stringify(m));
+    } catch (_) {}
+  }
   async function subDownload(i, it, save) {
     const c = subCfg();
     if (!c.key) return { ok: false, error: 'OpenSubtitles needs an API key — Settings ▸ Playback ▸ Subtitles.' };
@@ -487,17 +503,20 @@
     const owner=slots[i],ownerUrl=owner?.url;
     const tgt = subLookupTarget(i);
     const savePath = (save && tgt && !tgt.blob) ? (tgt.alt || tgt.url) : null;
+    if (c.user && !c.pass) return { ok: false, error: 'OpenSubtitles username is set without a password — add your OpenSubtitles password in Settings ▸ Playback ▸ Subtitles.' };
     const r = await window.deck.subsOsDownload({ fileId: it.fileId, key: String(c.key).trim(), user: c.user || '', pass: c.pass || '', saveNextTo: savePath, lang: it.lang });
     if (!r || !r.ok) {
       const e = (r && r.error) || 'failed';
+      const loggedIn = !!(c.user && c.pass);
       const msg = e === 'need-login' ? 'OpenSubtitles wants a login for downloads — add your username and password in Settings ▸ Playback ▸ Subtitles (free account).'
         : e === 'bad-login' ? 'OpenSubtitles rejected the username / password — check Settings ▸ Playback ▸ Subtitles.'
-        : e === 'quota' ? 'Daily OpenSubtitles download limit reached' + (r && r.reset ? ' (resets ' + r.reset + ')' : '') + '. A logged-in account gets more.'
+        : e === 'quota' ? ('Daily OpenSubtitles download limit reached' + (loggedIn ? ' for ' + c.user : '') + (r && r.reset ? ' (resets ' + r.reset + ')' : '') + (loggedIn ? '.' : '. Add your free OpenSubtitles username & password in Settings ▸ Playback ▸ Subtitles for 20/day.'))
         : 'Download failed: ' + String(e).slice(0, 90);
       return { ok: false, error: msg };
     }
     if(slots[i]!==owner||slots[i]?.url!==ownerUrl)return {ok:false,error:'The video changed during the download. Reopen the original video to use its subtitles.',saved:r.saved};
-    const ok = subAttachText(i, r.text, String(it.name).slice(0, 60), it.lang || 'en', /^\s*WEBVTT/.test(r.text), { key: 'os:' + it.fileId, kind: 'download' });
+    const ok = subAttachText(i, r.text, String(it.name).slice(0, 60), it.lang || 'en', /^\s*WEBVTT/.test(r.text), { key: 'os:' + it.fileId, kind: 'download', file: r.saved || '' });
+    if (ok) subOsRecordDownload(it.fileId, { saved: r.saved || '', name: it.name, lang: it.lang });
     return { ok, saved: r.saved, saveError: r.saveError, remaining: r.remaining };
   }
   function subAudioTracks(i) {
@@ -606,6 +625,7 @@
     // video's folder, picture-based tracks (listed, not usable).
     const v0 = subSlotVideo(i);
     let sidecars = [];
+    let paintResults = () => {};
     const paint = () => {
       const ts = subTracks(i);
       const list = bd.querySelector('#subList');
@@ -679,6 +699,7 @@
         if (size) size.value = st.subSize || 'm';
         if (bg) bg.checked = st.subBg !== false;
       } catch (e) { if (typeof deckWarn === 'function') deckWarn('68-subs-audio:438', e); }
+      try { if (typeof paintResults === 'function') paintResults(); } catch (_) {}
     };
     bd._paint = paint;
     if (v0) v0._subPaint = paint;
@@ -754,6 +775,54 @@
       runSearch();
     });
     bd.querySelector('#subKeyGet').addEventListener('click', (e) => { e.preventDefault(); try { window.deck.openExternal('https://www.opensubtitles.com/en/consumers'); } catch (err) { if (typeof deckWarn === 'function') deckWarn('68-subs-audio:508', err); } });
+    const checkSvg = '<svg class="dk-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+    const normPath = p => String(p || '').trim().toLowerCase().replace(/\\/g, '/');
+    const resolveOsState = (it) => {
+      const ts = subTracks(i);
+      const osKey = 'os:' + it.fileId;
+      const dlRec = subOsDownloadedMap()[String(it.fileId)] || null;
+      const savedNorm = dlRec && dlRec.saved ? normPath(dlRec.saved) : '';
+      const loaded = ts.find(t =>
+        t.key === osKey ||
+        (savedNorm && (normPath(t.file) === savedNorm || normPath(String(t.key || '').replace(/^file:/, '')) === savedNorm))
+      ) || null;
+      if (loaded) return { state: loaded.showing ? 'using' : 'ready', track: loaded, sidecar: null };
+      if (savedNorm) {
+        const sc = sidecars.find(f => normPath(f.path) === savedNorm) || null;
+        if (sc) return { state: 'ready', track: null, sidecar: sc };
+      }
+      return { state: 'download', track: null, sidecar: null };
+    };
+    paintResults = () => {
+      if (!found.length) return;
+      results.querySelectorAll('.sub-row[data-k]').forEach((row) => {
+        const it = found[+row.dataset.k];
+        const btn = row.querySelector('.sub-dl');
+        if (!it || !btn || btn.classList.contains('busy')) return;
+        const st = resolveOsState(it);
+        row.classList.toggle('used', st.state === 'using');
+        row.classList.toggle('downloaded', st.state === 'ready');
+        btn.classList.toggle('is-using', st.state === 'using');
+        btn.classList.toggle('is-ready', st.state === 'ready');
+        btn.dataset.subState = st.state;
+        if (st.state === 'using') {
+          btn.disabled = true;
+          btn.setAttribute('aria-pressed', 'true');
+          btn.title = 'Currently active subtitle track';
+          btn.innerHTML = checkSvg + '<span>Currently using</span>';
+        } else if (st.state === 'ready') {
+          btn.disabled = false;
+          btn.setAttribute('aria-pressed', 'false');
+          btn.title = 'Already downloaded — click to switch to this subtitle without re-downloading';
+          btn.innerHTML = checkSvg + '<span>Downloaded</span>';
+        } else {
+          btn.disabled = false;
+          btn.removeAttribute('aria-pressed');
+          btn.title = 'Download and use this subtitle';
+          btn.innerHTML = ic('download') + '<span>Use</span>';
+        }
+      });
+    };
     const runSearch = async () => {
       const c = subCfg();
       if (!c.key) { keyRow.hidden = false; resultMsg('Add your OpenSubtitles API key first (above).', true); bd.querySelector('#subKeyIn').focus(); return; }
@@ -784,13 +853,37 @@
         '<button type="button" class="sub-dl" data-k="' + k + '">' + ic('download') + '<span>Use</span></button></div>').join('');
       results.querySelector('.sub-count').textContent = head;
       results.querySelectorAll('.sub-row b').forEach((b, k) => { b.textContent = found[k].name; b.title = found[k].name; });
+      paintResults();
     };
     bd.querySelector('#subSearchForm').addEventListener('submit', (e) => { e.preventDefault(); runSearch(); });
     results.addEventListener('click', async (e) => {
       const b = e.target.closest('.sub-dl');
-      if (!b) return;
+      if (!b || b.disabled) return;
       const it = found[+b.dataset.k];
       if (!it) return;
+      // If already downloaded/present, activate without re-downloading.
+      const st = resolveOsState(it);
+      if (st.track) {
+        if (!st.track.showing) {
+          subSetTrack(i, st.track.i);
+          try { plSubRemember(v0, st.track); } catch (_) {}
+          status('Switched to downloaded subtitle: ' + String(it.name).slice(0, 60), 'ok');
+          paint();
+        }
+        return;
+      }
+      if (st.sidecar) {
+        b.classList.add('busy');
+        const ok = await subAttachFile(i, st.sidecar.path);
+        b.classList.remove('busy');
+        if (ok) {
+          status('Subtitles on (saved file): ' + String(it.name).slice(0, 60), 'ok');
+          paint();
+        } else {
+          status(errorLine.textContent || 'Could not load saved subtitle file.', 'err');
+        }
+        return;
+      }
       const save = !!(bd.querySelector('#subSave') && bd.querySelector('#subSave').checked);
       try { const c = subCfg(); if (bd.querySelector('#subSave') && c.saveSidecar !== save) { c.saveSidecar = save; subSaveCfg(c); } } catch (err) { if (typeof deckWarn === 'function') deckWarn('68-subs-audio:547', err); }
       results.querySelectorAll('.sub-dl').forEach(x => { x.disabled = true; });
@@ -799,8 +892,7 @@
       let r;
       try{r=await subDownload(i,it,save);}catch(error){r={ok:false,error:String(error.message||error)};}
       finally{results.querySelectorAll('.sub-dl').forEach(x => { x.disabled = false; });b.classList.remove('busy');}
-      if (!r.ok) { status(r.error || errorLine.textContent, 'err'); return; }
-      results.querySelectorAll('.sub-row').forEach(x => x.classList.toggle('used', x.dataset.k === b.dataset.k));
+      if (!r.ok) { paint(); status(r.error || errorLine.textContent, 'err'); return; }
       status('Subtitles on: ' + String(it.name).slice(0, 60) + (r.saved ? ' — saved as ' + String(r.saved).split(/[/\\]/).pop() : '') + (r.saveError ? ' (could not save a copy: ' + r.saveError + ')' : '') + (r.remaining != null ? ' · ' + r.remaining + ' downloads left today' : ''), 'ok');
       paint();
     });

@@ -240,12 +240,56 @@
   // (E-AC-3, AC-3, DTS, TrueHD, AVI/TS…) are already converted before the user
   // loads them into a stream slot.
   const PL_BG_JOBS = new Map();
+  const PL_BG_PENDING = [];
+  const PL_BG_MAX_INFLIGHT = 6;
+  const PL_BG_ACTIVE_STATES = new Set(['deferred', 'probing', 'queued', 'running']);
   function plBgSet(key, val) {
-    if (PL_BG_JOBS.size >= 200 && !PL_BG_JOBS.has(key)) {
-      const oldest = PL_BG_JOBS.keys().next().value;
-      if (oldest !== undefined) PL_BG_JOBS.delete(oldest);
+    if (PL_BG_JOBS.size >= 500 && !PL_BG_JOBS.has(key)) {
+      for (const [k, v] of PL_BG_JOBS) {
+        if (!v || !PL_BG_ACTIVE_STATES.has(v.state)) { PL_BG_JOBS.delete(k); break; }
+      }
     }
     PL_BG_JOBS.set(key, val);
+  }
+  function plBgInflightCount() {
+    let n = 0;
+    for (const v of PL_BG_JOBS.values()) {
+      if (v && (v.state === 'probing' || v.state === 'queued' || v.state === 'running')) n++;
+    }
+    return n;
+  }
+  function plBgPump() {
+    if (!window.deck || !window.deck.playableStart) return;
+    if (typeof pfOn === 'function' && !pfOn('deck_pl_prefetch', true)) return;
+    while (PL_BG_PENDING.length && plBgInflightCount() < PL_BG_MAX_INFLIGHT) {
+      const key = PL_BG_PENDING.shift();
+      const entry = PL_BG_JOBS.get(key);
+      if (!entry || entry.state !== 'deferred') continue;
+      entry.state = 'probing';
+      Promise.resolve(window.deck.playableStart({ target: entry.target, prio: 1 })).then((r) => {
+        const cur = PL_BG_JOBS.get(key);
+        if (!cur) return;
+        if (!r || !r.ok) {
+          cur.state = 'error';
+          cur.error = (r && r.error) || 'failed';
+          plBgPump();
+          return;
+        }
+        if (r.state === 'deferred') {
+          cur.state = 'deferred';
+          if (!PL_BG_PENDING.includes(key)) PL_BG_PENDING.unshift(key);
+          return;
+        }
+        cur.state = r.state || cur.state;
+        if (r.state === 'done') { cur.pct = 100; cur.url = r.url || null; plBgPump(); }
+        else if (r.state === 'not-needed') { plBgPump(); }
+        else if (typeof r.pct === 'number') cur.pct = r.pct;
+      }).catch(() => {
+        const cur = PL_BG_JOBS.get(key);
+        if (cur && cur.state === 'probing') PL_BG_JOBS.delete(key);
+        plBgPump();
+      });
+    }
   }
   function plBgKey(target) {
     try {
@@ -277,26 +321,13 @@
         const key = plBgKey(u);
         if (!key) continue;
         const prev = PL_BG_JOBS.get(key);
-        if (prev && (prev.state === 'probing' || prev.state === 'queued' || prev.state === 'running' || prev.state === 'done' || prev.state === 'not-needed')) continue;
-        const entry = { key, target: u, state: 'probing', pct: 0, eta: null, url: null, at: Date.now() };
+        if (prev && (prev.state === 'deferred' || prev.state === 'probing' || prev.state === 'queued' || prev.state === 'running' || prev.state === 'done' || prev.state === 'not-needed')) continue;
+        const entry = { key, target: u, state: 'deferred', pct: 0, eta: null, url: null, at: Date.now() };
         plBgSet(key, entry);
+        PL_BG_PENDING.push(key);
         started++;
-        Promise.resolve(window.deck.playableStart({ target: u, prio: 1 })).then((r) => {
-          const cur = PL_BG_JOBS.get(key);
-          if (!cur) return;
-          if (!r || !r.ok) {
-            cur.state = 'error';
-            cur.error = (r && r.error) || 'failed';
-            return;
-          }
-          cur.state = r.state || cur.state;
-          if (r.state === 'done') { cur.pct = 100; cur.url = r.url || null; }
-          else if (typeof r.pct === 'number') cur.pct = r.pct;
-        }).catch(() => {
-          const cur = PL_BG_JOBS.get(key);
-          if (cur && cur.state === 'probing') PL_BG_JOBS.delete(key);
-        });
       }
+      if (started) plBgPump();
       return started;
     } catch (e) {
       if (typeof deckWarn === 'function') deckWarn('107-local-player:preconvert', e);
@@ -318,6 +349,7 @@
           if (d.url) cur.url = d.url;
           if (d.error) cur.error = d.error;
           plBgSet(key, cur);
+          if (d.state === 'done' || d.state === 'error' || d.state === 'cancelled') plBgPump();
         }
       } catch (_e) { deckDebugCatch('107-local-player', _e); }
       document.querySelectorAll('.nv-main').forEach((v) => {

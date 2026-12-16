@@ -15,7 +15,7 @@
   //   • Alt+I: playback stats on every slot
   const PB = { fade: {}, yt: {}, sil: {}, stats: false, shift: false };
   function pbGet(key, def) { try { const v = deckPrefGet(key); return v == null ? def : v; } catch (e) { return def; } }
-  function pbPut(key, v) { try { deckPrefSet(key, v); } catch (e) { if (typeof deckWarn === 'function') deckWarn('54-playback-pack:18', e); } }
+  function pbPut(key, v) { try { deckPrefSet(key, v); } catch (e) { if (typeof deckWarn === 'function') deckWarn('54-playback-pack:18', e); } try { window.dispatchEvent(new CustomEvent('deck-collections-changed', { detail: { scopes: ['playback'] } })); } catch (_) {} }
   function pbNum(key, def, lo, hi) { const v = parseFloat(pbGet(key, '')); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : def; }
   function pbSlotOfEl(el) { for (let k = 0; k < MAX_SLOTS; k++) if (screens[k] && el && screens[k].contains(el)) return k; return -1; }
   function pbFrameEl(i) { return document.querySelector('.screen-frame[data-slot="' + i + '"]'); }
@@ -135,7 +135,7 @@
   function spdAll() {
     try { const o = JSON.parse(localStorage.getItem(SPD_KEY) || '{}') || {}; return { chan: o.chan || {}, plat: o.plat || {} }; } catch (e) { return { chan: {}, plat: {} }; }
   }
-  function spdSave(o) { try { localStorage.setItem(SPD_KEY, JSON.stringify(o)); } catch (e) { if (typeof deckWarn === 'function') deckWarn('54-playback-pack:129', e); } try { spdPaintSettings(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('54-playback-pack:129', e); } }
+  function spdSave(o) { try { localStorage.setItem(SPD_KEY, JSON.stringify(o)); } catch (e) { if (typeof deckWarn === 'function') deckWarn('54-playback-pack:129', e); } try { spdPaintSettings(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('54-playback-pack:129', e); } try { window.dispatchEvent(new CustomEvent('deck-collections-changed', { detail: { scopes: ['playback'] } })); } catch (_) {} }
   const SPD_PLAT_NAME = { youtube: 'YouTube', twitch: 'Twitch', kick: 'Kick', local: 'local files' };
   function spdPlat(i) { const p = deckUpNextPlat(pbKind(i)); return SPD_PLAT_NAME[p] ? p : null; }
   // Only videos / VODs / files have a speed; live streams never get one.

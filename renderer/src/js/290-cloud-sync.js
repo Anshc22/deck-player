@@ -411,7 +411,13 @@
         }
         return JSON.stringify(out);
       }
-      if (key === 'deck_shortcuts_v1' && l && r && typeof l === 'object' && typeof r === 'object' && !Array.isArray(l) && !Array.isArray(r)) {
+      if (key === 'deck_speed_defaults_v1' && l && r && typeof l === 'object' && typeof r === 'object') {
+        return JSON.stringify({
+          plat: Object.assign({}, (l.plat && typeof l.plat === 'object') ? l.plat : {}, (r.plat && typeof r.plat === 'object') ? r.plat : {}),
+          chan: Object.assign({}, (l.chan && typeof l.chan === 'object') ? l.chan : {}, (r.chan && typeof r.chan === 'object') ? r.chan : {})
+        });
+      }
+      if ((key === 'deck_shortcuts_v1' || key === 'deck_speed_profiles_v1') && l && r && typeof l === 'object' && typeof r === 'object' && !Array.isArray(l) && !Array.isArray(r)) {
         return JSON.stringify(Object.assign({}, l, r));
       }
       if (/(^|_)hist/i.test(key) && Array.isArray(l) && Array.isArray(r)) {
@@ -515,11 +521,24 @@
     }
     if (settingsChanged) {
       try { if (typeof applyAppSettings === 'function') applyAppSettings(); } catch (_) {}
+      try {
+        const sy = document.getElementById('setSpeedYoutube');
+        const sl = document.getElementById('setSpeedLocal');
+        if (sy && typeof appSettings === 'object' && appSettings) sy.value = String(appSettings.speedYoutube || 1);
+        if (sl && typeof appSettings === 'object' && appSettings) sl.value = String(appSettings.speedLocal || 1);
+        const qy = document.getElementById('setDefaultQualityYoutube');
+        const qt = document.getElementById('setDefaultQualityTwitch');
+        const qk = document.getElementById('setDefaultQualityKick');
+        if (qy && typeof appSettings === 'object' && appSettings) qy.value = String(appSettings.defaultQualityYoutube || 'auto');
+        if (qt && typeof appSettings === 'object' && appSettings) qt.value = String(appSettings.defaultQualityTwitch || 'auto');
+        if (qk && typeof appSettings === 'object' && appSettings) qk.value = String(appSettings.defaultQualityKick || 'auto');
+      } catch (_) {}
     }
     if (localChanged) {
       try { if (typeof deckPanelResync === 'function') deckPanelResync(); } catch (_) {}
       try { if (typeof deckLoadShortcuts === 'function') deckLoadShortcuts(); } catch (_) {}
       try { if (typeof deckRenderShortcutList === 'function') deckRenderShortcutList(); } catch (_) {}
+      try { if (typeof subSyncSettings === 'function') subSyncSettings(); } catch (_) {}
       try {
         if (typeof DECK25 === 'object' && DECK25 && typeof deckApplyGlobalHotkeys === 'function') {
           const nextGh = localStorage.getItem('deck_global_hotkeys') === '1';
@@ -539,6 +558,16 @@
       try { if (typeof renderWL === 'function') renderWL(); } catch (_) {}
       try { if (typeof deckPlRenderReel === 'function') deckPlRenderReel(); } catch (_) {}
       try { if (typeof deckPlWin === 'object' && deckPlWin && deckPlWin.name && typeof deckPlRenderWin === 'function') deckPlRenderWin(); } catch (_) {}
+    }
+    if (settingsChanged || localChanged) {
+      try { if (typeof pbSettingsFill === 'function') pbSettingsFill(); } catch (_) {}
+      try {
+        if (typeof MAX_SLOTS === 'number' && typeof slots !== 'undefined' && typeof applySlotSpeed === 'function') {
+          for (let i = 0; i < MAX_SLOTS; i++) {
+            if (slots[i] && typeof slots[i].speed !== 'number') applySlotSpeed(i);
+          }
+        }
+      } catch (_) {}
     }
     try { csUpdateSyncBaseline(); } catch (_) {}
     return { localChanged, settingsChanged };
@@ -903,6 +932,13 @@
         document.addEventListener('deck-settings-saved', csScheduleDebouncedSync);
         window.addEventListener('deck-collections-changed', csScheduleDebouncedSync);
         window.addEventListener('deck-watch-changed', csScheduleProgressSync);
+        if (modal) {
+          modal.addEventListener('change', (ev) => {
+            const t = ev && ev.target;
+            if (!t || (t.id && /^cs[A-Z]/.test(t.id))) return;
+            csScheduleDebouncedSync();
+          });
+        }
       }
       if (typeof DECK_PALETTE_EXTRA !== 'undefined' && Array.isArray(DECK_PALETTE_EXTRA)) {
         DECK_PALETTE_EXTRA.push({

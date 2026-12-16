@@ -341,6 +341,71 @@ function startMockSupabaseServer() {
       assert.equal(res.watchedPct, 65, 'remote watched % (65%) must merge over stale local 10%');
     });
 
+    await check('Default speed settings and playback prefs sync live into Settings DOM without clobbering', async () => {
+      const crypto = require('node:crypto');
+      const sb = require('../../main-modules/supabase-sync');
+      const meta = mock.metaByUser.get('ui-user');
+      const keyBuf = await sb.deriveKeyAsync('my-deck-sync-passphrase', meta.kdf_salt, meta.kdf_params);
+
+      // Push remote settings with speedYoutube=1.75, speedLocal=2 and remote resume with platform/channel speeds
+      const setRow = mock.itemsByUser.get('ui-user').get('settings');
+      const remoteSet = Object.assign({}, (await page.evaluate(() => window.__deck25.cloudSync.collect().rendererBuckets.settings)), {
+        speedYoutube: 1.75,
+        speedLocal: 2,
+        defaultQualityYoutube: '1080'
+      });
+      const encSet = sb.encryptPayload(remoteSet, keyBuf);
+      mock.itemsByUser.get('ui-user').set('settings', {
+        user_id: 'ui-user',
+        bucket: 'settings',
+        revision: ((setRow && setRow.revision) || 1) + 1,
+        content_hash: crypto.createHash('sha256').update(JSON.stringify(remoteSet)).digest('hex'),
+        ciphertext: encSet.ciphertext,
+        byte_size: encSet.byteSize,
+        updated_by: 'laptop-3050',
+        updated_at: new Date().toISOString()
+      });
+
+      // Local has a channel speed; remote has another channel speed + twitch platform speed
+      await page.evaluate(() => {
+        localStorage.setItem('deck_speed_defaults_v1', JSON.stringify({ plat: { kick: 1.25 }, chan: { 'youtube:localch': { v: 1.5, name: 'LocalCh' } } }));
+      });
+      const resRow = mock.itemsByUser.get('ui-user').get('resume');
+      const remoteRes = {
+        deck_speed_defaults_v1: JSON.stringify({ plat: { twitch: 1.5, youtube: 1.75, local: 2 }, chan: { 'youtube:remotech': { v: 2, name: 'RemoteCh' } } })
+      };
+      const encRes = sb.encryptPayload(remoteRes, keyBuf);
+      mock.itemsByUser.get('ui-user').set('resume', {
+        user_id: 'ui-user',
+        bucket: 'resume',
+        revision: ((resRow && resRow.revision) || 1) + 1,
+        content_hash: crypto.createHash('sha256').update(JSON.stringify(remoteRes)).digest('hex'),
+        ciphertext: encRes.ciphertext,
+        byte_size: encRes.byteSize,
+        updated_by: 'laptop-3050',
+        updated_at: new Date().toISOString()
+      });
+
+      await page.evaluate(() => window.__deck25.cloudSync.syncNow({ force: false }));
+      const synced = await page.evaluate(() => ({
+        sy: document.getElementById('setSpeedYoutube')?.value,
+        sl: document.getElementById('setSpeedLocal')?.value,
+        qy: document.getElementById('setDefaultQualityYoutube')?.value,
+        pbYt: document.getElementById('pbPlatSpeed-youtube')?.value,
+        pbLoc: document.getElementById('pbPlatSpeed-local')?.value,
+        pbTw: document.getElementById('pbPlatSpeed-twitch')?.value,
+        spd: JSON.parse(localStorage.getItem('deck_speed_defaults_v1') || '{}')
+      }));
+      assert.equal(synced.sy, '1.75', 'setSpeedYoutube DOM must update immediately on pull');
+      assert.equal(synced.sl, '2', 'setSpeedLocal DOM must update immediately on pull');
+      assert.equal(synced.qy, '1080', 'setDefaultQualityYoutube DOM must update immediately on pull');
+      assert.equal(synced.pbYt, '1.75', 'pbPlatSpeed-youtube must update immediately on pull');
+      assert.equal(synced.pbLoc, '2', 'pbPlatSpeed-local must update immediately on pull');
+      assert.equal(synced.pbTw, '1.5', 'pbPlatSpeed-twitch must update immediately on pull');
+      assert.equal(synced.spd.chan['youtube:localch']?.v, 1.5, 'local channel speed must survive conflict merge');
+      assert.equal(synced.spd.chan['youtube:remotech']?.v, 2, 'remote channel speed must arrive on conflict merge');
+    });
+
     await check('Hard reload preserves connected state with 0 page errors', async () => {
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => window.__deckReady === true, null, { timeout: 30000 });
