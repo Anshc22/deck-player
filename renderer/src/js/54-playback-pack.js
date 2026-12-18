@@ -121,6 +121,7 @@
       else if (p.type === 'yt') { pbYtCmd(p.el, 'seekTo', [t, true]); s.ytTime = t; }
       else if (p.type === 'tw') p.el.seek(t);
       else if (p.type === 'page') {
+        s._ytPageResumeT=0;s._ytPageResumeAt=0;
         s.ytTime=t;s._ytPageCommand=(s._ytPageCommand||0)+1;
         Promise.resolve(p.el.executeJavaScript('(() => { const v = document.querySelector("#movie_player video"); if (v) v.currentTime = ' + t + '; })()')).catch(() => {});
       }
@@ -1148,6 +1149,7 @@
       const list = sbActive(i);
       if (!list || !list.length) { pbSbButton(i, null); continue; }
       const s = slots[i];
+      if (typeof deckYtPageResumeHolding === 'function' && deckYtPageResumeHolding(s)) continue;
       if (s._pbSeekAt && Date.now() - s._pbSeekAt < 900) continue;
       const p = pbPos(i);
       if (!p || p.paused) continue;

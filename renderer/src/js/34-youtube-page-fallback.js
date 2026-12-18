@@ -11,6 +11,129 @@
     '#movie_player video.html5-main-video { width: 100vw !important; height: 100vh !important; left: 0 !important; top: 0 !important; object-fit: contain !important; }'
   ].join('\n');
   const DECK_YT_EMBED_BLOCKED = { 2: 1, 5: 1, 100: 1, 101: 1, 150: 1, 152: 1, 153: 1 };
+  // Recovery notices are tracked per slot so they can be cleared once playback
+  // is actually moving again, without wiping unrelated user-facing messages.
+  function deckYtSetStatus(si, text) {
+    try {
+      errorLine.textContent = text;
+      const s = slots[si];
+      if (s) { s._ytStatusText = text; s._ytStatusAt = Date.now(); }
+    } catch (_e) { deckDebugCatch('34-youtube-page-fallback', _e); }
+  }
+  function deckYtClearStatus(si) {
+    try {
+      const line = errorLine.textContent || '';
+      if (!line) return;
+      const s = slots[si];
+      const mine = !!(s && s._ytStatusText && line === s._ytStatusText);
+      const recovery = line.startsWith('Slot ' + (si + 1) + ':') &&
+        /(YouTube embed stalled|only plays on YouTube itself|YouTube playback error|picture frozen|Retrying)/.test(line);
+      if (!mine && !recovery) return;
+      errorLine.textContent = '';
+      if (s && mine) { s._ytStatusText = ''; s._ytStatusAt = 0; }
+    } catch (_e) { deckDebugCatch('34-youtube-page-fallback', _e); }
+  }
+  // The watch page reports t=0 while loading, which lets SponsorBlock auto-skip
+  // a leading segment (e.g. preview) and overwrite the requested resume time.
+  // Hold the target across the load settle window and ignore lower positions
+  // from the fresh page until the window expires or an explicit seek clears it.
+  const DECK_YT_RESUME_HOLD_MS = 8000;
+  function deckYtHoldPageResume(s, t) {
+    try {
+      if (!s) return;
+      const target = Math.max(0, Math.floor(Number(t) || 0));
+      s._ytPageResumeT = target;
+      s._ytPageResumeAt = target > 0 ? Date.now() : 0;
+      if (target > 0) s.ytTime = target;
+    } catch (_e) { deckDebugCatch('34-youtube-page-fallback', _e); }
+  }
+  function deckYtResumeGate(s, t) {
+    if (!s || !(s._ytPageResumeT > 0)) return true;
+    if (Date.now() - (s._ytPageResumeAt || 0) >= DECK_YT_RESUME_HOLD_MS) {
+      s._ytPageResumeT = 0; s._ytPageResumeAt = 0;
+      return true;
+    }
+    return typeof t === 'number' && isFinite(t) && t >= s._ytPageResumeT - 2;
+  }
+  function deckYtPageResumeHolding(s) {
+    return !!(s && s._ytPageResumeT > 0 && Date.now() - (s._ytPageResumeAt || 0) < DECK_YT_RESUME_HOLD_MS);
+  }
+  // Embed-only liveness monitor. The YouTube iframe API can silently reset a
+  // playing embed to t=0 / paused / readyState 0, or sit buffering forever,
+  // without onError or a visible error element. Neither case leaves `_ytState`
+  // in {playing, buffering}, so the freeze heuristic never saw it. Track the
+  // last good position and fall back to the in-app page player there.
+  const DECK_YT_MON = Object.create(null);
+  const DECK_YT_RESET_CONFIRM_MS = 4000;
+  const DECK_YT_STALL_MS = 12000;
+  function deckYtMonFallback(i, m, why) {
+    const resumeAt = Math.max(0, Math.floor(m.goodT));
+    delete DECK_YT_MON[i];
+    try {
+      if (typeof deckYtPageFallback === 'function' && deckYtPageFallback(i, 5, resumeAt)) return;
+    } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:mon-' + why, e); }
+  }
+  function deckYtMonTick() {
+    try {
+      if (typeof layoutCount === 'undefined' || typeof slots === 'undefined' || typeof screens === 'undefined') return;
+      for (let i = 0; i < MAX_SLOTS; i++) {
+        const s = slots[i], sc = screens[i];
+        const kind = s && s.parsed && s.parsed.kind;
+        if (!s || !sc || !['youtube', 'youtube-channel'].includes(kind) || !s.parsed.id) { delete DECK_YT_MON[i]; continue; }
+        const frame = sc.querySelector('iframe');
+        if (!frame) { delete DECK_YT_MON[i]; continue; }
+        let m = DECK_YT_MON[i];
+        if (!m || m.frame !== frame || m.id !== s.parsed.id) {
+          m = DECK_YT_MON[i] = { frame, id: s.parsed.id, lastT: null, goodT: 0, progressAt: Date.now(), resetAt: 0, started: false };
+        }
+        const now = Date.now();
+        const t = typeof s.ytTime === 'number' && isFinite(s.ytTime) ? s.ytTime : null;
+        const st = s._ytState;
+        if (s._ad || (typeof pausedGlobal !== 'undefined' && pausedGlobal)) {
+          m.lastT = t; m.progressAt = now; m.resetAt = 0;
+          continue;
+        }
+        if (t !== null) {
+          if (m.lastT === null) {
+            m.lastT = t;
+            if (t > 0.5) { m.goodT = t; m.progressAt = now; }
+            continue;
+          }
+          if (t > m.lastT + 0.04) {
+            m.lastT = t; m.goodT = t; m.progressAt = now; m.resetAt = 0;
+            if (t >= 3 || m.started) {
+              m.started = true;
+              if (st === 1 && now - (s._ytStatusAt || 0) > 1200) deckYtClearStatus(i);
+            }
+            continue;
+          }
+          if (t < m.lastT - 0.04) {
+            const resetJump = m.goodT >= 5 && t <= 1.0;
+            m.lastT = t;
+            if (resetJump) {
+              if (!m.resetAt) m.resetAt = now;
+            } else {
+              // Intentional backward seek inside the embed: still normal playback.
+              m.goodT = Math.max(0, t);
+              m.progressAt = now;
+              m.resetAt = 0;
+            }
+          } else {
+            m.lastT = t;
+          }
+        }
+        if (m.resetAt && now - m.resetAt >= DECK_YT_RESET_CONFIRM_MS && now - m.progressAt >= DECK_YT_RESET_CONFIRM_MS &&
+            t !== null && t <= 1.5 && !s.userPaused) {
+          deckYtMonFallback(i, m, 'reset');
+          continue;
+        }
+        if (m.started && !m.resetAt && !s.userPaused && (st === 1 || st === 3) && now - m.progressAt >= DECK_YT_STALL_MS) {
+          deckYtMonFallback(i, m, 'stall');
+        }
+      }
+    } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:mon', e); }
+  }
+  if (typeof setInterval === 'function') setInterval(deckYtMonTick, 1000);
   // Owner errors arrive as numbers from the iframe and as reason strings from
   // the health watchdog. One classifier keeps both vocabularies from drifting.
   function deckYtErrorCode(value) {
@@ -210,7 +333,7 @@
   };
   Object.assign(window.__deck25, { youtubeRetryState: deckYtRetryInfo, youtubeErrorCode: deckYtErrorCode });
 
-  function deckYtPageFallback(si, code) {
+  function deckYtPageFallback(si, code, resumeAt) {
     const s = slots[si], sc = screens[si];
     if (!s || !sc || !s.parsed || !['youtube', 'youtube-channel'].includes(s.parsed.kind) || !s.parsed.id) return false;
     const fr = sc.querySelector('iframe');
@@ -224,7 +347,13 @@
     // Only an intentional pause keeps the page player paused.
     s.ytPaused=!!s.userPaused;
     let t = 0;
-    try { t = Math.floor(position?.t ?? s.ytTime ?? ((getResume(s.url) || {}).t) ?? 0); } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:27', e); }
+    try {
+      if (typeof resumeAt === 'number' && isFinite(resumeAt) && resumeAt >= 0) t = Math.floor(resumeAt);
+      else t = Math.floor(position?.t ?? s.ytTime ?? ((getResume(s.url) || {}).t) ?? 0);
+      if (!(t > 0)) t = 0;
+    } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:27', e); }
+    s.ytTime = t;
+    deckYtHoldPageResume(s, t);
     const w = document.createElement('webview');
     try { const part = (typeof lfContainerPartition === 'function') ? lfContainerPartition('youtube', si) : null; if (part) w.setAttribute('partition', part); } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:29', e); }
     w.setAttribute('allowfullscreen', 'true');
@@ -243,6 +372,7 @@
       w._deckPlaybackBridge=true;
       w._deckPlaybackAt=Date.now();
       s._ytPageEvent=(s._ytPageEvent||0)+1;
+      if (!deckYtResumeGate(s, data.t)) return;
       s.ytTime=data.t;s.ytPaused=data.paused;s.ytEnded=!!data.ended;
       if(Number.isFinite(data.dur)&&data.dur>0)s.ytDur=data.dur;
       saveResumeForSlot(si,!!data.important);
@@ -258,15 +388,15 @@
     fr.replaceWith(w);
     try { wireHealth(si, w); } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:44', e); }
     try { wdHideOffline(si); } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:hide', e); }
-    errorLine.textContent = code === 5
+    deckYtSetStatus(si, code === 5
       ? 'Slot ' + (si + 1) + ': YouTube embed stalled — switched to the YouTube page player.'
-      : 'Slot ' + (si + 1) + ': this video only plays on YouTube itself — switched to the YouTube page player.';
+      : 'Slot ' + (si + 1) + ': this video only plays on YouTube itself — switched to the YouTube page player.');
     deckYtPagePoll(si, w, id);
     return true;
   }
 
   function deckYtPagePoll(si, w, id) {
-    let ended = false, pending = false, pendingAt = 0;
+    let ended = false, pending = false, pendingAt = 0, lastAdvT = null;
     const owner = slots[si];
     const current = () => w.isConnected && slots[si] === owner && owner?.parsed?.id === id;
     const timer = setInterval(() => {
@@ -290,6 +420,7 @@
             s._ytPageErrAt = hist;
             const resumeAt = Math.max(0, Math.floor(isFinite(r[0]) && r[0] > 0 ? r[0] : (s.ytTime || 0)));
             const nextSrc = 'https://www.youtube.com/watch?v=' + encodeURIComponent(id) + (resumeAt > 0 ? '&t=' + resumeAt + 's' : '') + '#deck-watch=1&deck-paused=' + (s.userPaused ? '1' : '0') + (resumeAt > 0 ? '&deck-start=' + resumeAt : '');
+            deckYtHoldPageResume(s, resumeAt);
             try {
               if (w.src === nextSrc) {
                 if (typeof w.reloadIgnoringCache === 'function') w.reloadIgnoringCache();
@@ -298,9 +429,8 @@
               } else {
                 w.src = nextSrc;
               }
-              if (typeof errorLine !== 'undefined' && errorLine) {
-                errorLine.textContent = 'Slot ' + (si + 1) + ': YouTube playback error — refreshing' + (resumeAt > 0 ? ' at ' + Math.floor(resumeAt / 60) + ':' + String(resumeAt % 60).padStart(2, '0') : '') + '…';
-              }
+              lastAdvT = null;
+              deckYtSetStatus(si, 'Slot ' + (si + 1) + ': YouTube playback error — refreshing' + (resumeAt > 0 ? ' at ' + Math.floor(resumeAt / 60) + ':' + String(resumeAt % 60).padStart(2, '0') : '') + '…');
             } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:err-reload', e); }
             return;
           }
@@ -310,7 +440,12 @@
           }
         }
         if (revision !== (s._ytPageCommand || 0) || eventSequence !== (s._ytPageEvent || 0)) return;
-        if (isFinite(r[0])) s.ytTime = r[0];
+        if (isFinite(r[0]) && deckYtResumeGate(s, r[0])) {
+          const tNow = r[0];
+          s.ytTime = tNow;
+          if (lastAdvT !== null && !r[3] && tNow > lastAdvT + 0.4) deckYtClearStatus(si);
+          lastAdvT = tNow;
+        }
         w._deckPlaybackAt=Date.now();
         if (isFinite(r[1]) && r[1] > 0) s.ytDur = r[1];
         if(typeof r[3]==='boolean')s.ytPaused=r[3];

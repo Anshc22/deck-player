@@ -178,6 +178,113 @@ if (fs.existsSync(profile)) fs.rmSync(profile, { recursive: true, force: true })
       await page.screenshot({ path: path.join(OUT, '02-webview-error-reloaded.png'), animations: 'disabled' });
     });
 
+    await check('watch webview clears the refresh status once playback advances again', async () => {
+      const deadline = Date.now() + 40000;
+      let diag = null;
+      while (Date.now() < deadline) {
+        diag = await page.evaluate(async () => {
+          const w = document.querySelector('.screen-frame[data-slot="0"] webview');
+          let media = null;
+          try {
+            if (w) media = await w.executeJavaScript('(() => { const v = document.querySelector("#movie_player video, video"); return v ? { t: v.currentTime, p: v.paused, rs: v.readyState } : null; })()');
+          } catch (_) {}
+          return { hasWebview: !!w, errLine: document.getElementById('errorLine')?.textContent || '', media };
+        });
+        if (diag.hasWebview && diag.errLine === '' && diag.media && !diag.media.p && diag.media.t > 1) break;
+        await page.waitForTimeout(500);
+      }
+      assert.ok(diag && diag.hasWebview && diag.errLine === '' && diag.media && !diag.media.p && diag.media.t > 1,
+        'Expected refresh status cleared once page playback advances: ' + JSON.stringify(diag));
+      await page.screenshot({ path: path.join(OUT, '03-webview-refresh-status-cleared.png'), animations: 'disabled' });
+    });
+
+    await check('silent embed reset after playback switches to page player at last good timestamp and clears status', async () => {
+      await page.evaluate(() => {
+        try { window.__deck25.closeSlot(0); } catch (_) {}
+      });
+      await page.waitForTimeout(400);
+      await page.evaluate(() => window.__deck25.loadUrlSlot('https://www.youtube.com/watch?v=gY4iO-xaTEk', 0));
+      await page.waitForFunction(() => !!document.querySelector('.screen-frame[data-slot="0"] iframe'), null, { timeout: 25000 });
+      const readEmbedTime = () => app.evaluate(async ({ webContents }) => {
+        for (const wc of webContents.getAllWebContents()) {
+          const frames = wc.mainFrame ? wc.mainFrame.framesInSubtree : [];
+          for (const f of frames) {
+            if (/youtube\.com\/embed\//.test(f.url || '')) {
+              try { return await f.executeJavaScript('(() => { const v = document.querySelector("video"); return v ? v.currentTime : 0; })()'); } catch (_) {}
+            }
+          }
+        }
+        return 0;
+      });
+      const playDeadline = Date.now() + 30000;
+      let playedSec = 0;
+      while (Date.now() < playDeadline) {
+        playedSec = await readEmbedTime();
+        if (playedSec >= 6) break;
+        await page.waitForTimeout(500);
+      }
+      assert.ok(playedSec >= 6, 'Embed must play >= 6s before simulated silent reset, got ' + playedSec);
+      await page.waitForTimeout(1200); // let the embed monitor record the last good position
+
+      const injected = await app.evaluate(async ({ webContents }) => {
+        for (const wc of webContents.getAllWebContents()) {
+          const frames = wc.mainFrame ? wc.mainFrame.framesInSubtree : [];
+          for (const f of frames) {
+            if (/youtube\.com\/embed\//.test(f.url || '')) {
+              await f.executeJavaScript(`(() => {
+                const v = document.querySelector('video');
+                if (v) { try { v.pause(); v.currentTime = 0; } catch (_) {} }
+                parent.postMessage(JSON.stringify({ event: 'infoDelivery', info: { currentTime: 0, playerState: 2, duration: 213 } }), '*');
+              })()`);
+              return true;
+            }
+          }
+        }
+        return false;
+      });
+      assert.equal(injected, true, 'YouTube embed subframe must be present for reset simulation');
+
+      try {
+        await page.waitForFunction(() => !!document.querySelector('.screen-frame[data-slot="0"] webview'), null, { timeout: 15000 });
+      } catch (e) {
+        const d4 = await page.evaluate(() => ({
+          iframe: !!document.querySelector('.screen-frame[data-slot="0"] iframe'),
+          webview: !!document.querySelector('.screen-frame[data-slot="0"] webview'),
+          errLine: document.getElementById('errorLine')?.textContent || ''
+        }));
+        console.error('CHECK4_DIAG:', JSON.stringify(d4));
+        throw e;
+      }
+      const recovered = await page.evaluate(() => {
+        const w = document.querySelector('.screen-frame[data-slot="0"] webview');
+        return { src: w?.src || '', errLine: document.getElementById('errorLine')?.textContent || '' };
+      });
+      const m = /deck-start=(\d+)/.exec(recovered.src);
+      assert.ok(m, 'Page fallback must carry deck-start timestamp: ' + recovered.src);
+      const resumeT = Number(m[1]);
+      assert.ok(resumeT >= Math.max(4, Math.floor(playedSec) - 3), 'Fallback must resume near last good position (~' + playedSec + 's): ' + resumeT);
+      assert.match(recovered.errLine, /switched to the YouTube page player/i, 'Expected switch status before playback resumes: ' + recovered.errLine);
+      await page.screenshot({ path: path.join(OUT, '04-silent-reset-recovered.png'), animations: 'disabled' });
+
+      const clearDeadline = Date.now() + 40000;
+      let cleared = null;
+      while (Date.now() < clearDeadline) {
+        cleared = await page.evaluate(async () => {
+          const w = document.querySelector('.screen-frame[data-slot="0"] webview');
+          let media = null;
+          try {
+            if (w) media = await w.executeJavaScript('(() => { const v = document.querySelector("#movie_player video, video"); return v ? { t: v.currentTime, p: v.paused } : null; })()');
+          } catch (_) {}
+          return { hasWebview: !!w, errLine: document.getElementById('errorLine')?.textContent || '', media };
+        });
+        if (cleared.hasWebview && cleared.errLine === '' && cleared.media && !cleared.media.p && cleared.media.t > resumeT + 1) break;
+        await page.waitForTimeout(500);
+      }
+      assert.ok(cleared && cleared.hasWebview && cleared.errLine === '' && cleared.media && !cleared.media.p && cleared.media.t > resumeT + 1,
+        'Expected fallback status cleared once page playback advances: ' + JSON.stringify(cleared));
+      await page.screenshot({ path: path.join(OUT, '05-silent-reset-status-cleared.png'), animations: 'disabled' });
+    });
+
     assert.equal(errors.length, 0, 'Zero page errors expected: ' + JSON.stringify(errors));
     console.log(`ALL ${checks.length} CHECKS PASSED`);
   } finally {
