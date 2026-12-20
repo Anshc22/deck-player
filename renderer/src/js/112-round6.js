@@ -452,7 +452,7 @@
       snapRight: 'M3 4h18v16H3zM12 4v16M14 7h5v10h-5z',
       center: 'M3 4h18v16H3zM7 8h10v8H7z'
     });
-    Object.assign(DECK_MENU_ICONS, { memoryBtn: 'chip', snapLeftBtn: 'snapLeft', snapRightBtn: 'snapRight', snapCenterBtn: 'center', rememberWindowBtn: 'pin' });
+    Object.assign(DECK_MENU_ICONS, { memoryBtn: 'chip', snapLeftBtn: 'snapLeft', snapRightBtn: 'snapRight', snapCenterBtn: 'center', rememberWindowBtn: 'windowAnchor' });
     deckApplyIcons();
   } catch (e) { if (typeof deckWarn === 'function') deckWarn('112-round6:417', e); }
 

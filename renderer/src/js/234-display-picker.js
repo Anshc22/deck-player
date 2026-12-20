@@ -53,13 +53,13 @@
     await refresh(); return bd;
   }
   {
-    const button = document.createElement('button'); button.type='button'; button.id='switchDisplayBtn'; button.innerHTML=deckIcon('monitor')+'Switch display…';
+    const button = document.createElement('button'); button.type='button'; button.id='switchDisplayBtn'; button.innerHTML=deckIcon('displaySwap')+'Switch display…';
     button.addEventListener('click',()=>deckDisplayPicker());
     const menu = deckMenuSection('View & slots') || document.getElementById('moreMenu');
     // Control decks and video walls remove the main navigation. The picker
     // API still initializes there, without assuming a menu exists.
     if (menu) menu.append(button);
-    DECK_MENU_ICONS.switchDisplayBtn='monitor';
+    DECK_MENU_ICONS.switchDisplayBtn='displaySwap';
     deckPaletteExtra.push({label:'Switch display…',run:()=>deckDisplayPicker(),hay:'move screen monitor connected displays window'});
     Object.assign(window.__deck25,{displayPicker:target=>deckDisplayPicker(target)});
   }

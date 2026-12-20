@@ -282,7 +282,7 @@
       const a2 = document.getElementById('resMeterBtn');
       if (a2) a2.insertAdjacentElement('afterend', b); else menu.appendChild(b);
     }
-    Object.assign(DECK_MENU_ICONS, { resMeterBtn: 'chart', resHeavyBtn: 'moon' });
+    Object.assign(DECK_MENU_ICONS, { resMeterBtn: 'meter', resHeavyBtn: 'suspendSlot' });
   } catch (e) { if (typeof deckWarn === 'function') deckWarn('159-resource-meter:280', e); }
   try {
     deckPaletteExtra.push(

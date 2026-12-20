@@ -1053,7 +1053,7 @@
       const s = (typeof deckMenuSection === 'function') ? deckMenuSection('App & help') : null;
       (s || menu).appendChild(b);
     }
-    Object.assign(DECK_MENU_ICONS, { hdrCustomizeBtn: 'edit', setxHistoryBtn: 'history' });
+    Object.assign(DECK_MENU_ICONS, { hdrCustomizeBtn: 'slidersHdr', setxHistoryBtn: 'settingsHistory' });
   } catch (e) { if (typeof deckWarn === 'function') deckWarn('158-settings-header:814', e); }
   try {
     deckPaletteExtra.push(

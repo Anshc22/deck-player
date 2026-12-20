@@ -238,7 +238,7 @@
       const s = (typeof deckMenuSection === 'function') ? deckMenuSection('View & slots') : null;
       (s || menu).appendChild(b);
     }
-    Object.assign(DECK_MENU_ICONS, { vfeedBtn: 'layout' });
+    Object.assign(DECK_MENU_ICONS, { vfeedBtn: 'verticalFeed' });
   } catch (e) { if (typeof deckWarn === 'function') deckWarn('162-vertical-feed:243', e); }
   try {
     deckPaletteExtra.push(

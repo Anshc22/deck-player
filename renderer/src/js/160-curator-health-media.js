@@ -567,7 +567,7 @@
     };
     add('curatorBtn', 'Curate Media library from a sentence…', 'e.g. "2 hours of chill content for cooking" — fills the Media library to that length', () => curRun(), 'AI');
     add('chanHealthBtn', 'Channel health…', 'Upload rhythm, video length and how much you finish, per channel', () => chOpen(), 'Library');
-    Object.assign(DECK_MENU_ICONS, { curatorBtn: 'sparkles', chanHealthBtn: 'chart' });
+    Object.assign(DECK_MENU_ICONS, { curatorBtn: 'wand', chanHealthBtn: 'heartbeat' });
   } catch (e) { if (typeof deckWarn === 'function') deckWarn('160-curator-health-media:573', e); }
   try {
     deckPaletteExtra.push(

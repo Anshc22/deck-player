@@ -640,7 +640,7 @@
     add('grpPanelBtn', 'Slot groups…', 'Link 2–4 slots: mute, volume, play / pause and quality act together', () => grpPanel(), 'View & slots');
     add('afToggleBtn', 'Audio follows focus', 'Point at a slot to hear it (others fade out)', () => { afSet(!AF.on); try { document.getElementById('afToggleBtn').classList.toggle('active', AF.on); } catch (e) { if (typeof deckWarn === 'function') deckWarn('163-multiview-sync:619', e); } }, 'Playback');
     try { document.getElementById('afToggleBtn').classList.toggle('active', AF.on); } catch (e) { if (typeof deckWarn === 'function') deckWarn('163-multiview-sync:620', e); }
-    Object.assign(DECK_MENU_ICONS, { latPanelBtn: 'sync', grpPanelBtn: 'link', afToggleBtn: 'headphones' });
+    Object.assign(DECK_MENU_ICONS, { latPanelBtn: 'latencyGauge', grpPanelBtn: 'link', afToggleBtn: 'audioFocus' });
   } catch (e) { if (typeof deckWarn === 'function') deckWarn('163-multiview-sync:622', e); }
   try {
     deckPaletteExtra.push(

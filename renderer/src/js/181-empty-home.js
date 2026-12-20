@@ -832,7 +832,7 @@
       b.addEventListener('click', () => { try { localStorage.setItem('deck_empty_home', homeOn() ? '0' : '1'); } catch (e) { if (typeof deckWarn === 'function') deckWarn('181-empty-home:200', e); } paint(); homePaint(); errorLine.textContent = 'Home shelf ' + (homeOn() ? 'shown' : 'hidden') + ' in empty slots.'; });
       const sec = typeof deckMenuSection === 'function' ? deckMenuSection('View') : null;
       (sec || menu).appendChild(b);
-      try { if (typeof DECK_MENU_ICONS === 'object') DECK_MENU_ICONS.emptyHomeToggle = 'layout'; } catch (e) { if (typeof deckWarn === 'function') deckWarn('181-empty-home:203', e); }
+      try { if (typeof DECK_MENU_ICONS === 'object') DECK_MENU_ICONS.emptyHomeToggle = 'homeShelf'; } catch (e) { if (typeof deckWarn === 'function') deckWarn('181-empty-home:203', e); }
     }
   } catch (e) { if (typeof deckWarn === 'function') deckWarn('181-empty-home:205', e); }
   try {

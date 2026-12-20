@@ -93,13 +93,81 @@
       return bar;
     } catch (e) { return null; }
   }
+  // Top bar visibility preference: 'always' (permanent) vs 'hover' (show on top-edge hover).
+  const TOPBAR_MODE_KEY = 'deck_topbar_mode';
+  let tbHoverTimer = 0;
+  function deckTopBarModeGet() {
+    try { return localStorage.getItem(TOPBAR_MODE_KEY) === 'hover' ? 'hover' : 'always'; } catch (_e) { return 'always'; }
+  }
+  function deckTopBarReveal(open) {
+    clearTimeout(tbHoverTimer);
+    if (open) {
+      document.documentElement.classList.add('tb-hover-open');
+      return;
+    }
+    tbHoverTimer = setTimeout(() => {
+      try {
+        const bar = document.getElementById('deckTitlebar');
+        const keep = document.body.classList.contains('deck-menu-open') ||
+          document.body.classList.contains('dk-more-open') ||
+          !!(bar && (bar.matches(':hover') || bar.contains(document.activeElement)));
+        if (!keep) document.documentElement.classList.remove('tb-hover-open');
+      } catch (_e) { document.documentElement.classList.remove('tb-hover-open'); }
+    }, 220);
+  }
+  function deckTopBarApply(mode) {
+    const m = mode === 'hover' ? 'hover' : 'always';
+    try { localStorage.setItem(TOPBAR_MODE_KEY, m); } catch (_e) {}
+    const hoverMode = m === 'hover';
+    document.documentElement.classList.toggle('tb-auto-hide', hoverMode);
+    if (!hoverMode) {
+      clearTimeout(tbHoverTimer);
+      document.documentElement.classList.remove('tb-hover-open');
+    } else {
+      let zone = document.getElementById('deckTbHoverZone');
+      if (!zone) {
+        zone = document.createElement('div');
+        zone.id = 'deckTbHoverZone';
+        zone.setAttribute('aria-hidden', 'true');
+        zone.addEventListener('mouseenter', () => deckTopBarReveal(true));
+        document.body.appendChild(zone);
+      }
+    }
+    const sel = document.getElementById('setTopBarMode');
+    if (sel && sel.value !== m) sel.value = m;
+    return m;
+  }
+  function deckTopBarWireHover(bar) {
+    if (!bar || bar._tbHoverWired) return;
+    bar._tbHoverWired = true;
+    bar.addEventListener('mouseenter', () => { if (deckTopBarModeGet() === 'hover') deckTopBarReveal(true); });
+    bar.addEventListener('mouseleave', () => { if (deckTopBarModeGet() === 'hover') deckTopBarReveal(false); });
+    bar.addEventListener('focusin', () => { if (deckTopBarModeGet() === 'hover') deckTopBarReveal(true); });
+    bar.addEventListener('focusout', () => { if (deckTopBarModeGet() === 'hover') deckTopBarReveal(false); });
+  }
   try {
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { try { deckTbBuild(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('144-titlebar:77', e); } });
-    else deckTbBuild();
+    const initTopBarSetting = () => {
+      const bar = document.getElementById('deckTitlebar');
+      if (bar) deckTopBarWireHover(bar);
+      deckTopBarApply(deckTopBarModeGet());
+      const sel = document.getElementById('setTopBarMode');
+      if (sel && !sel._tbWired) {
+        sel._tbWired = true;
+        sel.value = deckTopBarModeGet();
+        sel.addEventListener('change', () => deckTopBarApply(sel.value));
+      }
+      const sbtn = document.getElementById('settingsBtn');
+      if (sbtn) sbtn.addEventListener('click', () => { const s = document.getElementById('setTopBarMode'); if (s) s.value = deckTopBarModeGet(); });
+      const ssave = document.getElementById('settingsSave');
+      if (ssave && typeof deckSettingsOnCommit === 'function') deckSettingsOnCommit(ssave, () => { const s = document.getElementById('setTopBarMode'); if (s) deckTopBarApply(s.value); });
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { try { deckTbBuild(); initTopBarSetting(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('144-titlebar:77', e); } });
+    else { deckTbBuild(); initTopBarSetting(); }
   } catch (e) { if (typeof deckWarn === 'function') deckWarn('144-titlebar:79', e); }
   try {
     Object.assign(window.__deck25, {
       titlebar: () => !!document.getElementById('deckTitlebar'),
-      titlebarMax: () => { try { return document.body.classList.contains('tb-maxed'); } catch (e) { return false; } }
+      titlebarMax: () => { try { return document.body.classList.contains('tb-maxed'); } catch (e) { return false; } },
+      topBarMode: (v) => v !== undefined ? deckTopBarApply(v) : deckTopBarModeGet()
     });
   } catch (e) { if (typeof deckWarn === 'function') deckWarn('144-titlebar:85', e); }

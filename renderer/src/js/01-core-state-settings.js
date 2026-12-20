@@ -287,26 +287,90 @@
     updateBtn.addEventListener('click', runUpdateCheck);
     tip(updateBtn, 'Check for Deck updates');
   }
-  if (window.deck && window.deck.onUpdateStatus) {
-    window.deck.onUpdateStatus((s) => {
-      if (!s) return;
-      if (s.state === 'checking') errorLine.textContent = 'Checking for updates…';
-      else if (s.state === 'available') {
-        errorLine.textContent = 'Update v' + (s.version || '?') + ' available — click “Check for updates” to download & install.';
-        if (updateBtn && !updateReady) setUpdateBtnLabel('Download update v' + (s.version || ''), 'download');
-      } else if (s.state === 'downloading') {
-        const pct = typeof s.percent === 'number' ? ' (' + s.percent + '%)' : '';
-        errorLine.textContent = 'Downloading update v' + (s.version || '?') + pct + '…';
-        if (updateBtn && !updateReady) setUpdateBtnLabel('Downloading' + pct + '…', 'download');
-      } else if (s.state === 'downloaded') {
-        updateReady = true;
-        updateReadyVersion = s.version || '';
-        errorLine.textContent = 'Update v' + (s.version || '') + ' verified & ready — click to install and restart.';
-        if (updateBtn) setUpdateBtnLabel('Restart to install v' + (s.version || ''), 'refresh');
-        confirmAndInstallUpdate(updateReadyVersion).catch(() => {});
-      } else if (s.state === 'error') errorLine.textContent = 'Update error: ' + (s.message || 'unknown');
-    });
+  let updateDownloadStarted = false;
+  function setUpdateProgressCircle(pct, version, active) {
+    try {
+      let el = document.getElementById('updateProgressRing');
+      if (!active) {
+        if (el) el.remove();
+        return;
+      }
+      if (!el) {
+        el = document.createElement('button');
+        el.id = 'updateProgressRing';
+        el.type = 'button';
+        el.className = 'upd-ring';
+        el.setAttribute('data-no-action-icon', '');
+        el.innerHTML = '<span class="upd-ring-disc" aria-hidden="true"></span><span class="upd-ring-tip" role="tooltip"></span>';
+        el.addEventListener('click', () => { try { runUpdateCheck(); } catch (_e) {} });
+        const moreWrap = document.querySelector('.header-actions .more-wrap');
+        const hdrActs = document.querySelector('.header-actions');
+        if (moreWrap && moreWrap.parentNode) moreWrap.parentNode.insertBefore(el, moreWrap);
+        else if (hdrActs) hdrActs.appendChild(el);
+        else document.body.appendChild(el);
+      }
+      const clamped = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+      const disc = el.querySelector('.upd-ring-disc');
+      const tipEl = el.querySelector('.upd-ring-tip');
+      if (disc) disc.style.setProperty('--upd-pct', String(clamped));
+      const label = 'Updating' + (version ? ' v' + version : '') + ' · ' + clamped + '%';
+      if (tipEl) tipEl.textContent = clamped + '%';
+      el.title = label;
+      el.setAttribute('aria-label', label);
+      el.dataset.percent = String(clamped);
+    } catch (_e) {}
   }
+  function handleUpdateStatus(s) {
+    if (!s) return;
+    if (s.state === 'checking') {
+      updateDownloadStarted = false;
+      setUpdateProgressCircle(0, '', false);
+      errorLine.textContent = 'Checking for updates…';
+    } else if (s.state === 'available') {
+      updateDownloadStarted = false;
+      setUpdateProgressCircle(0, '', false);
+      errorLine.textContent = 'Update v' + (s.version || '?') + ' available — click “Check for updates” to download & install.';
+      if (updateBtn && !updateReady) setUpdateBtnLabel('Download update v' + (s.version || ''), 'download');
+    } else if (s.state === 'downloading') {
+      const hasPct = typeof s.percent === 'number' && Number.isFinite(s.percent);
+      const pctNum = hasPct ? Math.max(0, Math.min(100, Math.round(s.percent))) : 0;
+      const pctText = hasPct ? ' (' + pctNum + '%)' : '';
+      setUpdateProgressCircle(pctNum, s.version || '', true);
+      if (updateBtn && !updateReady) {
+        const hoverLabel = 'Downloading update' + (s.version ? ' v' + s.version : '') + pctText + '…';
+        updateBtn.title = hoverLabel;
+        updateBtn.setAttribute('aria-label', hoverLabel);
+        document.querySelectorAll('[data-pin-for="updateBtn"]').forEach((p) => {
+          p.title = hoverLabel;
+          p.setAttribute('aria-label', hoverLabel);
+        });
+      }
+      if (!updateDownloadStarted) {
+        updateDownloadStarted = true;
+        errorLine.textContent = 'Downloading update v' + (s.version || '?') + '…';
+      }
+    } else if (s.state === 'downloaded') {
+      updateDownloadStarted = false;
+      setUpdateProgressCircle(100, s.version || '', false);
+      updateReady = true;
+      updateReadyVersion = s.version || '';
+      errorLine.textContent = 'Update v' + (s.version || '') + ' verified & ready — click to install and restart.';
+      if (updateBtn) setUpdateBtnLabel('Restart to install v' + (s.version || ''), 'refresh');
+      confirmAndInstallUpdate(updateReadyVersion).catch(() => {});
+    } else if (s.state === 'error') {
+      updateDownloadStarted = false;
+      setUpdateProgressCircle(0, '', false);
+      errorLine.textContent = 'Update error: ' + (s.message || 'unknown');
+    }
+  }
+  if (window.deck && window.deck.onUpdateStatus) {
+    window.deck.onUpdateStatus(handleUpdateStatus);
+  }
+  try {
+    Object.assign(window.__deck25 || (window.__deck25 = {}), {
+      updateStatus: handleUpdateStatus
+    });
+  } catch (_e) {}
 
   // Live watcher: notify on off→on transitions for favorites (any check path),
   // and keep the tray tooltip fresh. Interval-based so every updater benefits.

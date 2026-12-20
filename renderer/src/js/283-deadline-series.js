@@ -146,52 +146,13 @@
   function deckDeadlinePaintQueue() {
     try {
       const est = document.querySelector('.fx-queue-estimate');
-      if (est && !est.querySelector('.fx-deadline-btn')) {
-        const btn = fxButton('Deadline…', () => deckDeadlineOpen());
-        btn.classList.add('fx-deadline-btn');
-        if (!document.getElementById('fxDeadlineBtn')) btn.id = 'fxDeadlineBtn';
-        est.append(btn);
-      }
-      const plan = deckDeadlinePlan();
-      let pill = est && est.querySelector('.queue-deadline-pill');
-      if (!plan.enabled) {
-        if (pill) pill.remove();
-        document.querySelectorAll('#queueList .queue-item').forEach(row => {
-          row.classList.remove('queue-deadline-fit', 'queue-after-deadline');
-          row.querySelector('.queue-deadline-tag')?.remove();
-        });
-        return;
-      }
       if (est) {
-        if (!pill) { pill = document.createElement('span'); pill.className = 'queue-deadline-pill'; est.append(pill); }
-        const clk = new Date(plan.deadlineAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-        let summary = 'Deadline ' + clk + ' · ';
-        if (plan.lastFittingChapter) summary += 'Fits through #' + (plan.lastFittingChapter.itemIndex + 1) + ' ch. "' + plan.lastFittingChapter.title.slice(0, 26) + '"';
-        else if (plan.lastFullItemIndex >= 0) summary += 'Fits through #' + (plan.lastFullItemIndex + 1) + ' (' + plan.fitsCount + ' item' + (plan.fitsCount === 1 ? '' : 's') + ')';
-        else summary += 'Current item exceeds deadline';
-        if (plan.stopAtBoundary) summary += ' · stops';
-        if (pill.textContent !== summary) pill.textContent = summary;
+        est.querySelector('.fx-deadline-btn')?.remove();
+        est.querySelector('.queue-deadline-pill')?.remove();
       }
-      const rows = document.querySelectorAll('#queueList .queue-item');
-      rows.forEach((row, idx) => {
+      document.querySelectorAll('#queueList .queue-item').forEach(row => {
         row.classList.remove('queue-deadline-fit', 'queue-after-deadline');
-        let tag = row.querySelector('.queue-deadline-tag');
-        const isFinalItem = idx === plan.lastFullItemIndex && !plan.lastFittingChapter;
-        const isChapterFit = plan.lastFittingChapter && idx === plan.lastFittingChapter.itemIndex;
-        const after = (plan.lastFittingChapter ? idx > plan.lastFittingChapter.itemIndex : (plan.lastFullItemIndex >= 0 ? idx > plan.lastFullItemIndex : idx >= plan.startIndex));
-        if (isFinalItem || isChapterFit) {
-          row.classList.add('queue-deadline-fit');
-          if (!tag) { tag = document.createElement('span'); tag.className = 'queue-deadline-tag is-boundary'; (row.querySelector('.q-label') || row).append(tag); }
-          tag.className = 'queue-deadline-tag is-boundary';
-          tag.textContent = isChapterFit ? ('Fits through: ' + plan.lastFittingChapter.title.slice(0, 28)) : ('Final item before ' + plan.clockText);
-        } else if (after) {
-          row.classList.add('queue-after-deadline');
-          if (!tag) { tag = document.createElement('span'); tag.className = 'queue-deadline-tag'; (row.querySelector('.q-label') || row).append(tag); }
-          tag.className = 'queue-deadline-tag';
-          tag.textContent = 'After deadline';
-        } else if (tag) {
-          tag.remove();
-        }
+        row.querySelector('.queue-deadline-tag')?.remove();
       });
     } catch (_e) { deckDebugCatch('283-deadline-series', _e); }
   }

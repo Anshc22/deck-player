@@ -9,28 +9,37 @@
   }
   // More menu, header, queue tools and Settings sections get icons.
   const DECK_MENU_ICONS = {
-    syncToggle: 'sync', queueToggleBtn: 'folder', playQueueOpenBtn: 'queue', syncSeekBtn: 'sync', recordSlotBtn: 'record', clipBufferBtn: 'scissors',
-    clipSaveBtn: 'save', screenshotBtn: 'camera', recMarkerBtn: 'bookmark', recMarkersBtn: 'bookmark', videoMarkerAddBtn: 'bookmark', videoMarkersBtn: 'bookmark', recAudioBtn: 'mic',
-    recSchedBtn: 'calendar', relatedBtn: 'sparkles', wlAddBtn: 'clock', chatAllToggle: 'chat', detachChatBtn: 'window',
-    smartLiveBtn: 'zap', queueLiveBtn: 'queue', vodBrowserBtn: 'film', pipBtn: 'pip',
+    syncToggle: 'sync', queueToggleBtn: 'folder', playQueueOpenBtn: 'queue', syncSeekBtn: 'syncSeek', recordSlotBtn: 'record', clipBufferBtn: 'scissors',
+    clipSaveBtn: 'save', screenshotBtn: 'camera', recMarkerBtn: 'flagPlus', recMarkersBtn: 'flag', videoMarkerAddBtn: 'bookmarkPlus', videoMarkersBtn: 'bookmark', recAudioBtn: 'mic',
+    recSchedBtn: 'calendar', relatedBtn: 'upNext', wlAddBtn: 'clock', wlImportBtn: 'clockImport', chatAllToggle: 'chatTabs', detachChatBtn: 'window',
+    smartLiveBtn: 'zap', queueLiveBtn: 'queueLive', vodBrowserBtn: 'film', pipBtn: 'pip',
     fullscreenSlotBtn: 'maximize', spotifyLoginBtn: 'login', spotifyLogoutBtn: 'logout', spRemoteToggle: 'music',
-    miniToggle: 'minimize', theaterBtn: 'monitor', historyBtn: 'chart', updateBtn: 'refresh', playlistsBtn: 'playlist',
-    layoutToggle: 'layout', mixerToggle: 'mixer', focusToggle: 'focus', chatToggle: 'chat', chatAllToggle: 'layout', settingsBtn: 'gear', pinToggle: 'pin', moreBtn: 'more',
-    queueAddBtn: 'plus', queueClearBtn: 'trash', queueToolsBtn: 'more', favAddBtn: 'star', pasteBtn: 'copy',
+    miniToggle: 'minimize', theaterBtn: 'theater', historyBtn: 'chart', updateBtn: 'refresh', playlistsBtn: 'playlist',
+    layoutToggle: 'layout', mixerToggle: 'mixer', focusToggle: 'focus', chatToggle: 'chat', settingsBtn: 'gear', pinToggle: 'pin', moreBtn: 'more',
+    queueAddBtn: 'plus', queueClearBtn: 'trash', queueToolsBtn: 'queueTools', favAddBtn: 'star', pasteBtn: 'copy',
     resumeAllBtn: 'play', sleepBtn: 'moon', audioOnlyToggle: 'headphones', wallBtn: 'grid', controlBtn: 'monitor',
-    commandsBtn: 'text', shortcutsBtn: 'keyboard', slotTheaterBtn: 'focus', gridHandlesBtn: 'layout', gridResetBtn: 'grid',
-    pipChatBtn: 'chat', pipAllBtn: 'pip', pipFollowBtn: 'sync', pipCloseBtn: 'x', historySearchBtn: 'history',
-    lfDlBtn: 'download', podBtn: 'headphones', wdBtn: 'monitor', comBtn: 'mic', cbBtn: 'scissors', wallBtn2: 'grid',
-    lfContBtn: 'shield', pfDiagBtn: 'copy', pfDiagDlBtn: 'save', pfTqBtn: 'shield', catBtn: 'grid', lgBtn: 'text',
-    ewBtn: 'sparkles', hlHiBtn: 'zap', mnBtn: 'bell', evBtn: 'calendar', obsBtn: 'record', lfPrivBtn: 'eye',
-    adHistBtn: 'history', dvrBtn: 'clock', hlBtn: 'database', msBtn: 'wifi', tgBtn: 'bookmark', lfOffBtn: 'download',
-    prfBtn: 'clock', tnBtn: 'edit',
-    cdBtn: 'star', kcBtn: 'scissors', esBtn: 'zap', dggBtn: 'chat', dggBsBtn: 'grid',
-    aiMenuChapters: 'sparkles', aiMenuRecap: 'sparkles', aiMenuSetup: 'gear', aiMenuSearch: 'search', aiMenuTranscript: 'text', relatedRefresh: 'refresh',
-    homeFeedBtn: 'sparkles', ytPlImportBtn: 'playlist', trSearchBtn: 'text', shareTsBtn: 'share',
-    storeBtn: 'database', safeBtn: 'shield', cfgResetBtn: 'refresh',
-    lyrBtn: 'music', podMemBtn: 'save', recBufBtn: 'clock', mtRecBtn: 'mic',
-    netHealthBtn: 'wifi', memoryBtn: 'chart'
+    commandsBtn: 'terminal', shortcutsBtn: 'keyboard', slotTheaterBtn: 'slotExpand', gridHandlesBtn: 'dragHandles', gridResetBtn: 'gridReset',
+    pipChatBtn: 'pipChat', pipAllBtn: 'pipAll', pipFollowBtn: 'pipFollow', pipCloseBtn: 'pipClose', historySearchBtn: 'history',
+    lfDlBtn: 'download', podBtn: 'podcast', wdBtn: 'multiWindow', comBtn: 'headsetMic', cbBtn: 'topClips', wallBtn2: 'liveWall',
+    lfContBtn: 'containerBox', pfDiagBtn: 'copy', pfDiagDlBtn: 'bundleSave', pfTqBtn: 'quarantine', catBtn: 'category', lgBtn: 'chatLog',
+    ewBtn: 'emoteWall', hlHiBtn: 'spikeWave', mnBtn: 'bell', evBtn: 'upcomingEvent', obsBtn: 'obsAperture', lfPrivBtn: 'eye',
+    adHistBtn: 'adHistory', dvrBtn: 'rewindLive', hlBtn: 'libraryHealth', msBtn: 'mediaSources', tgBtn: 'tag', lfOffBtn: 'offlineTray',
+    prfBtn: 'mapPin', tnBtn: 'noteTime',
+    cdBtn: 'star', kcBtn: 'kickClip', esBtn: 'trophy', dggBtn: 'chatRoom', dggBsBtn: 'bigscreen',
+    aiMenuChapters: 'chapters', aiMenuRecap: 'recap', aiMenuSetup: 'aiKey', aiMenuSearch: 'aiSearch', aiMenuTranscript: 'text', relatedRefresh: 'refresh',
+    homeFeedBtn: 'homeFeed', ytPlImportBtn: 'playlistImport', trSearchBtn: 'docSearch', localTranscriptsBtn: 'subDoc', shareTsBtn: 'share',
+    storeBtn: 'database', safeBtn: 'shield', cfgResetBtn: 'factoryReset',
+    lyrBtn: 'lyrics', podMemBtn: 'podMemory', recBufBtn: 'replayBuffer', mtRecBtn: 'multiTrack',
+    netHealthBtn: 'wifi', memoryBtn: 'chip',
+    blueskyFeedToggle: 'butterfly', redditFeedToggle: 'reddit', liveSchedBtn: 'liveSchedule',
+    torrentBrowserBtn: 'magnet', websiteOpenBtn: 'browserTab', switchDisplayBtn: 'displaySwap',
+    aiUsageBtn: 'aiGauge', duDiagnosticsBtn: 'diagnostics', deckErrorsBtn: 'errorLog', scrobbleBtn: 'scrobble',
+    hdrCustomizeBtn: 'slidersHdr', setxHistoryBtn: 'settingsHistory', resMeterBtn: 'meter', resHeavyBtn: 'suspendSlot',
+    curatorBtn: 'wand', chanHealthBtn: 'heartbeat', vfeedBtn: 'verticalFeed',
+    latPanelBtn: 'latencyGauge', grpPanelBtn: 'link', afToggleBtn: 'audioFocus',
+    slotDockMenu_queue: 'dockLibrary', slotDockMenu_related: 'dockRelated', slotDockMenu_chat: 'dockChat',
+    slotDockMenu_xfeed: 'dockFeed', slotDockMenu_move: 'dockSwap', emptyHomeToggle: 'homeShelf',
+    rememberWindowBtn: 'windowAnchor'
   };
   const DECK_SECTION_ICONS = {
     'general': 'gear', 'playback': 'play', 'updates': 'refresh', 'screenshots': 'camera', 'automation': 'zap', 'playback speed': 'play',
@@ -41,10 +50,10 @@
     'ads': 'volume', 'subtitles': 'captions', 'streams': 'wifi', 'accounts': 'login', 'keyboard': 'keyboard', 'chat': 'chat', 'audio': 'headphones'
   };
   const DECK_MENU_GROUP_ICONS = {
-    'playback': 'play', 'recording & capture': 'record', 'chat & live': 'chat',
+    'pinned': 'pin', 'playback': 'play', 'recording & capture': 'record', 'chat & live': 'chat',
     'view & windows': 'layout', 'view & slots': 'layout', 'view': 'layout', 'windows': 'window',
     'picture-in-picture': 'pip', 'ai': 'sparkles', 'library': 'playlist', 'discover': 'globe',
-    'spotify': 'music', 'tools & app': 'gear', 'app & data': 'gear', 'app & help': 'gear',
+    'spotify': 'music', 'tools & app': 'wrench', 'app & data': 'wrench', 'app & help': 'wrench',
     'slot': 'monitor', 'notes': 'text', 'sources & events': 'wifi', 'automation': 'zap',
     'more commands': 'more'
   };
@@ -55,6 +64,8 @@
       Object.keys(DECK_MENU_ICONS).forEach((id) => {
         const b = document.getElementById(id);
         if (!b || b.querySelector(':scope > .dk-ic')) return;
+        const stale = b.querySelector(':scope > svg.action-ic');
+        if (stale) stale.remove();
         b.insertAdjacentHTML('afterbegin', deckIcon(DECK_MENU_ICONS[id]));
         b.classList.add('has-ic');
       });
@@ -64,7 +75,13 @@
       document.querySelectorAll('#moreMenu button[id], .header-actions button, .queue-tools-pop button').forEach((b) => {
         try {
           if (!b || b.querySelector(':scope > .dk-ic')) return;
-          const ic = (typeof deckMpIconFor === 'function') ? deckMpIconFor(b.textContent) : 'zap';
+          const lbl = String(b.textContent || '').trim().toLowerCase();
+          let ic = '';
+          if (/^a[–-]z$/.test(lbl)) ic = 'azSort';
+          else if (lbl.startsWith('when channels go live')) ic = 'liveSchedule';
+          else if (lbl.startsWith('chat layout:')) ic = 'chatTabs';
+          else if (lbl.startsWith('customize header')) ic = 'slidersHdr';
+          else ic = (typeof deckMpIconFor === 'function') ? deckMpIconFor(b.textContent) : 'zap';
           if (!ic) return;
           b.insertAdjacentHTML('afterbegin', deckIcon(ic));
           b.classList.add('has-ic');
@@ -72,7 +89,7 @@
       });
       document.querySelectorAll('#moreMenu .menu-group-label').forEach((g) => {
         if (!g || g.querySelector(':scope > .dk-ic')) return;
-        const t = g.textContent.trim().toLowerCase();
+        const t = g.textContent.replace(/\d+\s*$/, '').trim().toLowerCase();
         const ic = DECK_MENU_GROUP_ICONS[t] || DECK_SECTION_ICONS[t] || (typeof deckMpIconFor === 'function' ? deckMpIconFor(t) : '') || 'more';
         if (ic) g.insertAdjacentHTML('afterbegin', deckIcon(ic));
       });

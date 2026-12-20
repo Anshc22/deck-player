@@ -300,7 +300,7 @@
     add('slotDockMenu_chat', 'Dock Chat between slots', 'Show chat in a column between the stream slots', () => dockToggle('chat'), 'View');
     add('slotDockMenu_xfeed', 'Dock X feed between slots', 'Show X feed independently in a column between the stream slots', () => dockToggle('xfeed'), 'View');
     add('slotDockMenu_move', 'Move slot dock to next gap', 'With 3+ slot columns, step the docked panels to the next gap between columns', () => dockMove(1), 'View');
-    Object.assign(DECK_MENU_ICONS, { slotDockMenu_queue: 'layout', slotDockMenu_related: 'layout', slotDockMenu_chat: 'layout', slotDockMenu_xfeed: 'layout', slotDockMenu_move: 'layout' });
+    Object.assign(DECK_MENU_ICONS, { slotDockMenu_queue: 'dockLibrary', slotDockMenu_related: 'dockRelated', slotDockMenu_chat: 'dockChat', slotDockMenu_xfeed: 'dockFeed', slotDockMenu_move: 'dockSwap' });
     dockSyncButtons();
   } catch (e) { if (typeof deckWarn === 'function') deckWarn('179-slot-dock:317', e); }
   try {
