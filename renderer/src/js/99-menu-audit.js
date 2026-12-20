@@ -339,9 +339,11 @@
         const hit = el.querySelector(MODAL_SEL + ', ' + HEAD_SEL);
         if (hit) pending.add(modalOf(hit) || hit.parentElement || hit);
       };
+      const SKIP_LIST_SEL = '.vb-grid, .vb-pager, .vb-picks, .vb-live, .vb-results, #queueList, #favChips, #chips, .dk-home';
       new MutationObserver((muts) => {
         for (const m of muts) {
           const t = m.target && (m.target.nodeType === 1 ? m.target : m.target.parentElement);
+          if (t && t.closest && t.closest(SKIP_LIST_SEL)) continue;
           if (t) queueKnown(t);
           for (const n of m.addedNodes || []) queueAdded(n);
         }

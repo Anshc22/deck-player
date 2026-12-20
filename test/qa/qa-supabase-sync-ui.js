@@ -277,21 +277,25 @@ function startMockSupabaseServer() {
       }, now);
       await page.evaluate(() => window.__deck25.cloudSync.syncNow({ force: false }));
 
-      // Concurrently: local device adds vidLocal3333, while remote device removed vidDrop2222 AND watched vidKeep1111 to 65%
+      // Concurrently: local device edits library at (now - 5000) + has a local disk file,
+      // while remote device has a NEWER library state at (now) AND watched vidKeep1111 to 65%.
       await page.evaluate((ts) => {
         const cur = JSON.parse(localStorage.getItem('deck_yt_queue_v1'));
-        cur.items.push({ url: 'https://www.youtube.com/watch?v=vidLocal333', label: 'Added Locally', kind: 'youtube', addedAt: ts - 5000 });
+        cur.items.push({ url: 'https://www.youtube.com/watch?v=vidLocal333', label: 'Older Local Edit', kind: 'youtube', addedAt: ts - 5000 });
+        cur.items.push({ url: 'file:///C:/Videos/local-only.mp4', label: 'Local Disk File', kind: 'local' });
+        cur.updatedAt = ts - 5000;
         localStorage.setItem('deck_yt_queue_v1', JSON.stringify(cur));
         window.dispatchEvent(new StorageEvent('storage', { key: 'deck_yt_queue_v1' }));
       }, now);
       const libRow = mock.itemsByUser.get('ui-user').get('library');
       const remoteLibDel = {
         deck_yt_queue_v1: JSON.stringify({
-          items: [{ url: 'https://www.youtube.com/watch?v=vidKeep1111', label: 'Keep Video', kind: 'youtube', addedAt: now - 60000 }],
-          index: 0
-        }),
-        deck_cs_del_library_v1: JSON.stringify({
-          'https://www.youtube.com/watch?v=vidDrop2222': now - 10000
+          items: [
+            { url: 'https://www.youtube.com/watch?v=vidKeep1111', label: 'Keep Video', kind: 'youtube', addedAt: now - 60000 },
+            { url: 'https://www.youtube.com/watch?v=vidRemote444', label: 'Newest Remote Item', kind: 'youtube', addedAt: now }
+          ],
+          index: 0,
+          updatedAt: now
         })
       };
       const encLib = sb.encryptPayload(remoteLibDel, keyBuf);
@@ -303,7 +307,7 @@ function startMockSupabaseServer() {
         ciphertext: encLib.ciphertext,
         byte_size: encLib.byteSize,
         updated_by: 'laptop-3050',
-        updated_at: new Date().toISOString()
+        updated_at: new Date(now).toISOString()
       });
 
       const histRow = mock.itemsByUser.get('ui-user').get('history');
@@ -324,7 +328,7 @@ function startMockSupabaseServer() {
         updated_at: new Date().toISOString()
       });
 
-      const syncRes = await page.evaluate(() => window.__deck25.cloudSync.syncNow({ force: false }));
+      await page.evaluate(() => window.__deck25.cloudSync.syncNow({ force: false }));
 
       const res = await page.evaluate(() => {
         const items = JSON.parse(localStorage.getItem('deck_yt_queue_v1') || '{"items":[]}').items;
@@ -335,10 +339,59 @@ function startMockSupabaseServer() {
           watchedPct: watched && watched.dur ? Math.round((watched.max / watched.dur) * 100) : 0
         };
       });
-      assert.equal(res.urls.includes('https://www.youtube.com/watch?v=vidDrop2222'), false, 'deleted library item must NOT resurrect during conflict merge');
-      assert.equal(res.urls.includes('https://www.youtube.com/watch?v=vidKeep1111'), true, 'kept library item must remain');
-      assert.equal(res.urls.includes('https://www.youtube.com/watch?v=vidLocal333'), true, 'concurrently added local item must remain');
+      assert.deepEqual(
+        res.urls.filter(u => !u.startsWith('file:')),
+        ['https://www.youtube.com/watch?v=vidKeep1111', 'https://www.youtube.com/watch?v=vidRemote444'],
+        'newer remote library state must become the exact online item list (no resurrection of older local items)'
+      );
+      assert.equal(res.urls.includes('file:///C:/Videos/local-only.mp4'), true, 'per-device local disk file must still be preserved');
       assert.equal(res.watchedPct, 65, 'remote watched % (65%) must merge over stale local 10%');
+
+      // Reverse direction: local device updates library MORE RECENTLY (now + 10000) while remote has an older conflicting edit (now + 2000)
+      const libRow2 = mock.itemsByUser.get('ui-user').get('library');
+      const staleRemoteLib = {
+        deck_yt_queue_v1: JSON.stringify({
+          items: [{ url: 'https://www.youtube.com/watch?v=vidStale666', label: 'Stale Remote', kind: 'youtube', addedAt: now + 2000 }],
+          index: 0,
+          updatedAt: now + 2000
+        })
+      };
+      const encStale = sb.encryptPayload(staleRemoteLib, keyBuf);
+      mock.itemsByUser.get('ui-user').set('library', {
+        user_id: 'ui-user',
+        bucket: 'library',
+        revision: (libRow2.revision || 1) + 1,
+        content_hash: crypto.createHash('sha256').update(JSON.stringify(staleRemoteLib)).digest('hex'),
+        ciphertext: encStale.ciphertext,
+        byte_size: encStale.byteSize,
+        updated_by: 'laptop-3050',
+        updated_at: new Date(now + 2000).toISOString()
+      });
+      await page.evaluate((ts) => {
+        localStorage.setItem('deck_yt_queue_v1', JSON.stringify({
+          items: [
+            { url: 'https://www.youtube.com/watch?v=vidRemote444', label: 'Newest Remote Item', kind: 'youtube', addedAt: ts },
+            { url: 'https://www.youtube.com/watch?v=vidNewest555', label: 'Newest Local Item', kind: 'youtube', addedAt: ts + 10000 }
+          ],
+          index: 0,
+          updatedAt: ts + 10000
+        }));
+        window.dispatchEvent(new StorageEvent('storage', { key: 'deck_yt_queue_v1' }));
+      }, now);
+      await page.evaluate(() => window.__deck25.cloudSync.syncNow({ force: false }));
+      const localAfterNewer = await page.evaluate(() => JSON.parse(localStorage.getItem('deck_yt_queue_v1') || '{"items":[]}').items.map(x => x.url));
+      assert.deepEqual(
+        localAfterNewer,
+        ['https://www.youtube.com/watch?v=vidRemote444', 'https://www.youtube.com/watch?v=vidNewest555'],
+        'newer local library state must win over older remote conflict'
+      );
+      const serverLibAfter = sb.decryptPayload(mock.itemsByUser.get('ui-user').get('library').ciphertext, keyBuf);
+      const serverUrls = JSON.parse(serverLibAfter.deck_yt_queue_v1).items.map(x => x.url);
+      assert.deepEqual(
+        serverUrls,
+        ['https://www.youtube.com/watch?v=vidRemote444', 'https://www.youtube.com/watch?v=vidNewest555'],
+        'server library bucket must be pushed with the newer local state so all other devices converge'
+      );
     });
 
     await check('Default speed settings and playback prefs sync live into Settings DOM without clobbering', async () => {

@@ -151,6 +151,8 @@ contextBridge.exposeInMainWorld('deck', {
   onOpenLocalFiles: (cb) => { ipcRenderer.on('open-local-files', (_e, d) => { try { cb(d); } catch (_) {} }); },
   containerCookies: (p) => ipcRenderer.invoke('container-cookies', p || null),
   containerLogin: (p) => ipcRenderer.invoke('container-login', p || null),
+  ytBrowserAuthStatus: () => ipcRenderer.invoke('yt-browser-auth-status'),
+  ytBrowserLogin: () => ipcRenderer.invoke('yt-browser-login'),
   dlStart: (p) => ipcRenderer.invoke('dl-start', p || null),
   dlProgress: () => ipcRenderer.invoke('dl-progress'),
   dlCancel: (id) => ipcRenderer.invoke('dl-cancel', id),

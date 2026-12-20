@@ -411,7 +411,9 @@
     try { avatarMap = JSON.parse(localStorage.getItem(AVATAR_MAP_KEY) || '{}') || {}; } catch (e) { avatarMap = {}; }
     return avatarMap;
   }
-  function saveAvatarMap() {
+  let avatarMapSaveTimer = 0, avatarMapSaveDirty = false;
+  function saveAvatarMapNow() {
+    avatarMapSaveDirty = false;
     try {
       const map = avatarEnsureMap(), ks = Object.keys(map);
       // Persist favorites, recent, queue and watch-later portraits with priority
@@ -434,6 +436,18 @@
       localStorage.setItem(AVATAR_MAP_KEY, JSON.stringify(saved));
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('26-canonical-sync-search-audio-icons:406', e); }
   }
+  function saveAvatarMap() {
+    avatarMapSaveDirty = true;
+    if (avatarMapSaveTimer) return;
+    avatarMapSaveTimer = setTimeout(() => {
+      avatarMapSaveTimer = 0;
+      if (avatarMapSaveDirty) saveAvatarMapNow();
+    }, 1500);
+  }
+  window.addEventListener('pagehide', () => {
+    if (avatarMapSaveTimer) { clearTimeout(avatarMapSaveTimer); avatarMapSaveTimer = 0; }
+    if (avatarMapSaveDirty) saveAvatarMapNow();
+  });
   const avatarStaleTried = {};
   function avatarCacheGet(url) {
     try {

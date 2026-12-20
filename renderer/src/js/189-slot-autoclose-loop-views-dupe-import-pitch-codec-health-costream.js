@@ -382,7 +382,7 @@
       const list = document.getElementById('queueList');
       if (!list) return;
       const view = deck189CurrentFilter('queue');
-      const rows = list.querySelectorAll(':scope > .queue-item');
+      const rows = (typeof DeckWindowedList !== 'undefined' ? DeckWindowedList.children(list) : Array.from(list.children)).filter(el => el && el.matches && el.matches('.queue-item'));
       rows.forEach((row, domIdx) => {
         try {
           // DOM order matches ytQueue order (grouping uses CSS order only).
@@ -443,12 +443,14 @@
   function deck189HideEmptyGroups(list) {
     try {
       // Group headers inserted by list-grouping: hide ones with no visible rows.
-      const headers = list.querySelectorAll(':scope > .lg-head');
+      const headers = (typeof DeckWindowedList !== 'undefined' ? DeckWindowedList.children(list) : Array.from(list.children)).filter(el => el && el.matches && el.matches('.lg-head'));
+      const hasRow = row => row && (typeof DeckWindowedList !== 'undefined' ? DeckWindowedList.contains(row) : row.isConnected);
       headers.forEach((h) => {
         try {
           // Headers follow CSS order, not DOM order; roots may contain several
-          // nested headers. Collapsing must not count as filtering an item out.
-          const rows=h._lgItems||[],visible=rows.filter(row=>row.isConnected&&row.style.display!=='none'&&!row.classList.contains('q-search-hide'));
+          // nested headers. Collapsing or list windowing must not count as
+          // filtering an item out.
+          const rows=h._lgItems||[],visible=rows.filter(row=>hasRow(row)&&row.style.display!=='none'&&!row.classList.contains('q-search-hide'));
           h.style.display = visible.length ? '' : 'none';
           const count=h.querySelector('.lg-count');if(count)count.textContent=String(visible.length);
         } catch (e) { if (typeof deckWarn === 'function') deckWarn('189-slot-autoclose-loop-views-dupe-import-pitch-codec-health-costream:455', e); }

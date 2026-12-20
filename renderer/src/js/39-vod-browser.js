@@ -129,10 +129,18 @@
   }
   function vbSeen() { try { return JSON.parse(localStorage.getItem(VB_SEEN_KEY) || '{}') || {}; } catch (e) { return {}; } }
   function vbKey() { return deckVB.platform + ':' + String(deckVB.channel).toLowerCase(); }
+  let vbScrollRaf = 0;
   function vbGridScrollTop(){
-    const grid=deckVB.el?.querySelector('.vb-grid'),body=deckVB.el?.querySelector('.vb-content');
-    if(body&&grid)body.scrollTop+=grid.getBoundingClientRect().top-body.getBoundingClientRect().top;
-    else if(grid)grid.scrollTop=0;
+    if(vbScrollRaf)cancelAnimationFrame(vbScrollRaf);
+    vbScrollRaf=requestAnimationFrame(()=>{
+      vbScrollRaf=0;
+      const grid=deckVB.el?.querySelector('.vb-grid'),body=deckVB.el?.querySelector('.vb-content');
+      if(body&&grid){
+        if(body.scrollTop<=0)return;
+        const delta=grid.getBoundingClientRect().top-body.getBoundingClientRect().top;
+        if(delta<0)body.scrollTop+=delta;
+      } else if(grid&&grid.scrollTop>0)grid.scrollTop=0;
+    });
   }
   function vbMarkVisited() {
     try {
@@ -308,7 +316,23 @@
     if (deckVB.fetchingGen === gen) deckVB.fetchingGen = null;
     vbRender();
   }
+  let vbVisCache = null;
+  let vbWatchVer = 0;
+  window.addEventListener('deck-watch-changed', () => { vbWatchVer++; vbVisCache = null; });
   function vbVisible() {
+    const items = deckVB.items || [];
+    const hideW = vbHideWatched();
+    const showShorts = deckShowShorts();
+    const selList = vbSelList();
+    const cacheKey = [
+      deckVB.gen, items.length, items[0]?.url || '', items[items.length - 1]?.url || '',
+      deckVB.range, deckVB.customFrom, deckVB.customTo, deckVB.sort, deckVB.q,
+      deckVB.platform, deckVB.tab, deckVB.searchPlatform,
+      deckVB.onlyNew ? 1 : 0, hideW ? 1 : 0, deckVB.favOnly ? 1 : 0,
+      deckVB.durFilter, deckVB.viewsMin, showShorts ? 1 : 0,
+      deckVB.prevVisit, vbWatchVer, selList.length, deckVB.seed || 0
+    ].join('\0');
+    if (vbVisCache && vbVisCache.key === cacheKey) return vbVisCache.list;
     const watchSnapshot = deckWatchSnapshot(true);
     const start = vbRangeStart();
     const end = vbRangeEnd();
@@ -316,16 +340,16 @@
     const platScope = deckVB.platform === 'all' ? vbPlatScope() : '';
     let favSet = null;
     const fav = (v) => { if (!favSet) favSet = vbFavChannelSet(); return vbVideoIsFav(v, favSet, true); };
-    let list = deckVB.items.filter(v => {
+    let list = items.filter(v => {
       if (v.kind !== 'youtube-playlist' && start && (!v.ts || v.ts < start)) return false;
       if (v.kind !== 'youtube-playlist' && end && (!v.ts || v.ts > end)) return false;
-      if (!deckShowShorts() && deckIsShortItem(v)) return false;
+      if (!showShorts && deckIsShortItem(v)) return false;
       if (deckVB.platform === 'all' && deckVB.tab !== 'all' && v.plat !== deckVB.tab) return false;
       // The dropdown scopes the channel list; keep the aggregate video list
       // on the same platform even if the tab was restored out of step.
       if (platScope && v.plat !== platScope) return false;
       if (q && String(v.title + ' ' + (v.chName || '')).toLowerCase().indexOf(q) < 0) return false;
-      if (vbHideWatched() && deckIsWatched(v.url, watchSnapshot)) return false;
+      if (hideW && deckIsWatched(v.url, watchSnapshot)) return false;
       if (deckVB.onlyNew && !vbIsNew(v)) return false;
       if (deckVB.favOnly && !fav(v)) return false;
       if (v.kind !== 'youtube-playlist' && !vbDurationMatch(v.dur, deckVB.durFilter)) return false;
@@ -343,6 +367,7 @@
     }
     else if (deckVB.sort === 'random') list = list.slice().sort((a, b) => vbRank(a.url) - vbRank(b.url));
     else list = list.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    vbVisCache = { key: cacheKey, list };
     return list;
   }
 
@@ -373,10 +398,14 @@
   // vinfo and the VOD map). YouTube videos whose channel is not cached yet
   // trigger a one-time vinfo fetch; the chips repaint when it lands.
   let vbChanBackfillT = null, vbChanBackfillTries = 0, vbChanBackfillN = -1, vbFavLen = -1;
+  let vbFavChanCache = null;
   function vbFavChannels() {
+    const fl = (favorites || []).length;
+    const now = Date.now();
+    if (vbFavChanCache && vbFavChanCache.len === fl && now - vbFavChanCache.at < 1500) return vbFavChanCache.list;
     const out = [], seen = {};
     let fetching = false;
-    try { const fl = (favorites || []).length; if (fl !== vbFavLen) { vbFavLen = fl; vbChanBackfillTries = 0; } } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:276', e); }
+    try { if (fl !== vbFavLen) { vbFavLen = fl; vbChanBackfillTries = 0; } } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:276', e); }
     const push = (platform, channel, url, label) => {
       channel = String(channel || '');
       if (!channel || /^(undefined|null)$/i.test(channel)) return;
@@ -417,6 +446,7 @@
     if (fetching) vbChannelsBackfill();
     // A–Z by channel name (no cap: every favorite channel is listed).
     out.sort((a, b) => String(a.name || a.channel || '').localeCompare(String(b.name || b.channel || ''), undefined, { sensitivity: 'base' }));
+    vbFavChanCache = { len: fl, at: now, list: out };
     return out;
   }
   function vbAllChannels() { return vbFavChannels(); }
@@ -996,12 +1026,28 @@
       deckVB.el.querySelectorAll('.vb-grid, .vb-live, .vb-pager').forEach(box => {box.replaceChildren();box._vbRenderKey=null;box._vbKey=null;});
     }
   }
+  let vbPickCountsSig = '';
   function vbPickCounts(list=vbVisible()) {
     if(!deckVB.el)return;
+    const feedsAll = deckVB.allFeeds || [];
+    let doneFeeds = 0;
+    for (let i = 0; i < feedsAll.length; i++) if (feedsAll[i].done && !feedsAll[i].err) doneFeeds++;
+    const sig = deckVB.platform + '|' + deckVB.channel + '|' + list.length + '|' + (deckVB.done ? 1 : 0) + '|' + feedsAll.length + '|' + doneFeeds + '|' + (vbVisCache ? vbVisCache.key : '');
+    if (vbPickCountsSig === sig && deckVB.el._vbPickCountsList === list) return;
+    vbPickCountsSig = sig;
+    deckVB.el._vbPickCountsList = list;
     const counts=new Map();
     list.forEach(v=>{const key=vbSelKey(v.plat||deckVB.platform,v.chId||deckVB.channel);counts.set(key,(counts.get(key)||0)+1);});
+    const feedsByKey = new Map();
+    for (let i = 0; i < feedsAll.length; i++) {
+      const fd = feedsAll[i];
+      const k = vbSelKey(fd.c.platform, fd.c.channel);
+      let arr = feedsByKey.get(k);
+      if (!arr) { arr = []; feedsByKey.set(k, arr); }
+      arr.push(fd);
+    }
     deckVB.el.querySelectorAll('[data-channel-count]').forEach(el=>{
-      const key=el.dataset.channelCount,feeds=(deckVB.allFeeds||[]).filter(fd=>vbSelKey(fd.c.platform,fd.c.channel)===key);
+      const key=el.dataset.channelCount,feeds=feedsByKey.get(key)||[];
       const single=deckVB.platform!=='all'&&vbSelKey(deckVB.platform,deckVB.channel)===key;
       const known=counts.has(key)||feeds.length||single;
       const complete=single?deckVB.done:feeds.length&&feeds.every(fd=>fd.done&&!fd.err);
@@ -1012,6 +1058,7 @@
     });
   }
   function vbPicks() {
+    vbPickCountsSig = '';
     const box = deckVB.el.querySelector('.vb-picks');
     const picks = [];
     // The dropdown scopes the channel list in the all-channels aggregate. A
@@ -1403,88 +1450,95 @@
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1010', e); }
     return { platform: 'all', channel: 'favorites', tab: 'all' };
   }
-  function vbCard(v, watchSnapshot) {
-    v.thumb = window.DeckChannelArtwork.image(v.thumb);
-    const isNew = !v.searchResult && vbIsNew(v);
-    const card = document.createElement('div');
-    card.className = 'vod-card vb-card' + (isNew ? ' is-new' : '');
-    card.dataset.tipUrl = v.url;
-    card.dataset.dragUrl = v.url;
-    card.dataset.tipHint = 'Click to play in slot ' + (activeSlot + 1) + ' · ＋ or drag to queue · right-click for playlists';
-    card.innerHTML = '<div class="vb-thumb">' + (v.thumb ? '<img loading="lazy" decoding="async" alt="">' : '') +
-      (v.dur ? '<span class="vb-dur">' + fmtTime(v.dur) + '</span>' : '') +
-      (isNew ? '<span class="vb-new">NEW</span>' : '') + deckWatchedBar(v.url, watchSnapshot) + '</div>' +
-      '<div class="vod-meta"><div class="vod-title"></div><div class="vod-sub"></div>' + deckWatchedBadge(v.url, watchSnapshot) + '</div>' +
-      '<button type="button" class="vb-add" title="Add to Media library">＋</button>';
-    if (v.thumb) {
-      const image=card.querySelector('img');image.src=v.thumb;
-      image.onerror=async()=>{
-        image.onerror=null;
-        const parsed=parseUrl(v.url);
-        if(parsed?.kind==='twitch-vod'){
-          const result=await window.deck.twitchPublic({op:'info',video:parsed.video}).catch(()=>null);
-          const replacement=window.DeckChannelArtwork.image(result?.info?.thumb);
-          if(!card.isConnected)return;
-          if(replacement&&replacement!==v.thumb){v.thumb=replacement;image.src=replacement;image.onerror=()=>image.remove();deckVinfoSet(v.url,{thumb:replacement});return;}
-        }
-        image.remove();
-      };
-    }
-    card.querySelector('.vod-title').textContent = v.title || v.url;
-    let bits = [];
-    try { if (typeof deckMetaLine === 'function') bits = deckMetaLine({ dateMs: v.ts, dateText: v.ago, streamed: !!v.pastLive, durSec: v.dur ? null : undefined }); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1028', e); }
-    if (!bits.length) {
-      if (v.ago) bits.push(v.ago);
-      else if (v.ts) bits.push((v.pastLive ? 'Streamed ' : '') + deckDate(new Date(v.ts)));
-    }
-    card.querySelector('.vod-sub').innerHTML = deckViewsHtml(v.url, v.views) + bits.map(bit => '<span class="media-fact">' + escHtml(bit) + '</span>').join('');
-    if (v.pastLive && (deckVB.platform === 'youtube' || v.plat === 'youtube')) card.querySelector('.vod-sub').insertAdjacentHTML('afterbegin', '<span class="rel-tag tag-vod">PAST LIVE</span> ');
-    // Channel identity on every card (avatar + site mark + name), like the
-    // home feed and Up Next rows — not only in the mixed 'all' view.
-    {
-      const chName = v.chName || (!v.searchResult && deckVB.info && deckVB.info.title) || '';
-      const chPlat = v.plat || (deckVB.platform && deckVB.platform !== 'all' ? deckVB.platform : '');
-      if (chName || chPlat) {
-        const chEl = document.createElement('div');
-        chEl.className = 'vb-ch';
-        let avHtml = '';
-        try { avHtml = (typeof deckAvatarTag === 'function') ? deckAvatarTag(v.url, 14) : ''; } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1044', e); }
-        let siteHtml = '';
-        try { siteHtml = deckAvHasPlat(avHtml) ? '' : (typeof deckSiteIcon === 'function') ? deckSiteIcon(v.url, null, 'dk-plat') : ((typeof deckPlatSvg === 'function' && chPlat) ? deckPlatSvg(chPlat) : ''); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1046', e); }
-        chEl.innerHTML = avHtml + siteHtml;
-        const nameEl = document.createElement('span'); nameEl.textContent = chName || chPlat; chEl.appendChild(nameEl);
-        const canOpen = !!(v.chName && v.chId);
-        chEl.title = canOpen ? ('Open ' + chName + ' in the VOD browser') : (chName || chPlat || '');
-        if (canOpen) chEl.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (v.searchResult) { vbSearchCancel(); deckVB.el.querySelector('.vb-results').replaceChildren(); vbResShow(false); }
-          vbOpenChannel(v.plat, v.chId);
-        });
-        else chEl.style.cursor = 'default';
-        card.querySelector('.vod-meta').insertBefore(chEl, card.querySelector('.vod-sub'));
-        try {
-          if (typeof deckAvatarResolve === 'function') deckAvatarResolve(v.url).then((img) => {
-            try {
-              if (!img || !card.isConnected) return;
-              const ph = card.querySelector('.vb-ch .deck-av-ph');
-              if (ph) ph.outerHTML = '<img class="deck-av" style="width:14px;height:14px" src="' + escHtml(img) + '" alt="" loading="lazy">';
-            } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1064', e); }
-          }).catch(() => {});
-        } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1066', e); }
+  let vbRydBatch = [];
+  let vbRydTimer = 0;
+  function vbScheduleRyd(card, v) {
+    if (typeof rydCard !== 'function') return;
+    vbRydBatch.push([card, v]);
+    if (vbRydTimer) return;
+    vbRydTimer = setTimeout(() => {
+      vbRydTimer = 0;
+      const batch = vbRydBatch;
+      vbRydBatch = [];
+      for (let i = 0; i < batch.length; i++) {
+        const [c, item] = batch[i];
+        if (!c.isConnected || c._vbItem !== item) continue;
+        try { rydCard(c, item.url); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1075', e); }
       }
-    }
+    }, 32);
+  }
+  function vbCreateCardShell() {
+    const card = document.createElement('div');
+    card.className = 'vod-card vb-card';
+    card.draggable = true;
+    card.innerHTML =
+      '<div class="vb-thumb">' +
+        '<img loading="lazy" decoding="async" draggable="false" alt="">' +
+        '<span class="vb-dur" hidden></span>' +
+        '<span class="vb-new" hidden>NEW</span>' +
+        '<span class="vb-wbar-slot"></span>' +
+      '</div>' +
+      '<div class="vod-meta">' +
+        '<div class="vod-title"></div>' +
+        '<div class="vb-ch" hidden><span class="vb-ch-ic"></span><span class="vb-ch-name"></span></div>' +
+        '<div class="vod-sub"></div>' +
+        '<span class="vb-wbadge-slot"></span>' +
+      '</div>' +
+      '<button type="button" class="vb-add" title="Add to Media library" aria-label="Add to Media library" data-no-action-icon="">＋</button>';
+    const thumbEl = card.firstChild;
+    const imgEl = thumbEl.children[0];
+    const durEl = thumbEl.children[1];
+    const newEl = thumbEl.children[2];
+    const wbarSlot = thumbEl.children[3];
+    const metaEl = card.children[1];
+    const titleEl = metaEl.children[0];
+    const chEl = metaEl.children[1];
+    const chIcEl = chEl.children[0];
+    const chNameEl = chEl.children[1];
+    const subEl = metaEl.children[2];
+    const wbadgeSlot = metaEl.children[3];
+    const addBtn = card.children[2];
+    card._vbRefs = { thumbEl, imgEl, durEl, newEl, wbarSlot, metaEl, titleEl, chEl, chIcEl, chNameEl, subEl, wbadgeSlot, addBtn };
+    imgEl.onerror = async () => {
+      const v = card._vbItem;
+      if (!v) return;
+      const parsed = parseUrl(v.url);
+      if (parsed?.kind === 'twitch-vod') {
+        const result = await window.deck.twitchPublic({ op: 'info', video: parsed.video }).catch(() => null);
+        const replacement = window.DeckChannelArtwork.image(result?.info?.thumb);
+        if (!card.isConnected || card._vbItem !== v) return;
+        if (replacement && replacement !== v.thumb) {
+          v.thumb = replacement;
+          imgEl.src = replacement;
+          deckVinfoSet(v.url, { thumb: replacement });
+          return;
+        }
+      }
+      imgEl.hidden = true;
+    };
+    chEl.addEventListener('click', (e) => {
+      const v = card._vbItem;
+      if (!v || !(v.chName && v.chId)) return;
+      e.stopPropagation();
+      if (v.searchResult) { vbSearchCancel(); deckVB.el.querySelector('.vb-results').replaceChildren(); vbResShow(false); }
+      vbOpenChannel(v.plat, v.chId);
+    });
     card.addEventListener('click', (e) => {
       if (e.target.closest('.vb-add')) return;
-      if (v.kind === 'youtube-playlist') { deckYouTubePlaylistOpen(v.url,v.title); return; }
+      const v = card._vbItem;
+      if (!v) return;
+      if (v.kind === 'youtube-playlist') { deckYouTubePlaylistOpen(v.url, v.title); return; }
       input.value = v.url;
       loadUrl(v.url, activeSlot);
     });
-    if (v.kind === 'youtube-playlist') {
-      const add = card.querySelector('.vb-add');add.title='Add playlist to Media library or Media queue';add.setAttribute('aria-label',add.title);
-      add.addEventListener('click', event => {
-        event.stopPropagation();
+    addBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      const v = card._vbItem;
+      if (!v) return;
+      if (v.kind === 'youtube-playlist') {
         if (typeof deckAddManyMenuOpen === 'function') {
-          deckAddManyMenuOpen(add, [], {
+          deckAddManyMenuOpen(addBtn, [], {
             libLabel: 'Add playlist to Media library',
             pqLabel: 'Add playlist to Media queue',
             libDoneLabel: 'Added playlist to Media library',
@@ -1492,12 +1546,110 @@
             onLibrary: () => deckYouTubePlaylistAction(v.url, 'queue', v.title),
             onQueue: () => deckYouTubePlaylistAction(v.url, 'playQueue', v.title)
           });
-        } else deckYouTubePlaylistAction(v.url,'queue',v.title);
-      });
-      card.querySelector('.vod-sub').textContent=(v.count ? v.count+' · ' : '')+'Playlist';
-    } else deckQueueBtnBind(card.querySelector('.vb-add'), v.url, v.title);
-    try { if (typeof rydCard === 'function') rydCard(card, v.url); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1075', e); }
+        } else deckYouTubePlaylistAction(v.url, 'queue', v.title);
+      } else if (typeof deckAddMenuOpen === 'function') {
+        deckAddMenuOpen(addBtn, v.url, v.title);
+      }
+    });
     return card;
+  }
+  function vbPatchCard(card, v, watchSnapshot, qSets) {
+    v.thumb = window.DeckChannelArtwork.image(v.thumb);
+    const isNew = !v.searchResult && vbIsNew(v);
+    card._vbItem = v;
+    const refs = card._vbRefs;
+    card.classList.toggle('is-new', isNew);
+    card.dataset.tipUrl = v.url;
+    card.dataset.dragUrl = v.url;
+    card.dataset.tipHint = 'Click to play in slot ' + (activeSlot + 1) + ' · ＋ or drag to queue · right-click for playlists';
+    // Clear any stale RYD nodes from previous item on this pooled card
+    if (card._vbRydBound) {
+      card.querySelectorAll('.ryd-bar, .ryd-tag').forEach(n => n.remove());
+      card._vbRydBound = false;
+    }
+    if (v.thumb) {
+      refs.imgEl.hidden = false;
+      if (refs.imgEl.getAttribute('src') !== v.thumb) refs.imgEl.src = v.thumb;
+    } else {
+      refs.imgEl.hidden = true;
+      refs.imgEl.removeAttribute('src');
+    }
+    if (v.dur) {
+      refs.durEl.hidden = false;
+      const dTxt = fmtTime(v.dur);
+      if (refs.durEl.textContent !== dTxt) refs.durEl.textContent = dTxt;
+    } else {
+      refs.durEl.hidden = true;
+    }
+    refs.newEl.hidden = !isNew;
+    const wbar = deckWatchedBar(v.url, watchSnapshot) || '';
+    if (refs.wbarSlot._vbH !== wbar) { refs.wbarSlot._vbH = wbar; refs.wbarSlot.innerHTML = wbar; }
+    const wbadge = deckWatchedBadge(v.url, watchSnapshot) || '';
+    if (refs.wbadgeSlot._vbH !== wbadge) { refs.wbadgeSlot._vbH = wbadge; refs.wbadgeSlot.innerHTML = wbadge; }
+    const titleTxt = v.title || v.url;
+    if (refs.titleEl.textContent !== titleTxt) refs.titleEl.textContent = titleTxt;
+    if (v.kind === 'youtube-playlist') {
+      const subTxt = (v.count ? v.count + ' · ' : '') + 'Playlist';
+      refs.subEl._vbH = null;
+      if (refs.subEl.textContent !== subTxt) refs.subEl.textContent = subTxt;
+    } else {
+      let bits = [];
+      try { if (typeof deckMetaLine === 'function') bits = deckMetaLine({ dateMs: v.ts, dateText: v.ago, streamed: !!v.pastLive, durSec: v.dur ? null : undefined }); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1028', e); }
+      if (!bits.length) {
+        if (v.ago) bits.push(v.ago);
+        else if (v.ts) bits.push((v.pastLive ? 'Streamed ' : '') + deckDate(new Date(v.ts)));
+      }
+      const pastPrefix = (v.pastLive && (deckVB.platform === 'youtube' || v.plat === 'youtube')) ? '<span class="rel-tag tag-vod">PAST LIVE</span> ' : '';
+      const subHtml = pastPrefix + deckViewsHtml(v.url, v.views) + bits.map(bit => '<span class="media-fact">' + escHtml(bit) + '</span>').join('');
+      if (refs.subEl._vbH !== subHtml) { refs.subEl._vbH = subHtml; refs.subEl.innerHTML = subHtml; }
+    }
+    const chName = v.chName || (!v.searchResult && deckVB.info && deckVB.info.title) || '';
+    const chPlat = v.plat || (deckVB.platform && deckVB.platform !== 'all' ? deckVB.platform : '');
+    if (chName || chPlat) {
+      refs.chEl.hidden = false;
+      let avHtml = '';
+      try { avHtml = (typeof deckAvatarTag === 'function') ? deckAvatarTag(v.url, 14) : ''; } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1044', e); }
+      let siteHtml = '';
+      try { siteHtml = deckAvHasPlat(avHtml) ? '' : (typeof deckSiteIcon === 'function') ? deckSiteIcon(v.url, null, 'dk-plat') : ((typeof deckPlatSvg === 'function' && chPlat) ? deckPlatSvg(chPlat) : ''); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1046', e); }
+      const icHtml = avHtml + siteHtml;
+      if (refs.chIcEl._vbH !== icHtml) { refs.chIcEl._vbH = icHtml; refs.chIcEl.innerHTML = icHtml; }
+      const nameTxt = chName || chPlat;
+      if (refs.chNameEl.textContent !== nameTxt) refs.chNameEl.textContent = nameTxt;
+      const canOpen = !!(v.chName && v.chId);
+      refs.chEl.title = canOpen ? ('Open ' + chName + ' in the VOD browser') : (chName || chPlat || '');
+      refs.chEl.style.cursor = canOpen ? '' : 'default';
+      if (avHtml && avHtml.includes('deck-av-ph') && typeof deckAvatarResolve === 'function') {
+        try {
+          deckAvatarResolve(v.url).then((img) => {
+            try {
+              if (!img || !card.isConnected || card._vbItem !== v) return;
+              const ph = refs.chIcEl.querySelector('.deck-av-ph');
+              if (ph) ph.outerHTML = '<img class="deck-av" style="width:14px;height:14px" src="' + escHtml(img) + '" alt="" loading="lazy">';
+            } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1064', e); }
+          }).catch(() => {});
+        } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1066', e); }
+      }
+    } else {
+      refs.chEl.hidden = true;
+    }
+    if (v.kind === 'youtube-playlist') {
+      refs.addBtn.removeAttribute('data-q-btn');
+      refs.addBtn.title = 'Add playlist to Media library or Media queue';
+      refs.addBtn.setAttribute('aria-label', refs.addBtn.title);
+      refs.addBtn.classList.remove('in-q');
+      refs.addBtn.textContent = '＋';
+    } else {
+      refs.addBtn.title = 'Add to Media library';
+      refs.addBtn.setAttribute('aria-label', 'Add to Media library');
+      refs.addBtn.setAttribute('data-q-btn', v.url);
+      try { if (typeof deckQueueBtnPaint === 'function') deckQueueBtnPaint(refs.addBtn, qSets); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:qbp', e); }
+    }
+    card._vbRydBound = true;
+    vbScheduleRyd(card, v);
+    return card;
+  }
+  function vbCard(v, watchSnapshot, qSets) {
+    return vbPatchCard(vbCreateCardShell(), v, watchSnapshot, qSets);
   }
   let vbPaintTimer=0;
   function vbRenderSoon(){
@@ -1596,24 +1748,76 @@
     const pageItems=vis.slice(deckVB.page*VB_PAGE,(deckVB.page+1)*VB_PAGE);
     // Feed batches often update counts without changing this visible page.
     // Keep mounted cards, hover ownership, image decodes and click targets.
-    const gridKey=JSON.stringify([deckVB.platform,deckVB.channel,info?.id,info?.title,deckVB.prevVisit,pageItems,pageItems.map(v=>[vbIsNew(v),deckWatchInfo(v.url,watchSnapshot)?.done])]);
+    const gridKey = [
+      deckVB.platform, deckVB.channel, info?.id || '', info?.title || '', deckVB.prevVisit,
+      pageItems.map(v => v.url + '|' + (vbIsNew(v) ? 1 : 0) + '|' + (deckWatchInfo(v.url, watchSnapshot)?.done ? 1 : 0)).join('\n')
+    ].join('\0');
     if(grid._vbRenderKey!==gridKey||!grid.hasChildNodes()){
-      grid.replaceChildren();pageItems.forEach(v=>grid.appendChild(vbCard(v,watchSnapshot)));grid._vbRenderKey=gridKey;
+      if (!pageItems.length) {
+        grid.replaceChildren();
+      } else {
+        // Reuse mounted .vb-card DOM nodes in place so page flips create/destroy
+        // 0 DOM elements and avoid full-grid style recalculations and MutationObserver storms.
+        const reusable = [];
+        for (let ch = grid.firstChild; ch; ) {
+          const next = ch.nextSibling;
+          if (ch.nodeType === 1 && ch._vbRefs) reusable.push(ch);
+          else ch.remove();
+          ch = next;
+        }
+        const qSets = typeof deckAddMenuSets === 'function' ? deckAddMenuSets() : null;
+        const frag = pageItems.length > reusable.length ? document.createDocumentFragment() : null;
+        for (let idx = 0; idx < pageItems.length; idx++) {
+          if (idx < reusable.length) vbPatchCard(reusable[idx], pageItems[idx], watchSnapshot, qSets);
+          else frag.appendChild(vbCard(pageItems[idx], watchSnapshot, qSets));
+        }
+        for (let idx = pageItems.length; idx < reusable.length; idx++) reusable[idx].remove();
+        if (frag && frag.childNodes.length) grid.appendChild(frag);
+      }
+      grid._vbRenderKey=gridKey;
     }
     if (!vis.length && !deckVB.loading && !deckVB.err && deckVB.platform === 'all' && !scopedChans.length) { $('.vb-status').textContent = ''; grid.innerHTML = '<p class="vb-hint">' + (vbPlatScope() ? 'No ' + scopeName + ' channels in your channel list — set the platform filter to All platforms, or follow one.' : 'You don\u2019t follow any channels yet — ★ a channel, or search / paste one above.') + '</p>'; return; }
     if (!vis.length && !deckVB.loading && !deckVB.err) grid.innerHTML = '<p class="vb-hint">Nothing in ' + rangeTxt + (deckVB.onlyNew ? ' that is new' : '') + (vbHideWatched() ? ' (watched videos hidden)' : '') + '.</p>';
     const pagerKey=JSON.stringify([deckVB.page,pages,deckVB.done,vis.length>VB_PAGE]);
-    if(pager._vbKey===pagerKey)return;pager._vbKey=pagerKey;pager.replaceChildren();
+    if(pager._vbKey===pagerKey)return;pager._vbKey=pagerKey;
     if (vis.length > VB_PAGE || !deckVB.done) {
-      const mk = (label, page, dis) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'vb-pg' + (page === deckVB.page ? ' on' : ''); b.textContent = label; b.disabled = !!dis; b.addEventListener('click', () => { deckVB.page = page; vbRender(); vbEnsure(); try { vbGridScrollTop(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1140', e); } }); return b; };
-      pager.appendChild(mk('‹ Prev', deckVB.page - 1, deckVB.page === 0));
       const last = deckVB.done ? pages - 1 : pages;
+      const spec = [{ label: '‹ Prev', page: deckVB.page - 1, dis: deckVB.page === 0, on: false }];
       for (let k = 0; k <= last; k++) {
-        if (last > 8 && k > 1 && k < last - 1 && Math.abs(k - deckVB.page) > 2) { if (!pager.lastChild || pager.lastChild.textContent !== '…') { const s = document.createElement('span'); s.textContent = '…'; pager.appendChild(s); } continue; }
-        pager.appendChild(mk(String(k + 1) + (k === last && !deckVB.done ? '+' : ''), k, false));
+        if (last > 8 && k > 1 && k < last - 1 && Math.abs(k - deckVB.page) > 2) {
+          if (spec[spec.length - 1].ellipsis !== true) spec.push({ ellipsis: true });
+          continue;
+        }
+        spec.push({ label: String(k + 1) + (k === last && !deckVB.done ? '+' : ''), page: k, dis: false, on: k === deckVB.page });
       }
-      pager.appendChild(mk('Next ›', deckVB.page + 1, deckVB.done && deckVB.page >= pages - 1));
-    }
+      spec.push({ label: 'Next ›', page: deckVB.page + 1, dis: deckVB.done && deckVB.page >= pages - 1, on: false });
+      const canPatch = pager.children.length === spec.length && Array.from(pager.children).every((ch, i) => (spec[i].ellipsis ? ch.tagName === 'SPAN' : ch.tagName === 'BUTTON'));
+      if (canPatch) {
+        for (let i = 0; i < spec.length; i++) {
+          const item = spec[i], ch = pager.children[i];
+          if (item.ellipsis) continue;
+          if (ch.textContent !== item.label) ch.textContent = item.label;
+          ch.classList.toggle('on', item.on);
+          ch.disabled = !!item.dis;
+          ch._vbPage = item.page;
+        }
+      } else {
+        const pFrag = document.createDocumentFragment();
+        for (let i = 0; i < spec.length; i++) {
+          const item = spec[i];
+          if (item.ellipsis) { const s = document.createElement('span'); s.textContent = '…'; pFrag.appendChild(s); continue; }
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'vb-pg' + (item.on ? ' on' : '');
+          b.textContent = item.label;
+          b.disabled = !!item.dis;
+          b._vbPage = item.page;
+          b.addEventListener('click', () => { deckVB.page = b._vbPage; vbRender(); vbEnsure(); try { vbGridScrollTop(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1140', e); } });
+          pFrag.appendChild(b);
+        }
+        pager.replaceChildren(pFrag);
+      }
+    } else pager.replaceChildren();
   }
   async function deckVodBrowserOpenV3(opts) {
     try {

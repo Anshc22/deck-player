@@ -846,7 +846,7 @@
         const replacement=list?Array.from(list._box?.querySelectorAll(':scope > .lg-head')||[]).find(head=>head.dataset.lgKey===list._key):null;
         // A heading can briefly retain detached members during regrouping.
         // Its final replacement is followed after the list finishes rebuilding.
-        if(replacement&&replacement!==cur&&sourceVisible(replacement)&&replacement._lgItems?.some(el=>el.isConnected)){show(replacement);return;}
+        if(replacement&&replacement!==cur&&sourceVisible(replacement)&&replacement._lgItems?.some(el=>typeof DeckWindowedList!=='undefined'?DeckWindowedList.contains(el):el.isConnected)){show(replacement);return;}
         if (tipPointerHeld()) return;
         // Identity follow: lists rebuild rows constantly (live badges tick,
         // thumbnails land). Adopt the replacement node for the same item

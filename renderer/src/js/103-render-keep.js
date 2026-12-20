@@ -149,7 +149,9 @@
   try { renderWL = deckKeepIfSame(renderWL, () => document.getElementById('wlList'), () => watchLater); } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:125', e); }
   try { renderContinue = deckKeepIfSame(renderContinue, () => document.getElementById('continueList'), null); } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:126', e); }
   try { renderRelated = deckKeepIfSame(renderRelated, () => document.getElementById('relatedList'), () => deckRelItems); } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:127', e); }
-  try { vbRender = deckKeepIfSame(vbRender, () => deckVB.el && deckVB.el.querySelector('.vb-grid'), () => deckVB.items); } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:128', e); }
+  // vbRender already guards .vb-grid with grid._vbRenderKey so identical pages
+  // keep mounted cards intact; wrapping it here serialized .vb-grid.innerHTML 3x
+  // per page flip and ran graft/keepPictures on every page navigation.
   // Test hook: run the periodic list refreshes on demand.
   try {
     if (window.__deck25) window.__deck25.qaRender = () => {

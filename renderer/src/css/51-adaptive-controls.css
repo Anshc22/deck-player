@@ -47,7 +47,7 @@
   .modal :is(.row,.actions,.set-shell,.set-body) { min-width:0; }
   .modal .row { flex-wrap:wrap; gap:var(--du-2); }
   /* A bottom-left toast sat on top of dialog footers (Reset / Cancel / Save). */
-  body:has(.modal-backdrop.open) #deckToasts { bottom:calc(84px * var(--font-scale,1)); }
+  body.dk-modal-open #deckToasts { bottom:calc(84px * var(--font-scale,1)); }
   .modal .row > :is(input:not([type=checkbox]):not([type=radio]),select,textarea) { max-width:100%; min-width:0; }
   .set-shell:is([data-du-width=narrow],[data-du-width=tiny]) .set-nav { display:none; }
   .modal:is([data-du-width=narrow],[data-du-width=tiny]) .row > label { flex-basis:100%; }

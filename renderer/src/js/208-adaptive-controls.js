@@ -335,12 +335,14 @@
       } else if (r.type === 'childList') {
         let tc = targetCache.get(r.target);
         if (!tc) {
-          const inVod = !!r.target.closest?.('#vodMerged');
-          const inToolbar = !inVod && !!r.target.matches?.(DU_TOOLBAR_SEL);
-          tc = { inVod, inToolbar };
+          const inVodList = !!r.target.closest?.('#vodBrowser .vb-grid, #vodBrowser .vb-pager, #vodBrowser .vb-picks, #vodBrowser .vb-live');
+          const inVod = !inVodList && !!r.target.closest?.('#vodMerged');
+          const inToolbar = !inVodList && !inVod && !!r.target.matches?.(DU_TOOLBAR_SEL);
+          tc = { inVodList, inVod, inToolbar };
           targetCache.set(r.target, tc);
         }
-        const { inVod, inToolbar } = tc;
+        const { inVodList, inVod, inToolbar } = tc;
+        if (inVodList) continue;
         let relevant = inToolbar;
         const candidates = [];
         for (const n of r.addedNodes) {

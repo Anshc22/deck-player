@@ -10,13 +10,27 @@
   const RYD_TTL = 6 * 3600 * 1000;
   function rydOn() { try { return (typeof deckPrefGet === 'function' ? deckPrefGet('deck_ratings') : localStorage.getItem('deck_ratings')) !== '0'; } catch (e) { return true; } }
   function rydAll() { try { const m = deckJsonCacheGet(RYD_KEY, (raw) => { try { return JSON.parse(raw || '{}') || {}; } catch (e) { return {}; } }); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } }
-  function rydSave(m) {
+  let rydSaveTimer = 0, rydSavePending = null;
+  function rydSaveNow(m) {
     try {
       const ks = Object.keys(m);
       if (ks.length > 500) ks.sort((a, b) => (m[a].ts || 0) - (m[b].ts || 0)).slice(0, ks.length - 500).forEach(k => delete m[k]);
       localStorage.setItem(RYD_KEY, JSON.stringify(m));
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('100-ryd-ratings:18', e); }
   }
+  function rydSave(m) {
+    rydSavePending = m;
+    if (rydSaveTimer) return;
+    rydSaveTimer = setTimeout(() => {
+      rydSaveTimer = 0;
+      const cur = rydSavePending; rydSavePending = null;
+      if (cur) rydSaveNow(cur);
+    }, 1500);
+  }
+  window.addEventListener('pagehide', () => {
+    if (rydSaveTimer) { clearTimeout(rydSaveTimer); rydSaveTimer = 0; }
+    if (rydSavePending) { const cur = rydSavePending; rydSavePending = null; rydSaveNow(cur); }
+  });
   // A YouTube video id for this URL, else '' (channels / lives / others skip).
   function rydVidOf(url) {
     try {

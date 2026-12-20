@@ -18,7 +18,7 @@
      inline top in sync), never the library or the link row. They step out of
      the way while any layer owns the screen. */
   .du-edge { top: 50%; transform: translateY(-50%); }
-  body:has(:is(.modal-backdrop.open,.palette-backdrop.open,.more-menu.open)) :is(#duQueueEdge, #duChatEdge) { display: none !important; }
+  body.dk-overlay-open :is(#duQueueEdge, #duChatEdge) { display: none !important; }
   @media (max-width: 560px) {
     .du-edge { min-height: 60px; padding: 6px 3px; font-size: var(--fs-11); }
   }

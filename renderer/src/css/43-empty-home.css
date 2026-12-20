@@ -52,7 +52,7 @@
     background-size: 200% 100%; animation: dkThumbPulse 1.6s linear infinite;
   }
   @keyframes dkThumbPulse { to { background-position: -200% 0; } }
-  .dk-home-th.thumb-ready, .dk-home-th.thumb-broken, .dk-home-th:not(:has(img)) { animation: none; background: var(--bg-raised); }
+  .dk-home-th.thumb-ready, .dk-home-th.thumb-broken, .dk-home-th:not(:has(img)), .dk-home-card.dk-home-off .dk-home-th { animation: none; background: var(--bg-raised); }
   @media (prefers-reduced-motion: reduce) { .dk-home-th { animation: none; } }
   .dk-home-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .dk-home-th img.av { width: 44%; height: auto; aspect-ratio: 1; border-radius: 50%; }

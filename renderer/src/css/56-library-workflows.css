@@ -7,7 +7,7 @@
   .deck-bulk-on .q-sel, .deck-bulk-on .batch-sel, .deck-bulk-on .vb3-sel { display:none!important; }
   .deck-bulk-box { flex:0 0 auto;position:relative;z-index:3;min-width:17px;min-height:17px;margin:4px;accent-color:var(--focus); }
   .deck-bulk-box[hidden] { display:none!important; }
-  .continue-card:has(> .deck-bulk-box), .cat-card:has(> .deck-bulk-box), .vb-card:has(> .deck-bulk-box) { position:relative; }
+  .continue-card:has(> .deck-bulk-box), .cat-card:has(> .deck-bulk-box) { position:relative; }
   .continue-card > .deck-bulk-box, .cat-card > .deck-bulk-box, .vb-card > .deck-bulk-box { position:absolute;top:3px;left:3px; }
   .q-pin { padding:2px 4px!important;min-width:24px;color:var(--muted); }
   .q-pin[aria-pressed=true] { color:var(--focus); }

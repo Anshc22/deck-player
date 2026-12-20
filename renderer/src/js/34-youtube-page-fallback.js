@@ -259,10 +259,10 @@
     if (machine.state === 'blocked' && machine.context.frame === frame) return true;
     const attempts = Number(machine.context.attempts) || 0;
     if (code === 5) owner._ytCode5Count = (owner._ytCode5Count || 0) + 1;
-    // Mid-playback SABR/HTML5 error (video already played >=5s) or repeated
-    // code-5 lockouts cannot recover cleanly by retrying the iframe; switch
-    // to the in-app page player immediately at the current timestamp.
-    if (code === 5 && ((owner._ytCode5Count || 0) >= 2 || (Number(owner.ytTime) || 0) >= 5)) {
+    // HTML5 / SABR embed errors (code 5, "Something went wrong") cannot recover
+    // cleanly by repeatedly reloading the iframe; switch to the in-app page
+    // player immediately on the first occurrence instead of looping retries.
+    if (code === 5) {
       try {
         if (deckYtPageFallback(i, code)) {
           owner._ytCode5Count = 0;
@@ -415,7 +415,7 @@
           const now = Date.now();
           const hist = Array.isArray(s._ytPageErrAt) ? s._ytPageErrAt.filter(ts => now - ts < 300000) : [];
           const lastAt = hist.length ? hist[hist.length - 1] : 0;
-          if (hist.length < 3 && now - lastAt >= 10000) {
+          if (hist.length < 2 && now - lastAt >= 10000) {
             hist.push(now);
             s._ytPageErrAt = hist;
             const resumeAt = Math.max(0, Math.floor(isFinite(r[0]) && r[0] > 0 ? r[0] : (s.ytTime || 0)));
@@ -434,8 +434,8 @@
             } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:err-reload', e); }
             return;
           }
-          if (hist.length >= 3 && now - lastAt >= 10000 && typeof wdMarkProblem === 'function') {
-            wdMarkProblem(si, 'youtube-error', 'YouTube reported a playback error after automatic refreshes — click Retry to reload.');
+          if (hist.length >= 2 && now - lastAt >= 10000 && typeof wdMarkProblem === 'function') {
+            wdMarkProblem(si, 'youtube-error', 'YouTube reported a playback error — click Retry, or sign in to YouTube under Settings ▸ Accounts if you have YouTube Premium.');
             return;
           }
         }
@@ -481,3 +481,36 @@
       }
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:82', e); }
   });
+
+  // Wire Settings ▸ Accounts ▸ YouTube player sign-in (defaultSession cookies for Premium / ad-free playback).
+  async function deckYtBrowserAuthPaint() {
+    const pill = document.getElementById('ytBrowserAuthStatus');
+    const btn = document.getElementById('btnYtBrowserSignIn');
+    if (!pill || !window.deck || typeof window.deck.ytBrowserAuthStatus !== 'function') return;
+    try {
+      const st = await window.deck.ytBrowserAuthStatus();
+      const on = !!(st && st.signedIn);
+      pill.textContent = on ? 'Signed in (Premium / cookies active)' : 'Not signed in on this PC';
+      pill.classList.toggle('ok', on);
+      if (btn) btn.textContent = on ? 'Manage YouTube sign-in' : 'Sign in to YouTube';
+    } catch (_) {}
+  }
+  try {
+    const btn = document.getElementById('btnYtBrowserSignIn');
+    if (btn && !btn._ytBrowserWired) {
+      btn._ytBrowserWired = true;
+      btn.addEventListener('click', async () => {
+        try {
+          if (window.deck && typeof window.deck.ytBrowserLogin === 'function') await window.deck.ytBrowserLogin();
+        } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:yt-login', e); }
+      });
+    }
+    const sm = document.getElementById('settingsModal');
+    if (sm) {
+      new MutationObserver(() => { if (sm.classList.contains('open')) deckYtBrowserAuthPaint(); }).observe(sm, { attributes: true, attributeFilter: ['class'] });
+    }
+    if (window.deck && typeof window.deck.onSigninDone === 'function') {
+      window.deck.onSigninDone(() => { deckYtBrowserAuthPaint(); });
+    }
+    setTimeout(deckYtBrowserAuthPaint, 1500);
+  } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:yt-auth-wire', e); }

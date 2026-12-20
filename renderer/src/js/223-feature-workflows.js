@@ -21,7 +21,8 @@
     if (/sign.?in|log.?in|unauth|401\b|token expired/i.test(text)) return { state:'Signed out', detail:text || 'This source requires a signed-in session.', action:'Sign in / open source' };
     if (reason === 'owner-blocked' || /403\b|geo.?block|embedding.*disabled/i.test(text)) return { state:'Playback blocked', detail:text || 'This provider refused embedded playback.', action:'Open source' };
     if (reason === 'gone' || /not found|deleted|404\b/i.test(text)) return { state:'Unavailable', detail:text || 'This item is no longer available.', action:'Open source' };
-    if (liveStatus[s?.url] === 'off') return { state:'Stream offline', detail:'The latest provider check reports this stream offline.', action:'Retry' };
+    const isLiveKind = !!(s && s.parsed && (['twitch', 'kick', 'youtube-channel'].includes(s.parsed.kind) || (s.parsed.kind === 'youtube' && typeof deckYtSlotLive === 'function' && deckYtSlotLive(s))));
+    if (isLiveKind && liveStatus[s?.url] === 'off') return { state:'Stream offline', detail:'The latest provider check reports this stream offline.', action:'Retry' };
     if (m && !m.error && m.readyState < 3 && m.networkState !== 3) return { state:'Buffering', detail:text || 'Waiting for playable media data.', action:'Retry' };
     return { state: reason === 'resolving' ? 'Resolving source' : 'Temporarily unavailable', detail:text || 'No reliable provider response is available yet.', action:'Retry' };
   }

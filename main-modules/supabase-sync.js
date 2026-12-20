@@ -1232,7 +1232,7 @@ function create(deps) {
             } else {
               // Hand remote data back to renderer for smart collection/timestamp merge;
               // renderer merges and calls pushMergedBuckets() for any buckets whose merged hash differs.
-              pulled[bucket] = { __conflict: true, remote: fetched.data, remoteRevision: fetched.revision, remoteHash: fetched.hash };
+              pulled[bucket] = { __conflict: true, remote: fetched.data, remoteRevision: fetched.revision, remoteHash: fetched.hash, remoteUpdatedAt: fetched.updatedAt };
               state.buckets[bucket] = { revision: fetched.revision, hash: fetched.hash, updatedAt: fetched.updatedAt };
             }
             delete state.dirty[bucket];

@@ -16,7 +16,10 @@
 .vb-unified.vb-search-active .vb-browse-controls, .vb-unified.vb-search-active .vb-grid, .vb-unified.vb-search-active .vb-status, .vb-unified.vb-search-active > .vb-pager { display:none; }
 .vb-unified.vb-search-active .deck-bulk-bar[data-bulk-list=vod] { display:none; }
 .vb-unified.vb-search-active .vb3-tools > label:has(.vb3-mode), .vb-unified.vb-search-active .vb3-acts { display:none; }
-.vb-unified .vb-content { min-height:0; }
+.vb-unified .vb-content { min-height:0; contain:layout style; }
+#vodBrowser { contain:layout style paint; }
+#vodBrowser .vb-grid { contain:layout style; }
+#vodBrowser .vb-card { contain:layout style paint; content-visibility:auto; contain-intrinsic-size:auto 230px; transition:border-color .12s ease, transform .12s ease; }
 .vb-unified .vb-head { position:relative; }
 .vb-history { margin-left:auto; flex:0 0 auto; }
 .vb-history > summary { display:flex; align-items:center; gap:6px; cursor:pointer; padding:7px 10px; border:1px solid var(--line); border-radius:7px; }

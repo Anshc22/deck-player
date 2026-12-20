@@ -2741,6 +2741,26 @@ ipcMain.handle('container-login', (_e, p) => {
     return { ok: true };
   } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 100) }; }
 });
+ipcMain.handle('yt-browser-auth-status', async () => {
+  try {
+    const cookies = await session.defaultSession.cookies.get({ domain: 'youtube.com' });
+    const names = new Set((cookies || []).map(c => c && c.name).filter(Boolean));
+    const signedIn = ['SAPISID', '__Secure-3PAPISID', 'SID', 'LOGIN_INFO'].some(n => names.has(n));
+    return { ok: true, signedIn, count: (cookies || []).length };
+  } catch (e) { return { ok: false, signedIn: false, error: String((e && e.message) || e).slice(0, 100) }; }
+});
+ipcMain.handle('yt-browser-login', () => {
+  try {
+    const win = new BrowserWindow({
+      width: 520, height: 740, autoHideMenuBar: true, title: 'Sign in to YouTube',
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+    });
+    try { deckTrackChildWindow(win); } catch (_) {}
+    win.loadURL('https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F');
+    win.on('closed', () => { try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('deck-signin-done', { provider: 'youtube-browser' }); } catch (_) {} });
+    return { ok: true };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 100) }; }
+});
 // Diagnostics + context: GPU/feature status, local network id, OS lock, subtitles.
 ipcMain.handle('app-version', () => {
   try { return { ok: true, version: app.getVersion() }; }

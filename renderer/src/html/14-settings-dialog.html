@@ -377,6 +377,11 @@
       <p class="hint">Create an app at <strong>https://dev.twitch.tv/console</strong> → copy its Client ID. If a redirect URL is required, use any placeholder (e.g. <code>https://localhost</code>); Client Type <strong>Confidential</strong> or Public. <span id="twitchRedirectHint" style="display:none"></span>Deck uses <strong>device code</strong> login — you enter a code at twitch.tv/activate. Stream chat does not need an API key — it uses Twitch’s embed. Sending chat needs the <code>user:write:chat</code> scope: if you connected before this update, Disconnect then Connect again.</p>
     </details>
     <div class="set-sub">YouTube</div>
+    <div class="row set-oauth">
+      <label>YouTube player sign-in <small class="set-hint">Enables YouTube Premium (ad-free) and fewer playback errors. Browser cookies stay on this PC (not synced by Cloud Sync), so sign in on each device.</small></label>
+      <span id="ytBrowserAuthStatus" class="oauth-pill"></span>
+      <span class="set-actions"><button type="button" class="pin-btn primary" id="btnYtBrowserSignIn">Sign in to YouTube</button></span>
+    </div>
     <div class="row set-row set-row-wide"><label for="setYoutube">Data API key <small class="set-hint">Optional — only for public LIVE checks, not for importing subscriptions.</small></label><input type="password" id="setYoutube" placeholder="from Google Cloud Console" autocomplete="off"></div>
     <div class="row set-row set-row-wide"><label for="setYtClientId">OAuth client ID</label><input type="text" id="setYtClientId" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off"></div>
     <div class="row set-row set-row-wide"><label for="setYtClientSecret">OAuth client secret <small class="set-hint">Usually required.</small></label><input type="password" id="setYtClientSecret" placeholder="Client secret" autocomplete="off"></div>

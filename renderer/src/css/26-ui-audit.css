@@ -41,4 +41,4 @@
   /* …and the empty stage below the strips says what's going on. */
   .players.audio-only::after { content: 'Audio-only mode: videos are hidden. Turn it off in More › Audio-only.'; grid-column: 1 / -1; justify-self: center; margin-top: 18px; font-size: var(--fs-12_5); color: var(--text-faint); }
   /* Toasts step aside while the More menu is open (it reaches the corner). */
-  body:has(#moreMenu.open) #deckToasts { opacity: 0; }
+  body.dk-more-open #deckToasts { opacity: 0; }

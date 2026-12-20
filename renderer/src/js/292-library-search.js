@@ -109,39 +109,49 @@
         const countEl = wrap.querySelector('#queueSearchCount');
         const clearBtn = wrap.querySelector('#queueSearchClear');
 
-        if (active && typeof DeckWindowedList !== 'undefined' && typeof DeckWindowedList.restoreWithin === 'function') {
+        if (!active) {
+          const wasActive = list.classList.contains('q-search-active');
+          const empty = list.querySelector(':scope > .q-search-empty');
+          if (clearBtn) clearBtn.hidden = !query.length;
+          if (countEl) countEl.hidden = true;
+          if (!wasActive && !empty) return;
+          list.classList.remove('q-search-active');
+          const allRows = (typeof DeckWindowedList !== 'undefined' ? DeckWindowedList.children(list) : Array.from(list.children)).filter(el => el && el.matches && el.matches('.queue-item'));
+          allRows.forEach((row) => row.classList.remove('q-search-hide'));
+          if (empty) empty.remove();
+          if (typeof deck189HideEmptyGroups === 'function') deck189HideEmptyGroups(list);
+          if (typeof perfScanSoon === 'function') perfScanSoon();
+          return;
+        }
+
+        if (typeof DeckWindowedList !== 'undefined' && typeof DeckWindowedList.restoreWithin === 'function') {
           DeckWindowedList.restoreWithin(list);
         }
 
-        const rows = list.querySelectorAll(':scope > .queue-item');
-        const groupLabels = active ? buildGroupLabels(list) : new WeakMap();
+        const rows = (typeof DeckWindowedList !== 'undefined' ? DeckWindowedList.children(list) : Array.from(list.children)).filter(el => el && el.matches && el.matches('.queue-item'));
+        const groupLabels = buildGroupLabels(list);
         let matched = 0;
         let total = 0;
 
         rows.forEach((row, idx) => {
           const viewHidden = row.style.display === 'none';
           if (!viewHidden) total++;
-          if (!active) {
-            row.classList.remove('q-search-hide');
-            if (!viewHidden) matched++;
-            return;
-          }
           const ok = !viewHidden && rowMatches(row, idx, terms, groupLabels);
           row.classList.toggle('q-search-hide', !ok);
           if (ok) matched++;
         });
 
-        list.classList.toggle('q-search-active', active);
+        list.classList.toggle('q-search-active', true);
         if (typeof deck189HideEmptyGroups === 'function') deck189HideEmptyGroups(list);
 
-        if (clearBtn) clearBtn.hidden = !query.length;
+        if (clearBtn) clearBtn.hidden = false;
         if (countEl) {
-          countEl.hidden = !active;
-          if (active) countEl.textContent = matched + '/' + total;
+          countEl.hidden = false;
+          countEl.textContent = matched + '/' + total;
         }
 
         let empty = list.querySelector(':scope > .q-search-empty');
-        if (active && matched === 0 && rows.length > 0) {
+        if (matched === 0 && rows.length > 0) {
           if (!empty) {
             empty = document.createElement('div');
             empty.className = 'q-search-empty';
@@ -163,8 +173,6 @@
         } else if (empty) {
           empty.remove();
         }
-
-        if (!active && typeof perfScanSoon === 'function') perfScanSoon();
       } catch (e) {
         if (typeof deckWarn === 'function') deckWarn('292-library-search', e);
       } finally {

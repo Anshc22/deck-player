@@ -59,7 +59,7 @@
   .chat-panel:has(> .chat-body > .chat-placeholder:only-child) > .chat-rate-graph { display: none !important; }
 
   /* ——— Toasts never sit on a dialog's Save / Cancel (bottom-right): bottom-left while one is open ——— */
-  body:has(.modal-backdrop.open) #deckToasts { right: auto !important; left: 16px; }
+  body.dk-modal-open #deckToasts { right: auto !important; left: 16px; }
 
   /* ——— Quality badge steps aside while the player bar is up (it sat under ⏮ ⏯ ⏭) ——— */
   .slot-codec { transition: opacity .15s ease; }

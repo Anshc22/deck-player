@@ -785,7 +785,7 @@
   function deckQueueRows(){return DeckWindowedList.children(queueList).filter(row=>row.matches('.queue-item'));}
   const queueMotionKeys = DeckListMotion.identities();
   const queueAutoplay = document.getElementById('queueAutoplay');
-  function saveQueue() { try { const raw=JSON.stringify({ items: ytQueue, index: ytQueueIndex });localStorage.setItem(QUEUE_KEY,raw);deckCollectionChanged('queue',raw); } catch(e){ if (typeof deckWarn === 'function') deckWarn('09-library-youtube-queue:535', e); } }
+  function saveQueue() { try { const raw=JSON.stringify({ items: ytQueue, index: ytQueueIndex, updatedAt: Date.now() });localStorage.setItem(QUEUE_KEY,raw);deckCollectionChanged('queue',raw); } catch(e){ if (typeof deckWarn === 'function') deckWarn('09-library-youtube-queue:535', e); } }
   try { saveQueue = deckHookable('saveQueue', saveQueue); } catch (e) { if (typeof deckWarn === 'function') deckWarn('09-library-youtube-queue:536', e); }   // hooks: 01a
   // Queue meta line: thumbnail is inline; here views + likes/dislikes.
   // Cache-first paint, then one session-deduped fetch per video fills gaps

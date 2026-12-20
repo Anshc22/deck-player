@@ -26,7 +26,6 @@
   const CS_TOMBSTONE_TTL_MS = 30 * 24 * 3600 * 1000;
   const CS_TOMBSTONE_MAX = 1000;
   const CS_TOMBSTONE_MAP = {
-    deck_yt_queue_v1: 'deck_cs_del_library_v1',
     deck_play_queue_v1: 'deck_cs_del_queue_v1',
     deck_favorites_v1: 'deck_cs_del_favorites_v1',
     deck_watchlater_v1: 'deck_cs_del_watchlater_v1'
@@ -319,7 +318,7 @@
     return JSON.stringify(csPruneTombstones(merged, Date.now()));
   }
 
-  function csMergeLocalValue(key, localRaw, remoteRaw, tombstones) {
+  function csMergeLocalValue(key, localRaw, remoteRaw, tombstones, opts) {
     if (CS_TOMBSTONE_KEY_SET.has(key)) return csMergeTombstonesRaw(localRaw, remoteRaw);
     if (localRaw == null) return remoteRaw;
     if (remoteRaw == null) return localRaw;
@@ -327,6 +326,23 @@
     try {
       const l = JSON.parse(localRaw);
       const r = JSON.parse(remoteRaw);
+      // Library (deck_yt_queue_v1) syncs by latest updated state across devices:
+      // whichever device updated the library most recently becomes the exact
+      // authoritative list (additions, removals, and order) for all devices.
+      if (key === 'deck_yt_queue_v1' && l && r && typeof l === 'object' && typeof r === 'object' && Array.isArray(l.items) && Array.isArray(r.items)) {
+        const localTs = Number(l.updatedAt) || 0;
+        const remoteMetaTs = (opts && opts.remoteUpdatedAt) ? (Date.parse(opts.remoteUpdatedAt) || 0) : 0;
+        const remoteTs = Number(r.updatedAt) || remoteMetaTs;
+        const winner = remoteTs >= localTs ? r : l;
+        const items = winner.items.slice();
+        const maxIdx = items.length ? items.length - 1 : 0;
+        const rawIdx = typeof winner.index === 'number' ? winner.index : 0;
+        return JSON.stringify(Object.assign({}, winner, {
+          items,
+          index: Math.max(0, Math.min(rawIdx, maxIdx)),
+          updatedAt: Math.max(localTs, remoteTs) || Date.now()
+        }));
+      }
       const delMap = (tombstones && typeof tombstones === 'object') ? tombstones : null;
       const isDeleted = (item) => {
         if (!delMap) return false;
@@ -357,10 +373,10 @@
       if (CS_URL_ARRAY_KEYS.has(key) && Array.isArray(l) && Array.isArray(r)) {
         return JSON.stringify(mergeUrlArr(l, r));
       }
-      if ((key === 'deck_yt_queue_v1' || key === 'deck_play_queue_v1') && l && r && typeof l === 'object' && typeof r === 'object' && Array.isArray(l.items) && Array.isArray(r.items)) {
+      if (key === 'deck_play_queue_v1' && l && r && typeof l === 'object' && typeof r === 'object' && Array.isArray(l.items) && Array.isArray(r.items)) {
         const items = mergeUrlArr(l.items, r.items);
-        const maxIdx = items.length ? items.length - 1 : (key === 'deck_play_queue_v1' ? -1 : 0);
-        const rawIdx = typeof r.index === 'number' ? r.index : (typeof l.index === 'number' ? l.index : 0);
+        const maxIdx = items.length ? items.length - 1 : -1;
+        const rawIdx = typeof r.index === 'number' ? r.index : (typeof l.index === 'number' ? l.index : -1);
         return JSON.stringify(Object.assign({}, l, r, { items, index: Math.min(rawIdx, maxIdx) }));
       }
       if (key === 'deck_watched_v1' && l && r && typeof l === 'object' && typeof r === 'object' && !Array.isArray(l) && !Array.isArray(r)) {
@@ -481,7 +497,7 @@
         }
         for (const k of keys) {
           if (!k.startsWith('deck_') || CS_SKIP_LOCAL_KEYS.has(k) || CS_TOMBSTONE_KEY_SET.has(k)) continue;
-          const m = csMergeLocalValue(k, cur[k], remoteData[k], mergedTombstones[k] || null);
+          const m = csMergeLocalValue(k, cur[k], remoteData[k], mergedTombstones[k] || null, { remoteUpdatedAt: val.remoteUpdatedAt });
           if (typeof m === 'string') {
             mergedBucket[k] = csStripLocalItems(k, m);
             const nextLocal = csPreserveLocalItems(k, localStorage.getItem(k), m);

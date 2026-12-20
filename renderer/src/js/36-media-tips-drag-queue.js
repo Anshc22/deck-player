@@ -81,7 +81,11 @@
       if (cur[f] !== v) { cur[f] = v; changed = true; }
     });
     if (changed) { cur.ts = Date.now(); deckVinfo[k] = cur; deckVinfoSave(); deckVinfoChangedSoon(url); }
-    if (changed && cur.title) { try { if (typeof updateSlotPicker === 'function') updateSlotPicker(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('36-media-tips-drag-queue:58', e); } }
+    if (changed && cur.title && typeof updateSlotPicker === 'function') {
+      try {
+        if (Array.isArray(slots) && slots.some(s => s && s.url && deckVinfoKey(s.url) === k)) updateSlotPicker();
+      } catch (e) { if (typeof deckWarn === 'function') deckWarn('36-media-tips-drag-queue:58', e); }
+    }
   }
   // Everything known about a URL, merged from Deck's caches.
   function deckVinfoGet(url) {
@@ -1188,10 +1192,12 @@
     }
     const on = inLib || inPq;
     b.classList.toggle('in-queue', on);
+    const wantMark = on ? '✓' : '＋';
     const mark = b.querySelector('.q-mark');
-    if (mark) mark.textContent = on ? '✓' : '＋';
-    else if (!b.querySelector('svg:not(.dk-action-icon), img')) b.textContent = on ? '✓' : '＋';
-    b.dataset.qState = on ? 'on' : 'off';
+    if (mark) { if (mark.textContent !== wantMark) mark.textContent = wantMark; }
+    else if (!b.querySelector('svg:not(.dk-action-icon), img')) { if (b.textContent !== wantMark) b.textContent = wantMark; }
+    const wantState = on ? 'on' : 'off';
+    if (b.dataset.qState !== wantState) b.dataset.qState = wantState;
     b.title = inLib && inPq
       ? 'In Media library & Media queue — click to manage'
       : inLib

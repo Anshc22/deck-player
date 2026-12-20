@@ -776,9 +776,12 @@
     homeSoon();
   }
   function homeOnMediaInfo() {
+    const now = Date.now();
+    const vbOpen = typeof deckVB !== 'undefined' && deckVB && deckVB.el && deckVB.el.classList.contains('open');
+    if (vbOpen && now - homeInfoAt < 4000) return;
     const hasPlaying = Array.isArray(slots) && slots.some(s => s && s.url);
-    if (hasPlaying && Date.now() - homeInfoAt < 2500) return;
-    homeInfoAt = Date.now();
+    if (hasPlaying && now - homeInfoAt < 2500) return;
+    homeInfoAt = now;
     homeSoon();
   }
   function homeOnPlayersMutate(records) {

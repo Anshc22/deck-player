@@ -72,15 +72,30 @@
   // The custom titlebar/header is a window drag region. While a menu is open
   // that region would swallow the click instead of dismissing it, so release
   // the drag region until every menu is closed.
-  let mxDragRegionOn = false;
+  let mxDragRegionOn = false, mxMoreOn = false, mxModalOn = false, mxOverlayOn = false, mxPtFocus = false;
   function mxDragRegionSync() {
     try {
       const on = mxOpenList().length > 0;
-      if (on === mxDragRegionOn) return;
-      mxDragRegionOn = on;
-      document.body.classList.toggle('deck-menu-open', on);
+      if (on !== mxDragRegionOn) { mxDragRegionOn = on; document.body.classList.toggle('deck-menu-open', on); }
+      const moreEl = document.getElementById('moreMenu');
+      const more = !!(moreEl && moreEl.classList.contains('open'));
+      if (more !== mxMoreOn) { mxMoreOn = more; document.body.classList.toggle('dk-more-open', more); }
+      const modal = !!document.querySelector('.modal-backdrop.open');
+      if (modal !== mxModalOn) { mxModalOn = modal; document.body.classList.toggle('dk-modal-open', modal); }
+      const overlay = more || modal || !!document.querySelector('.palette-backdrop.open, .more-menu.open');
+      if (overlay !== mxOverlayOn) { mxOverlayOn = overlay; document.body.classList.toggle('dk-overlay-open', overlay); }
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('172-menu-exclusive:drag', e); }
   }
+  const mxPtSync = (e) => {
+    const inPt = !!(e.target && e.target.closest && e.target.closest('.pt-panel'));
+    if (inPt !== mxPtFocus) { mxPtFocus = inPt; document.body.classList.toggle('dk-pt-focus', inPt); }
+  };
+  document.addEventListener('focusin', mxPtSync, true);
+  document.addEventListener('focusout', (e) => {
+    if (!mxPtFocus) return;
+    const next = e.relatedTarget;
+    if (!next || !next.closest || !next.closest('.pt-panel')) { mxPtFocus = false; document.body.classList.remove('dk-pt-focus'); }
+  }, true);
   function mxClose(el) {
     mxWas.set(el, false);
     try { for (const { el: s, d } of mxStaticEls()) if (s === el) { d.close(el); mxDragRegionSync(); return; } } catch (e) { if (typeof deckWarn === 'function') deckWarn('172-menu-exclusive:50', e); }
@@ -242,7 +257,8 @@
         if ((mxWas.has(r.target) || mxMaybeWatch(r.target)) && (mxWas.has(r.target) || r.target.matches(MX_WATCH))) changed=mxTrack(r.target, opened)||changed;
         continue;
       }
-      const inLeafList = r.target && (MX_LEAF_LIST_IDS.has(r.target.id) || (typeof r.target.className === 'string' && r.target.className.includes('dk-home')));
+      const tCls = r.target && typeof r.target.className === 'string' ? r.target.className : '';
+      const inLeafList = r.target && (MX_LEAF_LIST_IDS.has(r.target.id) || tCls.includes('dk-home') || tCls.includes('vb-grid') || tCls.includes('vb-pager') || tCls.includes('vb-picks') || tCls.includes('vb-live') || tCls.includes('vb-results'));
       for (const n of r.removedNodes) {
         if (n.nodeType !== 1 || n.isConnected) continue;
         if(mxWas.get(n))changed=true;mxWas.set(n, false);

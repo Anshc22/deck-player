@@ -55,9 +55,11 @@
           // One top row: the app header (brand, status, pins, More) lives in
           // the titlebar's drag area instead of a second bar underneath it.
           const header = deck && deck.querySelector(':scope > header');
+          document.documentElement.classList.add('has-titlebar');
           if (header) {
             bar.insertBefore(header, bar.querySelector('.tb-btns'));
             bar.classList.add('tb-merged');
+            document.documentElement.classList.add('tb-merged');
           }
         }
       } catch (err) {

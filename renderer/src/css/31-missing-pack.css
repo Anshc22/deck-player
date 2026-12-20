@@ -98,9 +98,9 @@
 @media (min-width: 641px) {
   body:not(.theater):not(.winfs) #deckTitlebar + header { top: 34px; }
   /* Focus / scrollIntoView lands below the pinned titlebar + header. */
-  html:has(body:not(.theater):not(.winfs) #deckTitlebar + header) { scroll-padding-top: 96px; }
+  html.has-titlebar:not(.tb-merged) { scroll-padding-top: 96px; }
 }
-html:has(#deckTitlebar) { scroll-padding-top: 40px; }
+html.has-titlebar { scroll-padding-top: 40px; }
 #deckTitlebar .tb-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
 #deckTitlebar .tb-name { font-size: var(--fs-13); font-weight: 600; letter-spacing: 0.02em; color: var(--text); }
 #deckTitlebar .tb-drag { flex: 1 1 auto; min-width: 0; align-self: stretch; }

@@ -125,6 +125,25 @@ function copyRealProfile(dst) {
     assert.equal(restored.activeClass, false);
     assert.equal(restored.countHidden, true);
 
+    // Stability check across DeckWindowedList + 5s lgCancelRecovery tick:
+    // collapsed groups must NOT vanish after search clear + re-windowing + recovery tick.
+    await sleep(6500);
+    const afterTick = await page.evaluate(() => {
+      const list = document.getElementById('queueList');
+      const heads = Array.from(document.querySelectorAll('#queueList > .lg-head'));
+      const visHeads = heads.filter(h => getComputedStyle(h).display !== 'none');
+      return {
+        windowed: list?.dataset.windowed || '',
+        totalGroups: heads.length,
+        visibleGroups: visHeads.length
+      };
+    });
+    await panel.screenshot({ path: path.join(OUT, '03-library-after-recovery-tick.png'), animations: 'disabled' });
+    if (before.groups > 0) {
+      assert.ok(afterTick.totalGroups >= before.groups, `Expected at least ${before.groups} groups after 5s recovery tick, got ${JSON.stringify(afterTick)}`);
+      assert.equal(afterTick.visibleGroups, afterTick.totalGroups, `Expected every group to remain visible after 5s recovery tick while windowed, got ${JSON.stringify(afterTick)}`);
+    }
+
     // Hard reload check
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__deckReady === true, null, { timeout: 120000 });
@@ -133,7 +152,7 @@ function copyRealProfile(dst) {
     assert.equal(afterReload, true, 'Expected #queueSearch present after hard reload');
     assert.equal(errs.length, 0, 'Expected 0 page errors, got: ' + errs.join('; '));
 
-    console.log('PASS qa-library-search-ui:', JSON.stringify({ hasReal, term, before, filtered, noMatch, restored }));
+    console.log('PASS qa-library-search-ui:', JSON.stringify({ hasReal, term, before, filtered, noMatch, restored, afterTick }));
   } finally {
     await app.evaluate(({ app }) => { app.isQuitting = true; }).catch(() => {});
     await app.close().catch(() => {});

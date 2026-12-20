@@ -17,7 +17,7 @@
   #deckTitlebar.tb-merged > header .header-actions { flex-wrap: nowrap; min-width: 0; }
   #deckTitlebar.tb-merged > header :is(.pin-btn, .more-wrap > button) { min-height: 28px; height: 28px; }
   /* Content scrolls under one 42px bar instead of 34 + 47. */
-  html:has(#deckTitlebar.tb-merged) { scroll-padding-top: 52px; }
+  html.tb-merged { scroll-padding-top: 52px; }
 
   /* Audio-only cards: the native transport row used to be pinned into a
      fixed 48px strip, so a narrow slot wrapped it up over the title row.

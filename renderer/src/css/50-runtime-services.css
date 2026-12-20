@@ -11,11 +11,11 @@
 /* 203-auto-layout.js */
 @layer layout { .players.al-auto{grid-auto-flow:dense}.players.al-auto .screen-frame.al-tall{grid-row:span 2}.players.al-auto .screen-frame.al-wide{grid-column:span 2} }
 
-body.wall .slot-controls, body.wall .slot-label, body.wall .health, body.wall .vol-row,body.wall .grid-handle, body.wall .slot-offline, body.wall .mini-transport { display: none !important; }body.wall .players { gap: 6px; align-content: center; }html:has(body.wall), body.wall { overflow: hidden; }body.wall .screen-frame > .screen { flex: 1 1 auto !important; height: auto !important; max-height: none !important; min-height: 0; }body.wall .screen .nv-wrap, body.wall .screen > iframe, body.wall .screen > webview { height: 100% !important; }body.wall .screen .nv-wrap > video { width: 100%; height: 100% !important; object-fit: contain; }body.wall .screen-frame { padding: 0; border-radius: 6px; }
+body.wall .slot-controls, body.wall .slot-label, body.wall .health, body.wall .vol-row,body.wall .grid-handle, body.wall .slot-offline, body.wall .mini-transport { display: none !important; }body.wall .players { gap: 6px; align-content: center; }html.wall, body.wall { overflow: hidden; }body.wall .screen-frame > .screen { flex: 1 1 auto !important; height: auto !important; max-height: none !important; min-height: 0; }body.wall .screen .nv-wrap, body.wall .screen > iframe, body.wall .screen > webview { height: 100% !important; }body.wall .screen .nv-wrap > video { width: 100%; height: 100% !important; object-fit: contain; }body.wall .screen-frame { padding: 0; border-radius: 6px; }
 
 body.panel-mem #panelBar #pbSlot { display: none; }
 /* Skip style/layout work on closed modals and popovers (thousands of hidden DOM nodes). */
-#settingsModal:not(.open), .modal-backdrop:not(.open), .palette-backdrop:not(.open), #moreMenu:not(.open) { content-visibility: hidden; }
+#settingsModal:not(.open), .modal-backdrop:not(.open), .palette-backdrop:not(.open), #moreMenu:not(.open), #vodBrowser:not(.open) { content-visibility: hidden; }
 #settingsModal > .set-shell > .modal, #paletteList, #favChips, #queueList, #continueList { contain: layout style; }
 
 /* Font tokens derive from the single root scale (--font-scale x --ui-scale).
