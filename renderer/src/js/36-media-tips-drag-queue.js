@@ -720,6 +720,7 @@
     try { if (!local && !isChannel && typeof deckFriendlyLabel === 'function') finalLabel = deckFriendlyLabel(url, finalLabel); } catch (e) { if (typeof deckWarn === 'function') deckWarn('36-media-tips-drag-queue:552', e); }
     const item = Object.assign({ url, label: finalLabel, kind: (p && p.kind) || (extra && extra.kind) || 'url', id: p && p.id }, extra || {});
     if (p && p.kind === 'spotify' && p.type === 'track') item.spUri = 'spotify:track:' + p.id;
+    try { if (!local && typeof deckIsWatched === 'function' && deckIsWatched(url)) item.keepWatchedAt = Date.now(); } catch (_e) { deckDebugCatch('36-media-tips-drag-queue', _e); }
     ytQueue.push(item);
     try { if (!local && typeof deckPreconvertLocal === 'function') deckPreconvertLocal(url); } catch (_e) { deckDebugCatch('36-media-tips-drag-queue', _e); }
     // Title not known yet (dropped link): fill it in when it arrives.
@@ -1300,6 +1301,13 @@
   // autoplay), so this is the video actually on screen.
   function deckQueueAddCurrent() {
     const s = slots[activeSlot];
+    const typed = (typeof input !== 'undefined' && input && input.value) ? input.value.trim() : '';
+    if ((!s || !s.url) && typed) {
+      const r = deckQueueAddItem(typed);
+      try { deckVinfoFetch(typed); } catch (e) { if (typeof deckWarn === 'function') deckWarn('36-media-tips-drag-queue:649', e); }
+      deckQueueReport([r], '"' + String(deckBestLabel(typed, typed)).slice(0, 60) + '"');
+      return;
+    }
     if (!s || !s.url) { errorLine.textContent = 'Slot ' + (activeSlot + 1) + ' is empty — play something there first (or drag anything into the queue).'; return; }
     let r;
     if (s.kind === 'local-video' || s.kind === 'local-audio' || (s.parsed && s.parsed.blobUrl)) {

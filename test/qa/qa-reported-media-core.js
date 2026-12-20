@@ -22,6 +22,17 @@ test('auto-removal protects videos playing in every slot and retains exact queue
   assert.equal(ctx.qAutoSweep(),1);assert.equal(ctx.ytQueue.length,2);assert.equal(ctx.ytQueue[ctx.ytQueueIndex],current);
 });
 test('empty watched queue has no selected index',()=>{const ctx=queueContext([{url:'old'}],0,[]);ctx.qAutoSweep();assert.equal(ctx.ytQueueIndex,-1);});
+test('auto-removal preserves deliberately re-added watched items until watched again',()=>{
+  const t0=1000,added={url:'rewatch',keepWatchedAt:t0+500};
+  let watchedAt=t0;
+  const ctx=queueContext([added],0,[]);
+  ctx.deckWatchInfo=()=>({done:true,last:watchedAt});
+  assert.equal(ctx.qAutoSweep(),0,'re-added watched item must not be swept immediately');
+  assert.equal(ctx.ytQueue.length,1);
+  watchedAt=t0+1000;
+  assert.equal(ctx.qAutoSweep(),1,'item watched again after re-add must be swept');
+  assert.equal(ctx.ytQueue.length,0);
+});
 test('switching from unsupported AI to ready Offline recomputes Transcribe availability',async()=>{
   const source=fs.readFileSync('renderer/src/js/212-local-transcription.js','utf8'),nodes=new Map();
   const ui={isConnected:true,querySelector(id){if(!nodes.has(id))nodes.set(id,{value:id==='#ltEngine'?'offline':'',hidden:false,textContent:''});return nodes.get(id);}};

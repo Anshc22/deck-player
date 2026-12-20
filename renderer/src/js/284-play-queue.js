@@ -172,6 +172,7 @@
         label: nice || clean,
         addedAt: Date.now()
       };
+      try { if (typeof deckIsWatched === 'function' && deckIsWatched(clean)) item.keepWatchedAt = Date.now(); } catch (_e) { deckDebugCatch('284-play-queue', _e); }
       if (opts && typeof opts.insertAt === 'number' && opts.insertAt >= 0 && opts.insertAt <= state.items.length) {
         state.items.splice(opts.insertAt, 0, item);
         if (state.index >= opts.insertAt) state.index++;
@@ -193,8 +194,10 @@
         }
       } catch (_e) { deckDebugCatch('284-play-queue', _e); }
       if (!opts?.silent) {
+        const msg = 'Added to Media queue: ' + itemLabel(item).slice(0, 60);
         setStatus('Added to Media queue.');
-        try { if (typeof deckToast === 'function') deckToast('Added to Media queue: ' + itemLabel(item).slice(0, 60)); } catch (_e) { deckDebugCatch('284-play-queue', _e); }
+        try { if (typeof errorLine !== 'undefined' && errorLine) errorLine.textContent = msg; } catch (_e) { deckDebugCatch('284-play-queue', _e); }
+        try { if (typeof deckToast === 'function') deckToast(msg); } catch (_e) { deckDebugCatch('284-play-queue', _e); }
       }
       return 'added';
     }
@@ -343,7 +346,19 @@
         const curId = state.items[state.index]?.id;
         const kept = state.items.filter(it => {
           if (held.has(normUrl(it.url))) return true;
-          if (deckIsWatched(it.url, snapshot)) { removed++; return false; }
+          if (deckIsWatched(it.url, snapshot)) {
+            if (it && it.keepWatchedAt) {
+              let lastWatched = 0;
+              try {
+                const w = typeof deckWatchInfo === 'function' ? deckWatchInfo(it.url, snapshot) : null;
+                const r = typeof getResume === 'function' ? getResume(it.url, snapshot) : null;
+                lastWatched = Math.max((w && w.last) || 0, (r && r.ts) || 0);
+              } catch (_e) {}
+              if (lastWatched <= it.keepWatchedAt) return true;
+            }
+            removed++;
+            return false;
+          }
           return true;
         });
         if (!removed) return 0;

@@ -222,6 +222,15 @@
         try { if (held.has(deckCanonUrl(q.url))) return true; } catch (e) { if (typeof deckWarn === 'function') deckWarn('74-pack4:194', e); }
         let done = false;
         try { done = deckIsWatched(q.url, snapshot); } catch (e) { if (typeof deckWarn === 'function') deckWarn('74-pack4:194', e); }
+        if (done && q && q.keepWatchedAt) {
+          let lastWatched = 0;
+          try {
+            const w = typeof deckWatchInfo === 'function' ? deckWatchInfo(q.url, snapshot) : null;
+            const r = typeof getResume === 'function' ? getResume(q.url, snapshot) : null;
+            lastWatched = Math.max((w && w.last) || 0, (r && r.ts) || 0);
+          } catch (_e) {}
+          if (lastWatched <= q.keepWatchedAt) return true;
+        }
         if (done) n++;
         return !done;
       });
