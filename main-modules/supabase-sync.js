@@ -244,6 +244,8 @@ function create(deps) {
   const saveSettingsPatch = deps.saveSettingsPatch || (() => {});
   const getOAuthTokens = deps.getOAuthTokens || (() => ({}));
   const saveOAuthTokens = deps.saveOAuthTokens || (() => {});
+  const getYtCookies = deps.getYtCookies || null;
+  const setYtCookies = deps.setYtCookies || null;
   const getScrobbleConfig = deps.getScrobbleConfig || (() => null);
   const saveScrobbleTokens = deps.saveScrobbleTokens || (() => {});
   const openAuthWindow = deps.openAuthWindow || null;
@@ -1118,7 +1120,17 @@ function create(deps) {
           if (aiUsageData) localBuckets.ai_usage = aiUsageData;
         }
         if (state.includeSecrets) localBuckets.secrets_static = collectStaticSecrets(p.subsSecrets);
-        if (state.includeOAuth) localBuckets.secrets_oauth = collectOAuthPayload();
+        if (state.includeOAuth) {
+          localBuckets.secrets_oauth = collectOAuthPayload();
+          if (typeof getYtCookies === 'function') {
+            try {
+              const ytC = await getYtCookies();
+              if (ytC && ytC.signedIn && Array.isArray(ytC.cookies) && ytC.cookies.length) {
+                localBuckets.yt_cookies = { signedIn: true, cookies: ytC.cookies };
+              }
+            } catch (_) {}
+          }
+        }
 
         const allNames = new Set([...Object.keys(localBuckets), ...Object.keys(remoteMeta)]);
         const hasRemoteItems = Object.keys(remoteMeta).length > 0;
@@ -1128,7 +1140,7 @@ function create(deps) {
 
         for (const bucket of allNames) {
           if (bucket === 'secrets_static' && !state.includeSecrets) continue;
-          if (bucket === 'secrets_oauth' && !state.includeOAuth) continue;
+          if ((bucket === 'secrets_oauth' || bucket === 'yt_cookies') && !state.includeOAuth) continue;
           if (bucket === 'ai_usage' && !state.includeAiUsage) continue;
 
           const localData = localBuckets[bucket];
@@ -1166,6 +1178,8 @@ function create(deps) {
               if (r.subs) subsSecretsOut = r.subs;
             } else if (bucket === 'secrets_oauth') {
               applyOAuthPayload(fetched.data);
+            } else if (bucket === 'yt_cookies') {
+              if (typeof setYtCookies === 'function') await setYtCookies(fetched.data);
             } else {
               pulled[bucket] = fetched.data;
             }
@@ -1228,6 +1242,26 @@ function create(deps) {
                 pushed.push(bucket);
               } else {
                 state.buckets[bucket] = { revision: fetched.revision, hash: fetched.hash, updatedAt: fetched.updatedAt };
+              }
+            } else if (bucket === 'yt_cookies') {
+              const remSigned = !!(fetched.data && fetched.data.signedIn && Array.isArray(fetched.data.cookies) && fetched.data.cookies.length);
+              const locSigned = !!(localData && localData.signedIn && Array.isArray(localData.cookies) && localData.cookies.length);
+              if (remSigned && !locSigned) {
+                if (typeof setYtCookies === 'function') await setYtCookies(fetched.data);
+                state.buckets[bucket] = { revision: fetched.revision, hash: fetched.hash, updatedAt: fetched.updatedAt };
+              } else if (locSigned && !remSigned) {
+                await pushBucket(bucket, localData, keyBuf, fetched.revision);
+                pushed.push(bucket);
+              } else if (remSigned && locSigned) {
+                const remAt = Date.parse(fetched.updatedAt || '') || 0;
+                const lastAt = Date.parse((last && last.updatedAt) || '') || 0;
+                if (remAt > lastAt) {
+                  if (typeof setYtCookies === 'function') await setYtCookies(fetched.data);
+                  state.buckets[bucket] = { revision: fetched.revision, hash: fetched.hash, updatedAt: fetched.updatedAt };
+                } else {
+                  await pushBucket(bucket, localData, keyBuf, fetched.revision);
+                  pushed.push(bucket);
+                }
               }
             } else {
               // Hand remote data back to renderer for smart collection/timestamp merge;

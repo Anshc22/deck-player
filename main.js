@@ -86,11 +86,14 @@ const { URL } = require('url');
 
 const SETTINGS_PATH = path.join(app.getPath('userData'), 'deck-settings.json');
 const TOKENS_PATH = path.join(app.getPath('userData'), 'deck-oauth-tokens.json');
+// Capture Electron's unmodified UA before SPOTIFY_UA overwrites app.userAgentFallback
+// so Google sign-in windows (google-signin.js, yt-browser-login) can restore it.
+const ELECTRON_HONEST_UA = String((app && app.userAgentFallback) || '');
 // Plain Chrome UA matching the running Chromium version (keeps User-Agent in
 // sync with Sec-CH-UA client hints while stripping Electron/Deck tokens and
 // normalizing bare ARM64 `(Windows NT 10.0)` so YouTube SABR serves full speed).
 const SPOTIFY_UA = (() => {
-  const base = String((app && app.userAgentFallback) || '')
+  const base = ELECTRON_HONEST_UA
     .replace(/\s*Electron\/[^\s]+/gi, '')
     .replace(/\s*(?:deck-player|Deck)\/[^\s]+/gi, '')
     .replace(/\(Windows NT 10\.0\)/, '(Windows NT 10.0; Win64; x64)')
@@ -413,6 +416,61 @@ const cloudSync = require('./main-modules/supabase-sync').create({
   saveOAuthTokens: (next) => {
     tokens = Object.assign(tokens || {}, next || {});
     saveTokens(tokens, true);
+  },
+  getYtCookies: async () => {
+    try {
+      const all = await session.defaultSession.cookies.get({});
+      const ytAll = (all || []).filter(c => c && /(?:^|\.)youtube\.com$|(?:^|\.)google\.com$/i.test(String(c.domain || '')));
+      const ytNames = new Set(ytAll.filter(c => /(?:^|\.)youtube\.com$/i.test(String(c.domain || ''))).map(c => c.name));
+      const signedIn = ['SAPISID', '__Secure-3PAPISID', 'SID', 'LOGIN_INFO'].some(n => ytNames.has(n));
+      if (!signedIn) return { signedIn: false, cookies: [] };
+      const nowSec = Date.now() / 1000;
+      const cookies = ytAll
+        .filter(c => !c.expirationDate || c.expirationDate > nowSec)
+        .map(c => ({
+          name: String(c.name || ''),
+          value: String(c.value || ''),
+          domain: String(c.domain || ''),
+          path: String(c.path || '/'),
+          secure: !!c.secure,
+          httpOnly: !!c.httpOnly,
+          sameSite: c.sameSite || 'unspecified',
+          expirationDate: c.expirationDate ? Math.floor(c.expirationDate) : null
+        }))
+        .filter(c => c.name && c.domain)
+        .sort((a, b) => (a.domain + '|' + a.path + '|' + a.name).localeCompare(b.domain + '|' + b.path + '|' + b.name));
+      return { signedIn: true, cookies };
+    } catch (_) { return { signedIn: false, cookies: [] }; }
+  },
+  setYtCookies: async (payload) => {
+    try {
+      if (!payload || !payload.signedIn || !Array.isArray(payload.cookies) || !payload.cookies.length) return false;
+      const nowSec = Date.now() / 1000;
+      let applied = 0;
+      for (const c of payload.cookies) {
+        if (!c || !c.name || !c.domain) continue;
+        if (c.expirationDate && c.expirationDate <= nowSec) continue;
+        const cleanDomain = String(c.domain).replace(/^\./, '');
+        const url = (c.secure ? 'https://' : 'http://') + cleanDomain + (c.path || '/');
+        const details = {
+          url,
+          name: c.name,
+          value: c.value || '',
+          path: c.path || '/',
+          secure: !!c.secure,
+          httpOnly: !!c.httpOnly
+        };
+        if (c.sameSite && ['unspecified', 'no_restriction', 'lax', 'strict'].includes(c.sameSite)) details.sameSite = c.sameSite;
+        if (String(c.domain).startsWith('.') && !c.name.startsWith('__Host-')) details.domain = c.domain;
+        if (c.expirationDate) details.expirationDate = c.expirationDate;
+        try { await session.defaultSession.cookies.set(details); applied++; } catch (_) {}
+      }
+      try { await session.defaultSession.cookies.flushStore(); } catch (_) {}
+      if (applied > 0 && mainWindow && !mainWindow.isDestroyed()) {
+        try { mainWindow.webContents.send('deck-signin-done', { provider: 'youtube-browser' }); } catch (_) {}
+      }
+      return applied > 0;
+    } catch (_) { return false; }
   },
   getScrobbleConfig: () => (scrobblerRuntime && typeof scrobblerRuntime.getConfig === 'function' ? scrobblerRuntime.getConfig() : null),
   saveScrobbleTokens: (sc) => {
@@ -2756,8 +2814,15 @@ ipcMain.handle('yt-browser-login', () => {
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
     });
     try { deckTrackChildWindow(win); } catch (_) {}
-    win.loadURL('https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F');
-    win.on('closed', () => { try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('deck-signin-done', { provider: 'youtube-browser' }); } catch (_) {} });
+    if (ELECTRON_HONEST_UA) try { win.webContents.setUserAgent(ELECTRON_HONEST_UA); } catch (_) {}
+    win.loadURL(
+      'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F',
+      ELECTRON_HONEST_UA ? { userAgent: ELECTRON_HONEST_UA } : undefined
+    );
+    win.on('closed', () => {
+      try { if (typeof cloudSync !== 'undefined' && cloudSync) cloudSync.markBucketDirty('yt_cookies'); } catch (_) {}
+      try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('deck-signin-done', { provider: 'youtube-browser' }); } catch (_) {}
+    });
     return { ok: true };
   } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 100) }; }
 });
@@ -5006,7 +5071,7 @@ ipcMain.handle('yt-channel-videos', async (_e, target, options) => {
 // YouTube channel tabs + channel search (VOD browser), follow / subscribe
 // through the sites, and theme colours for the live chat panes.
 try { require('./main-modules/youtube-browse').register(ipcMain); } catch (e) { console.warn('youtube-browse:', e && e.message); }
-try { require('./main-modules/google-signin').install(app); } catch (e) { console.warn('google-signin:', e && e.message); }
+try { require('./main-modules/google-signin').install(app, ELECTRON_HONEST_UA); } catch (e) { console.warn('google-signin:', e && e.message); }
 try { require('./main-modules/web-follow').register(ipcMain, require('electron'), () => mainWindow); } catch (e) { console.warn('web-follow:', e && e.message); }
 try { require('./main-modules/chat-theme').register(ipcMain, require('electron')); } catch (e) { console.warn('chat-theme:', e && e.message); }
 try { require('./main-modules/live-chat').register(ipcMain); } catch (e) { console.warn('live-chat:', e && e.message); }

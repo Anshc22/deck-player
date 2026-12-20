@@ -11,8 +11,8 @@ const AUTH_HOST = /^(accounts\.google\.com|accounts\.youtube\.com|accounts\.goog
 function hostOf(url) { try { return new URL(url).hostname.toLowerCase(); } catch (_) { return ''; } }
 function isGoogleAuth(url) { return AUTH_HOST.test(hostOf(url)); }
 
-function install(app) {
-  const honest = () => app.userAgentFallback;
+function install(app, honestUa) {
+  const honest = () => (honestUa && String(honestUa).trim()) || app.userAgentFallback;
   app.on('web-contents-created', (_e, wc) => {
     try {
       wc.on('did-start-navigation', (details, url, _inPlace, isMainFrame) => {

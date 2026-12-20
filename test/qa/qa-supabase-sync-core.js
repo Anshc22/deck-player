@@ -122,6 +122,7 @@ function makeDevice(mock, opts = {}) {
   let settings = Object.assign({ uiScale: 0.9, mediaSaveDir: 'C:\\Local\\Only', restApiToken: 'local-only-tok' }, opts.settings || {});
   let oauth = Object.assign({}, opts.oauth || {});
   let scrobble = Object.assign({ trakt: { accessToken: '' }, mal: { accessToken: '' } }, opts.scrobble || {});
+  let ytCookies = opts.ytCookies || { signedIn: false, cookies: [] };
   let now = opts.now || 1765600000000;
 
   const client = sb.create({
@@ -137,6 +138,8 @@ function makeDevice(mock, opts = {}) {
     saveSettingsPatch: (patch) => { settings = Object.assign({}, settings, patch); },
     getOAuthTokens: () => oauth,
     saveOAuthTokens: (next) => { oauth = Object.assign({}, oauth, next); },
+    getYtCookies: async () => ytCookies,
+    setYtCookies: async (next) => { if (next && next.signedIn) ytCookies = next; return true; },
     getScrobbleConfig: () => scrobble,
     saveScrobbleTokens: (sc) => {
       if (sc.traktAccessToken) scrobble.trakt.accessToken = sc.traktAccessToken;
@@ -150,6 +153,7 @@ function makeDevice(mock, opts = {}) {
     getSettings: () => settings,
     getOAuth: () => oauth,
     setOAuth: (next) => { oauth = next; },
+    getYtCookies: () => ytCookies,
     getScrobble: () => scrobble,
     advanceTime: (ms) => { now += ms; },
     cleanup: () => fs.rmSync(dir, { recursive: true, force: true })
@@ -346,5 +350,40 @@ test('Supabase 7-day inactivity pause (HTTP 540) reports paused state, queues di
     assert.ok(okRes.pushed.includes('queue'));
   } finally {
     dev.cleanup();
+  }
+});
+
+test('E2EE YouTube browser cookies sync from signed-in Surface to signed-out 3050 with zero plaintext on server', async () => {
+  const mock = makeMockSupabase();
+  const sampleCookies = [
+    { name: 'SAPISID', value: 'secret-sapisid-token-999', domain: '.youtube.com', path: '/', secure: true, httpOnly: false, sameSite: 'no_restriction', expirationDate: 1999999999 },
+    { name: 'LOGIN_INFO', value: 'secret-login-info-888', domain: '.youtube.com', path: '/', secure: true, httpOnly: true, sameSite: 'no_restriction', expirationDate: 1999999999 }
+  ];
+  const surface = makeDevice(mock, { ytCookies: { signedIn: true, cookies: sampleCookies } });
+  const laptop3050 = makeDevice(mock, { ytCookies: { signedIn: false, cookies: [] } });
+  try {
+    for (const d of [surface, laptop3050]) {
+      d.client.configure({ url: 'https://demo.supabase.co', anonKey: 'anon-key' });
+      await d.client.signInPassword('ansh@example.com', 'password123', false);
+      await d.client.unlockPassphrase('shared-passphrase');
+    }
+
+    const pushRes = await surface.client.syncNow({ rendererBuckets: {} });
+    assert.equal(pushRes.ok, true);
+    assert.ok(pushRes.pushed.includes('yt_cookies'), 'Surface must push yt_cookies bucket');
+
+    // Verify ciphertext contains ZERO plaintext cookie values
+    const rawRow = mock.getRawItem('user-1', 'yt_cookies');
+    assert.ok(rawRow && rawRow.ciphertext, 'yt_cookies row must exist on server');
+    assert.equal(rawRow.ciphertext.includes('secret-sapisid-token-999'), false, 'cookie value must be E2EE encrypted');
+
+    const pullRes = await laptop3050.client.syncNow({ rendererBuckets: {} });
+    assert.equal(pullRes.ok, true);
+    assert.equal(laptop3050.getYtCookies().signedIn, true, '3050 must adopt signed-in YouTube cookies');
+    assert.equal(laptop3050.getYtCookies().cookies.length, 2);
+    assert.equal(laptop3050.getYtCookies().cookies[0].value, 'secret-sapisid-token-999');
+  } finally {
+    surface.cleanup();
+    laptop3050.cleanup();
   }
 });

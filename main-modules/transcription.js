@@ -63,7 +63,7 @@ class TranscriptionService extends EventEmitter{
     try{const data=JSON.parse(await fsp.readFile(path.join(this.root,'web.json'),'utf8'));if(data&&data.web&&typeof data.web==='object')this.web=data.web;}catch(_){}
     for(const job of this.jobs)if(ACTIVE.has(job.state)){job.state='paused';job.phase='Interrupted — resume from the last completed section';job.interrupted=true;}
     await this.persist();
-    this.pruneWebAudio().catch(()=>{});
+    await this.pruneWebAudio().catch(()=>{});
   }
   async pruneWebAudio({capBytes=WEB_AUDIO_CAP,maxAgeMs=WEB_AUDIO_MAX_AGE_MS,orphanGraceMs=WEB_AUDIO_ORPHAN_GRACE_MS,now=Date.now()}={}){
     if(this.webController)return {removed:0,bytesFreed:0};
