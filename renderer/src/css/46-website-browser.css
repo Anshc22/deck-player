@@ -37,6 +37,15 @@
   .website-address input { flex:1; min-width:72px; padding:4px 2px; border:0; background:transparent; font-size:var(--fs-12); color:var(--text); outline:none; }
   .website-face { display:flex; align-items:center; flex-shrink:0; }
   .website-address button { border:0; background:transparent; font-size:var(--fs-11); }
+  .website-suggest { position:fixed; z-index:2500; box-sizing:border-box; padding:5px; background:var(--bg-raised); border:1px solid var(--line); border-radius:9px; box-shadow:0 14px 34px rgba(0, 0, 0, .55); overflow-y:auto; overflow-x:hidden; -webkit-app-region:no-drag; }
+  .website-suggest[hidden] { display:none!important; }
+  .website-suggest .ws-row { display:flex; align-items:center; gap:8px; width:100%; min-width:0; text-align:left; background:transparent; border:0; color:var(--text); padding:6px 8px; border-radius:6px; cursor:pointer; font:inherit; }
+  .website-suggest .ws-row:hover, .website-suggest .ws-row.on { background:color-mix(in srgb, var(--bg-raised) 76%, var(--focus) 24%); }
+  .website-suggest .ws-ic { display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; flex:0 0 16px; }
+  .website-suggest .ws-meta { display:flex; flex-direction:column; min-width:0; flex:1 1 auto; }
+  .website-suggest .ws-title { font-size:var(--fs-12_5, 12.5px); font-weight:500; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .website-suggest .ws-url { font-family:var(--font-ui); font-size:var(--fs-11); color:var(--text-faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .website-suggest .ws-fav { font-size:var(--fs-11); color:var(--focus); flex:0 0 auto; }
   .website-find { display:flex; align-items:center; gap:4px; flex-shrink:0; padding:5px; border-bottom:1px solid var(--line); background:var(--bg-raised); }
   .website-find input { flex:1; min-width:45px; font-size:var(--fs-12); padding:4px; }
   .website-find > span { white-space:nowrap; font-size:var(--fs-11); color:var(--text-dim); }

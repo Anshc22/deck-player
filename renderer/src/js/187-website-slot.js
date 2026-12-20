@@ -565,7 +565,7 @@
     s.url = url; s.kind = 'website'; s.parsed.page = url; s.parsed.url = url; s.parsed.label = title;
     if (!s.label || s.label === previousTitle || s.label === old) s.label = title;
     if (activeSlot === i && document.activeElement !== input && (!input.value.trim() || deckWebsiteNorm(input.value) === deckWebsiteNorm(old))) input.value = url;
-    if (!s.private) {
+    if (!s.private && !deckWebsiteIsAuthNoise(url)) {
       const now = Date.now(), entry = Object.assign({ first: now, visits: 0 }, stored, { url, title, last: now }, channel ? { channel } : {});
       if (options?.visit) entry.visits++;
       if (options?.icon) entry.icon = options.icon;
@@ -588,6 +588,174 @@
     deckWebsiteSubmitLabel();
     if (options?.visit || options?.icon || (options?.title && stored.title !== title) || (options?.channel && stored.channel !== channel)) deckWebsitePaint();
   }
+  function deckWebsiteIsAuthNoise(raw) {
+    try {
+      const s = String(raw || '').trim();
+      if (!s || /^about:|^chrome-error:/i.test(s)) return true;
+      const u = new URL(s);
+      const h = u.hostname.toLowerCase();
+      const p = u.pathname.toLowerCase();
+      if (/^(?:accounts\.google\.[a-z.]+|accounts\.youtube\.com)$/i.test(h)) return true;
+      if (/(?:^|\.)youtube\.com$/i.test(h) && /^\/signin(?:\/|$)/i.test(p)) return true;
+      if (/\/v\d+\/signin\/|\/servicelogin|\/signin\/rejected/i.test(p)) return true;
+      return false;
+    } catch (_) { return false; }
+  }
+  function deckWebsiteSuggestKey(raw) {
+    try {
+      const u = new URL(String(raw || '').trim());
+      u.searchParams.delete('themeRefresh');
+      u.hash = '';
+      const q = u.searchParams.toString();
+      return (u.origin + u.pathname.replace(/\/+$/, '') + (q ? '?' + q : '')).toLowerCase();
+    } catch (_) { return String(raw || '').trim().toLowerCase(); }
+  }
+  let deckWebSugEl = null, deckWebSugCtx = null;
+  function deckWebSugClose() {
+    if (deckWebSugEl) { deckWebSugEl.hidden = true; deckWebSugEl.innerHTML = ''; }
+    if (deckWebSugCtx?.input) deckWebSugCtx.input.setAttribute('aria-expanded', 'false');
+    deckWebSugCtx = null;
+  }
+  function deckWebSugEnsure() {
+    if (deckWebSugEl) return deckWebSugEl;
+    const stale = document.getElementById('deckWebsiteSuggestions');
+    if (stale) try { stale.remove(); } catch (_e) {}
+    const el = document.createElement('div');
+    el.id = 'deckWebsiteSuggest';
+    el.className = 'website-suggest';
+    el.setAttribute('role', 'listbox');
+    el.setAttribute('aria-label', 'Address suggestions');
+    el.hidden = true;
+    el.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
+    el.addEventListener('click', (e) => {
+      const row = e.target.closest('.ws-row');
+      if (!row || !deckWebSugCtx) return;
+      const idx = Number(row.dataset.i);
+      const item = deckWebSugCtx.items[idx];
+      if (!item) return;
+      const { input: inp, onPick } = deckWebSugCtx;
+      deckWebSugClose();
+      inp.value = item.url;
+      onPick(item.url);
+    });
+    document.body.appendChild(el);
+    document.addEventListener('pointerdown', (e) => {
+      if (!deckWebSugCtx || !deckWebSugEl || deckWebSugEl.hidden) return;
+      if (deckWebSugEl.contains(e.target) || deckWebSugCtx.anchor.contains(e.target)) return;
+      deckWebSugClose();
+    }, true);
+    window.addEventListener('resize', () => { if (deckWebSugCtx) deckWebSugPlace(); });
+    window.addEventListener('blur', () => deckWebSugClose());
+    deckWebSugEl = el;
+    return el;
+  }
+  function deckWebSugPlace() {
+    if (!deckWebSugEl || deckWebSugEl.hidden || !deckWebSugCtx?.anchor?.isConnected) { deckWebSugClose(); return; }
+    const r = deckWebSugCtx.anchor.getBoundingClientRect();
+    if (!r.width && !r.height) { deckWebSugClose(); return; }
+    const vw = window.innerWidth, vh = window.innerHeight, pad = 8;
+    const width = Math.max(240, Math.min(r.width, vw - pad * 2));
+    const left = Math.max(pad, Math.min(r.left, vw - width - pad));
+    const below = vh - r.bottom - pad - 4;
+    const above = r.top - pad - 4;
+    const openBelow = below >= 150 || below >= above;
+    const maxH = Math.max(96, Math.min(300, (openBelow ? below : above)));
+    deckWebSugEl.style.left = Math.round(left) + 'px';
+    deckWebSugEl.style.width = Math.round(width) + 'px';
+    deckWebSugEl.style.maxHeight = Math.round(maxH) + 'px';
+    if (openBelow) {
+      deckWebSugEl.style.top = Math.round(r.bottom + 4) + 'px';
+      deckWebSugEl.style.bottom = 'auto';
+    } else {
+      deckWebSugEl.style.top = 'auto';
+      deckWebSugEl.style.bottom = Math.round(vh - r.top + 4) + 'px';
+    }
+  }
+  function deckWebSugCollect(query) {
+    const q = String(query || '').trim().toLowerCase();
+    const seen = new Set(), out = [];
+    const favSet = new Set();
+    try { (favorites || []).forEach(f => { if (f?.url) favSet.add(deckWebsiteSuggestKey(f.url)); }); } catch (_e) {}
+    const push = (u, t, last, isFav) => {
+      const url = deckWebsiteNorm(u);
+      if (!url || deckWebsiteIsAuthNoise(url)) return;
+      const key = deckWebsiteSuggestKey(url);
+      if (!key || seen.has(key)) return;
+      const title = String(t || '').trim();
+      const hay = (url + ' ' + title).toLowerCase();
+      if (q && hay.indexOf(q) === -1) return;
+      seen.add(key);
+      let score = (last ? 3 : 0) + (isFav ? 1 : 0);
+      if (q) {
+        const bare = url.replace(/^https?:\/\/(?:www\.)?/i, '').toLowerCase();
+        const isRoot = /^[^/?#]+\/?$/.test(bare);
+        if (bare.startsWith(q)) score += isRoot ? 10 : 6;
+        else if (title.toLowerCase().startsWith(q)) score += 4;
+        else if (bare.indexOf(q) >= 0) score += 2;
+      }
+      out.push({ url, title: title || deckWebsiteLabel(url), last: last || 0, fav: isFav || favSet.has(key), score });
+    };
+    try {
+      Object.values(websiteData.pages || {})
+        .sort((a, b) => (b?.last || 0) - (a?.last || 0))
+        .forEach(p => push(p?.url, p?.title, p?.last, false));
+    } catch (_e) {}
+    try { (favorites || []).forEach(f => push(f?.url, f?.label, 0, true)); } catch (_e) {}
+    try { (recent || []).forEach(r => push(r?.url, r?.label, 0, false)); } catch (_e) {}
+    if (q) out.sort((a, b) => (b.score - a.score) || (b.last - a.last));
+    return out.slice(0, 10);
+  }
+  function deckWebSugPaint(anchor, inp, onPick) {
+    const items = deckWebSugCollect(inp.value);
+    if (!items.length) { deckWebSugClose(); return; }
+    const el = deckWebSugEnsure();
+    deckWebSugCtx = { anchor, input: inp, items, at: -1, onPick };
+    inp.setAttribute('aria-expanded', 'true');
+    const frag = document.createDocumentFragment();
+    items.forEach((it, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ws-row';
+      btn.setAttribute('role', 'option');
+      btn.dataset.i = String(idx);
+      const ic = document.createElement('span');
+      ic.className = 'ws-ic';
+      ic.innerHTML = deckWebsiteIcon(it.url, 'website-favicon', 16);
+      const meta = document.createElement('span');
+      meta.className = 'ws-meta';
+      const titleEl = document.createElement('span');
+      titleEl.className = 'ws-title';
+      titleEl.textContent = it.title.slice(0, 120);
+      const urlEl = document.createElement('span');
+      urlEl.className = 'ws-url';
+      urlEl.textContent = it.url.replace(/^https?:\/\//i, '').slice(0, 140);
+      meta.append(titleEl, urlEl);
+      btn.append(ic, meta);
+      if (it.fav) {
+        const star = document.createElement('span');
+        star.className = 'ws-fav';
+        star.textContent = '★';
+        btn.appendChild(star);
+      }
+      frag.appendChild(btn);
+    });
+    el.replaceChildren(frag);
+    el.hidden = false;
+    deckWebSugPlace();
+  }
+  function deckWebSugMove(delta) {
+    if (!deckWebSugCtx || !deckWebSugEl || deckWebSugEl.hidden) return false;
+    const n = deckWebSugCtx.items.length;
+    if (!n) return false;
+    deckWebSugCtx.at = (deckWebSugCtx.at + delta + n) % n;
+    const rows = deckWebSugEl.querySelectorAll('.ws-row');
+    rows.forEach((r, idx) => {
+      const on = idx === deckWebSugCtx.at;
+      r.classList.toggle('on', on);
+      if (on) r.scrollIntoView({ block: 'nearest' });
+    });
+    return true;
+  }
   function deckWebsiteCommand(w, action, extra) {
     try { return window.deck?.websiteCommand({ guestId: w.getWebContentsId(), action, ...extra }); } catch (e) { return Promise.resolve({ ok: false }); }
   }
@@ -596,7 +764,7 @@
     root.innerHTML = '<div class="website-toolbar" role="toolbar" aria-label="Website navigation">' +
       '<button type="button" data-web-action="back" aria-label="Back" title="Back (Alt+Left)" disabled>‹</button><button type="button" data-web-action="forward" aria-label="Forward" title="Forward (Alt+Right)" disabled>›</button>' +
       '<button type="button" data-web-action="reload" aria-label="Reload website" title="Reload (Ctrl+R)">↻</button>' +
-      '<form class="website-address"><span class="website-face"></span><span class="website-sec-badge" aria-hidden="true"></span><input type="text" aria-label="Website address" spellcheck="false" autocomplete="off" list="deckWebsiteSuggestions"><button type="submit" aria-label="Go to website address" title="Go">Go</button></form>' +
+      '<form class="website-address"><span class="website-face"></span><span class="website-sec-badge" aria-hidden="true"></span><input type="text" aria-label="Website address" aria-autocomplete="list" aria-expanded="false" spellcheck="false" autocomplete="off"><button type="submit" aria-label="Go to website address" title="Go">Go</button></form>' +
       '<button type="button" data-web-action="favorite" aria-label="Favorite website" title="Favorite this page (Ctrl+D)">☆</button><button type="button" data-web-action="find" aria-label="Find in website" title="Find in page (Ctrl+F)">⌕</button><button type="button" data-web-action="annotate" aria-label="Annotate elements, regions and drawings" title="Annotate elements, regions and drawings">'+deckIcon('brush')+'</button><button type="button" data-web-action="capture" aria-label="Capture screenshot" title="Capture screenshot">'+deckIcon('camera')+'</button><button type="button" data-web-action="more" aria-label="More website options" aria-haspopup="menu" title="Queue, another slot, zoom and more">⋯</button><div class="website-progress" aria-hidden="true"></div></div>' +
       '<form class="website-find" hidden><input type="text" aria-label="Find in website text" placeholder="Find in page"><span aria-live="polite"></span><button type="button" data-web-action="find-prev" aria-label="Previous match">↑</button><button type="submit" aria-label="Next match">↓</button><button type="button" data-web-action="find-close" aria-label="Close website search">×</button></form>' +
       '<div class="website-notice" role="status" hidden><span></span><div class="website-notice-acts"><button type="button" class="primary" data-web-action="verify">Verify in window</button><button type="button" data-web-action="external">Open browser</button><button type="button" data-web-action="retry">Retry</button><button type="button" data-web-action="dismiss" aria-label="Dismiss website notice">×</button></div></div>';
@@ -676,31 +844,44 @@
       } catch (e) { if (typeof deckWarn === 'function') deckWarn('187-website-slot:195', e); }
     }
     root.addEventListener('click', e => { const b = e.target.closest('[data-web-action]'); if (b) { e.stopPropagation(); if (b.dataset.webAction === 'reload' && e.shiftKey && !loading) { deckWebsiteCommand(w, 'reload-clean'); return; } action(b.dataset.webAction); } });
+    const addrFormEl = root.querySelector('.website-address');
+    const navigateTo = (u) => {
+      deckWebSugClose();
+      pendingUrl = u; loading = true; address.value = u; w.loadURL(u).catch(() => {}); w.focus();
+    };
     const submitAddress = (completeDotCom) => {
+      deckWebSugClose();
       const url = deckWebsiteAddress(address.value, completeDotCom ? { completeDotCom: true } : undefined);
       if (url) { pendingUrl = url; loading = true; address.value = url; w.loadURL(url).catch(() => {}); w.focus(); }
       else { address.setCustomValidity('Enter an address or search.'); address.reportValidity(); }
     };
-    root.querySelector('.website-address').addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); submitAddress(false); });
-    address.addEventListener('input', () => address.setCustomValidity(''));
+    addrFormEl.addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); submitAddress(false); });
+    address.addEventListener('input', () => {
+      address.setCustomValidity('');
+      deckWebSugPaint(addrFormEl, address, navigateTo);
+    });
     let addrSelectPending = false;
     address.addEventListener('focus', () => {
       addrSelectPending = true;
-      try {
-        let dl = document.getElementById('deckWebsiteSuggestions');
-        if (!dl) { dl = document.createElement('datalist'); dl.id = 'deckWebsiteSuggestions'; document.body.appendChild(dl); }
-        const seen = new Set(), optsHtml = [];
-        const addOpt = (u, t) => { if (!u || seen.has(u) || optsHtml.length >= 60) return; seen.add(u); optsHtml.push('<option value="' + escHtml(u) + '">' + escHtml(String(t || '').slice(0, 80)) + '</option>'); };
-        Object.values(websiteData.pages).sort((a, b) => (b?.last || 0) - (a?.last || 0)).slice(0, 40).forEach(p => addOpt(p.url, p.title));
-        favorites.slice(0, 20).forEach(f => addOpt(f.url, f.label));
-        dl.innerHTML = optsHtml.join('');
-      } catch (_e) {}
       try { address.select(); } catch (_e) {}
+      deckWebSugPaint(addrFormEl, address, navigateTo);
     });
     address.addEventListener('mouseup', (e) => { if (addrSelectPending) { addrSelectPending = false; e.preventDefault(); try { address.select(); } catch (_e) {} } });
-    address.addEventListener('blur', () => { addrSelectPending = false; });
+    address.addEventListener('blur', () => {
+      addrSelectPending = false;
+      setTimeout(() => { if (deckWebSugCtx?.input === address && document.activeElement !== address) deckWebSugClose(); }, 120);
+    });
     address.addEventListener('keydown', e => {
-      if (e.key === 'Escape') { const u = current(); address.value = u === 'about:blank' ? '' : u; w.focus(); }
+      if (e.key === 'ArrowDown' && deckWebSugCtx?.input === address) { e.preventDefault(); deckWebSugMove(1); return; }
+      if (e.key === 'ArrowUp' && deckWebSugCtx?.input === address) { e.preventDefault(); deckWebSugMove(-1); return; }
+      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && deckWebSugCtx?.input === address && deckWebSugCtx.at >= 0) {
+        const picked = deckWebSugCtx.items[deckWebSugCtx.at];
+        if (picked) { e.preventDefault(); e.stopPropagation(); navigateTo(picked.url); return; }
+      }
+      if (e.key === 'Escape') {
+        if (deckWebSugCtx?.input === address && deckWebSugEl && !deckWebSugEl.hidden) { e.preventDefault(); e.stopPropagation(); deckWebSugClose(); return; }
+        const u = current(); address.value = u === 'about:blank' ? '' : u; w.focus();
+      }
       else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); submitAddress(true); }
     });
     find.addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); search(true, true); });

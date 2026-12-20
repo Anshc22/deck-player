@@ -419,53 +419,66 @@ const cloudSync = require('./main-modules/supabase-sync').create({
   },
   getYtCookies: async () => {
     try {
-      const all = await session.defaultSession.cookies.get({});
-      const ytAll = (all || []).filter(c => c && /(?:^|\.)youtube\.com$|(?:^|\.)google\.com$/i.test(String(c.domain || '')));
-      const ytNames = new Set(ytAll.filter(c => /(?:^|\.)youtube\.com$/i.test(String(c.domain || ''))).map(c => c.name));
-      const signedIn = ['SAPISID', '__Secure-3PAPISID', 'SID', 'LOGIN_INFO'].some(n => ytNames.has(n));
-      if (!signedIn) return { signedIn: false, cookies: [] };
-      const nowSec = Date.now() / 1000;
-      const cookies = ytAll
-        .filter(c => !c.expirationDate || c.expirationDate > nowSec)
-        .map(c => ({
-          name: String(c.name || ''),
-          value: String(c.value || ''),
-          domain: String(c.domain || ''),
-          path: String(c.path || '/'),
-          secure: !!c.secure,
-          httpOnly: !!c.httpOnly,
-          sameSite: c.sameSite || 'unspecified',
-          expirationDate: c.expirationDate ? Math.floor(c.expirationDate) : null
-        }))
-        .filter(c => c.name && c.domain)
-        .sort((a, b) => (a.domain + '|' + a.path + '|' + a.name).localeCompare(b.domain + '|' + b.path + '|' + b.name));
-      return { signedIn: true, cookies };
+      const readFrom = async (ses) => {
+        const all = await ses.cookies.get({});
+        const ytAll = (all || []).filter(c => c && /(?:^|\.)youtube\.com$|(?:^|\.)google\.com$/i.test(String(c.domain || '')));
+        const ytNames = new Set(ytAll.filter(c => /(?:^|\.)youtube\.com$/i.test(String(c.domain || ''))).map(c => c.name));
+        const signedIn = ['SAPISID', '__Secure-3PAPISID', 'SID', 'LOGIN_INFO'].some(n => ytNames.has(n));
+        if (!signedIn) return { signedIn: false, cookies: [] };
+        const nowSec = Date.now() / 1000;
+        const cookies = ytAll
+          .filter(c => !c.expirationDate || c.expirationDate > nowSec)
+          .map(c => ({
+            name: String(c.name || ''),
+            value: String(c.value || ''),
+            domain: String(c.domain || ''),
+            path: String(c.path || '/'),
+            secure: !!c.secure,
+            httpOnly: !!c.httpOnly,
+            sameSite: c.sameSite || 'unspecified',
+            expirationDate: c.expirationDate ? Math.floor(c.expirationDate) : null
+          }))
+          .filter(c => c.name && c.domain)
+          .sort((a, b) => (a.domain + '|' + a.path + '|' + a.name).localeCompare(b.domain + '|' + b.path + '|' + b.name));
+        return { signedIn: true, cookies };
+      };
+      const primary = await readFrom(session.defaultSession);
+      if (primary.signedIn) return primary;
+      try { return await readFrom(session.fromPartition('persist:web')); } catch (_) { return primary; }
     } catch (_) { return { signedIn: false, cookies: [] }; }
   },
   setYtCookies: async (payload) => {
     try {
       if (!payload || !payload.signedIn || !Array.isArray(payload.cookies) || !payload.cookies.length) return false;
       const nowSec = Date.now() / 1000;
+      const targets = [session.defaultSession];
+      try { targets.push(session.fromPartition('persist:web')); } catch (_) {}
       let applied = 0;
-      for (const c of payload.cookies) {
-        if (!c || !c.name || !c.domain) continue;
-        if (c.expirationDate && c.expirationDate <= nowSec) continue;
-        const cleanDomain = String(c.domain).replace(/^\./, '');
-        const url = (c.secure ? 'https://' : 'http://') + cleanDomain + (c.path || '/');
-        const details = {
-          url,
-          name: c.name,
-          value: c.value || '',
-          path: c.path || '/',
-          secure: !!c.secure,
-          httpOnly: !!c.httpOnly
-        };
-        if (c.sameSite && ['unspecified', 'no_restriction', 'lax', 'strict'].includes(c.sameSite)) details.sameSite = c.sameSite;
-        if (String(c.domain).startsWith('.') && !c.name.startsWith('__Host-')) details.domain = c.domain;
-        if (c.expirationDate) details.expirationDate = c.expirationDate;
-        try { await session.defaultSession.cookies.set(details); applied++; } catch (_) {}
+      for (const ses of targets) {
+        let sesApplied = 0;
+        for (const c of payload.cookies) {
+          if (!c || !c.name || !c.domain) continue;
+          if (c.expirationDate && c.expirationDate <= nowSec) continue;
+          const cleanDomain = String(c.domain).replace(/^\./, '');
+          const url = (c.secure ? 'https://' : 'http://') + cleanDomain + (c.path || '/');
+          const details = {
+            url,
+            name: c.name,
+            value: c.value || '',
+            path: c.path || '/',
+            secure: !!c.secure,
+            httpOnly: !!c.httpOnly
+          };
+          if (c.sameSite && ['unspecified', 'no_restriction', 'lax', 'strict'].includes(c.sameSite)) details.sameSite = c.sameSite;
+          if (String(c.domain).startsWith('.') && !c.name.startsWith('__Host-')) details.domain = c.domain;
+          if (c.expirationDate) details.expirationDate = c.expirationDate;
+          try { await ses.cookies.set(details); sesApplied++; } catch (_) {}
+        }
+        if (sesApplied > 0) {
+          applied += sesApplied;
+          try { await ses.cookies.flushStore(); } catch (_) {}
+        }
       }
-      try { await session.defaultSession.cookies.flushStore(); } catch (_) {}
       if (applied > 0 && mainWindow && !mainWindow.isDestroyed()) {
         try { mainWindow.webContents.send('deck-signin-done', { provider: 'youtube-browser' }); } catch (_) {}
       }
@@ -2029,7 +2042,8 @@ async function createWindow() {
     const BEFORE_SEND_STATIC_URLS = [
       '*://geo.dailymotion.com/*', '*://cdndirector.dailymotion.com/*', '*://*.dmcdn.net/*',
       '*://video.twimg.com/*', '*://*.live-video.net/*',
-      'wss://*.platform.kick.com/*', 'https://*.platform.kick.com/*'
+      'wss://*.platform.kick.com/*', 'https://*.platform.kick.com/*',
+      '*://accounts.google.com/*', '*://accounts.youtube.com/*'
     ];
     let wideHeadersInstalled = false;
     const installHeaderHooks = (wide) => {
@@ -2052,7 +2066,12 @@ async function createWindow() {
         const url = details.url || '';
         let headers = Object.assign({}, details.requestHeaders);
         let changed = false;
-        if (/^https?:\/\/(geo\.dailymotion\.com|cdndirector\.dailymotion\.com|[^/]*\.dmcdn\.net)\//i.test(url)) {
+        if (ELECTRON_HONEST_UA && /^https?:\/\/(?:accounts\.google\.com|accounts\.youtube\.com)\//i.test(url)) {
+          const uaKey = Object.keys(headers).find(k => String(k).toLowerCase() === 'user-agent');
+          if (uaKey) delete headers[uaKey];
+          headers['User-Agent'] = ELECTRON_HONEST_UA;
+          changed = true;
+        } else if (/^https?:\/\/(geo\.dailymotion\.com|cdndirector\.dailymotion\.com|[^/]*\.dmcdn\.net)\//i.test(url)) {
           const ref = Object.keys(headers).find(k => String(k).toLowerCase() === 'referer');
           const cur = ref ? String(headers[ref]) : '';
           if (!cur || /^(file:|https?:\/\/(127\.0\.0\.1|localhost)[:/])/i.test(cur)) {
@@ -5071,7 +5090,35 @@ ipcMain.handle('yt-channel-videos', async (_e, target, options) => {
 // YouTube channel tabs + channel search (VOD browser), follow / subscribe
 // through the sites, and theme colours for the live chat panes.
 try { require('./main-modules/youtube-browse').register(ipcMain); } catch (e) { console.warn('youtube-browse:', e && e.message); }
-try { require('./main-modules/google-signin').install(app, ELECTRON_HONEST_UA); } catch (e) { console.warn('google-signin:', e && e.message); }
+try { require('./main-modules/google-signin').install(app, ELECTRON_HONEST_UA, session); } catch (e) { console.warn('google-signin:', e && e.message); }
+// Keep YouTube/Google auth cookies mirrored between defaultSession (YouTube player)
+// and persist:web (integrated website browser) so signing in once covers both.
+app.whenReady().then(async () => {
+  try {
+    const authNames = ['SAPISID', '__Secure-3PAPISID', 'SID', 'LOGIN_INFO'];
+    const isSignedIn = async (ses) => {
+      const list = await ses.cookies.get({ domain: 'youtube.com' });
+      const names = new Set((list || []).map(c => c && c.name).filter(Boolean));
+      return authNames.some(n => names.has(n));
+    };
+    const webSes = session.fromPartition('persist:web');
+    const [defIn, webIn] = await Promise.all([isSignedIn(session.defaultSession), isSignedIn(webSes)]);
+    if (defIn === webIn) return;
+    const src = defIn ? session.defaultSession : webSes;
+    const dst = defIn ? webSes : session.defaultSession;
+    const nowSec = Date.now() / 1000;
+    const all = (await src.cookies.get({})).filter(c => c && /(?:^|\.)youtube\.com$|(?:^|\.)google\.com$/i.test(String(c.domain || '')) && (!c.expirationDate || c.expirationDate > nowSec));
+    for (const c of all) {
+      const cleanDomain = String(c.domain).replace(/^\./, '');
+      const details = { url: (c.secure ? 'https://' : 'http://') + cleanDomain + (c.path || '/'), name: c.name, value: c.value || '', path: c.path || '/', secure: !!c.secure, httpOnly: !!c.httpOnly };
+      if (c.sameSite && ['unspecified', 'no_restriction', 'lax', 'strict'].includes(c.sameSite)) details.sameSite = c.sameSite;
+      if (String(c.domain).startsWith('.') && !c.name.startsWith('__Host-')) details.domain = c.domain;
+      if (c.expirationDate) details.expirationDate = c.expirationDate;
+      try { await dst.cookies.set(details); } catch (_) {}
+    }
+    try { await dst.cookies.flushStore(); } catch (_) {}
+  } catch (_) {}
+});
 try { require('./main-modules/web-follow').register(ipcMain, require('electron'), () => mainWindow); } catch (e) { console.warn('web-follow:', e && e.message); }
 try { require('./main-modules/chat-theme').register(ipcMain, require('electron')); } catch (e) { console.warn('chat-theme:', e && e.message); }
 try { require('./main-modules/live-chat').register(ipcMain); } catch (e) { console.warn('live-chat:', e && e.message); }
