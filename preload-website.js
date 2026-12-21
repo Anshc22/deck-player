@@ -234,10 +234,114 @@ function extractLinkCardMeta(target) {
     return { url: href, title, channel, channelUrl, ts: Date.now() };
   } catch (_) { return null; }
 }
+let lastCtxVideo = null;
+function findVideoAtPoint(target, x, y) {
+  try {
+    if (target && target.closest && target.closest('input,textarea,select,[contenteditable="true"],a[href]')) return null;
+    if (target && target.tagName === 'VIDEO') return target;
+    if (target && target.closest) {
+      const direct = target.closest('video');
+      if (direct) return direct;
+    }
+    if (typeof document.elementsFromPoint === 'function' && Number.isFinite(x) && Number.isFinite(y)) {
+      const stack = document.elementsFromPoint(x, y);
+      for (const el of stack) {
+        if (!el || el.nodeType !== 1) continue;
+        if (el.tagName === 'VIDEO') return el;
+        // Player overlays (YouTube .html5-video-player, Twitch .video-player, Kick, Vimeo, etc.)
+        if (el.matches && el.matches('.html5-video-player,[data-a-target="video-player"],#video-player,.video-js,.plyr,.jwplayer,[class*="video-player"]')) {
+          const v = el.querySelector('video');
+          if (v) {
+            const r = v.getBoundingClientRect();
+            if (r.width > 40 && r.height > 40 && x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 8 && y <= r.bottom + 8) return v;
+          }
+        }
+      }
+    }
+    // Fallback: check if pointer falls inside any visible <video> bounding box
+    const vids = document.querySelectorAll('video');
+    for (const v of vids) {
+      const r = v.getBoundingClientRect();
+      if (r.width > 40 && r.height > 40 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return v;
+    }
+  } catch (_) {}
+  return null;
+}
+function extractVideoMeta(video) {
+  const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const host = location.hostname.replace(/^www\./, '').toLowerCase();
+  const pageUrl = /^https?:/i.test(location.href) ? location.href : '';
+  const rawSrc = String((video && (video.currentSrc || video.src)) || '').trim();
+  const srcUrl = /^https?:/i.test(rawSrc) ? rawSrc : '';
+  let title = '';
+  let channel = '';
+  let channelUrl = '';
+  try {
+    if (/(?:^|\.)youtube\.com$/.test(host)) {
+      const tEl = document.querySelector('ytd-watch-metadata h1 yt-formatted-string, ytd-watch-metadata h1, #title h1, ytd-reel-video-renderer[is-active] h2');
+      title = clean(tEl ? tEl.textContent : document.title.replace(/\s*-\s*YouTube\s*$/i, ''));
+      channel = extractChannel();
+      const cLink = document.querySelector('ytd-watch-metadata ytd-channel-name a[href], #upload-info ytd-channel-name a[href]');
+      if (cLink && cLink.href) try { channelUrl = new URL(cLink.href, location.href).href; } catch (_) {}
+    } else if (/(?:^|\.)twitch\.tv$/.test(host)) {
+      const tEl = document.querySelector('[data-a-target="stream-title"], h2[data-a-target="stream-title"], h1');
+      title = clean(tEl ? tEl.textContent : document.title.replace(/\s*-\s*Twitch\s*$/i, ''));
+      channel = extractChannel();
+    } else if (/(?:^|\.)kick\.com$/.test(host)) {
+      const tEl = document.querySelector('[data-testid="stream-title"], h1');
+      title = clean(tEl ? tEl.textContent : document.title.replace(/\s*\|\s*Kick\s*$/i, ''));
+      channel = extractChannel();
+    } else {
+      title = clean(document.title || '');
+      channel = extractChannel();
+    }
+  } catch (_) {}
+  const isKnownPlatform = /(?:^|\.)(youtube\.com|youtu\.be|twitch\.tv|kick\.com|rumble\.com|vimeo\.com|dailymotion\.com)$/i.test(host);
+  const url = isKnownPlatform ? pageUrl : (pageUrl || srcUrl);
+  return {
+    url,
+    pageUrl,
+    srcUrl,
+    title: title || clean(document.title),
+    channel,
+    channelUrl,
+    currentTime: Math.max(0, Math.floor((video && Number(video.currentTime)) || 0)),
+    loop: !!(video && video.loop),
+    paused: !!(video && video.paused),
+    muted: !!(video && video.muted),
+    ts: Date.now()
+  };
+}
 document.addEventListener('contextmenu', (e) => {
   const meta = extractLinkCardMeta(e.target);
-  if (meta) ipcRenderer.sendToHost('deck-website-ctx-meta', meta);
+  if (meta) {
+    ipcRenderer.sendToHost('deck-website-ctx-meta', meta);
+    return;
+  }
+  // Hold Shift+Right-click to bypass and show the site's native player menu (e.g. YouTube Stats for nerds).
+  if (e.shiftKey) return;
+  const video = findVideoAtPoint(e.target, e.clientX, e.clientY);
+  if (!video) return;
+  const vmeta = extractVideoMeta(video);
+  if (!vmeta || !vmeta.url) return;
+  lastCtxVideo = video;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  ipcRenderer.sendToHost('deck-website-video-ctx', Object.assign(vmeta, { clientX: e.clientX, clientY: e.clientY }));
 }, true);
+ipcRenderer.on('deck-website-video-act', (_event, p) => {
+  try {
+    const v = (lastCtxVideo && lastCtxVideo.isConnected) ? lastCtxVideo : document.querySelector('video');
+    if (!v || !p) return;
+    if (p.action === 'play-pause') { if (v.paused) v.play().catch(() => {}); else v.pause(); }
+    else if (p.action === 'loop') { v.loop = !v.loop; }
+    else if (p.action === 'mute') { v.muted = !v.muted; }
+    else if (p.action === 'pip') {
+      if (document.pictureInPictureElement === v) document.exitPictureInPicture().catch(() => {});
+      else if (typeof v.requestPictureInPicture === 'function') v.requestPictureInPicture().catch(() => {});
+    }
+  } catch (_) {}
+});
 // Cross-webview drag-and-drop: dragging any YouTube/Twitch/Kick video, VOD,
 // clip, channel, or link out of the integrated browser arms Deck's drop
 // catchers on stream slots, Media Library, Media Queue, and empty grid space.

@@ -943,6 +943,8 @@
         if (data.mediaType === 'image') {
           extraItems.push({ icon: 'copy', label: 'Copy image', run: () => deckWebsiteCommand(w, 'copy-image', { x: data.px ?? data.x, y: data.py ?? data.y }) });
           if (data.srcURL) extraItems.push({ icon: 'download', label: 'Save image…', run: () => deckWebsiteCommand(w, 'save-image', { url: data.srcURL }) });
+        } else if (data.mediaType === 'video' && typeof deckIdentifySong === 'function') {
+          extraItems.push({ icon: 'songId', label: 'Identify song…', run: () => deckIdentifySong(i) });
         }
         const meta = (w._wbLastCtxMeta && Date.now() - (w._wbLastCtxMeta.ts || 0) < 2500 && deckWebsiteNorm(w._wbLastCtxMeta.url) === deckWebsiteNorm(url))
           ? w._wbLastCtxMeta : null;
@@ -1053,6 +1055,70 @@
     };
     w.addEventListener('ipc-message', e => {
       if (e.channel === 'deck-website-ctx-meta' && e.args?.[0]?.url) { w._wbLastCtxMeta = e.args[0]; return; }
+      if (e.channel === 'deck-website-video-ctx' && e.args?.[0]?.url) {
+        const d = e.args[0];
+        const i = deckWebSlotOfEl(w);
+        const url = deckWebsiteNorm(d.url) || String(d.url || '');
+        if (!url) return;
+        const r = w.getBoundingClientRect();
+        let zoom = 1;
+        try { const z = Number(slots[i]?.zoom); if (Number.isFinite(z) && z > 0) zoom = z; } catch (_) {}
+        const x = Math.round(r.left + (+d.clientX || 0) * zoom);
+        const y = Math.round(r.top + (+d.clientY || 0) * zoom);
+        seedMediaMeta(url, d, d.title);
+        const extraItems = [
+          { icon: d.paused ? 'play' : 'pause', label: d.paused ? 'Play video' : 'Pause video', run: () => { try { w.send('deck-website-video-act', { action: 'play-pause' }); } catch (_) {} } },
+          { icon: 'sync', label: d.loop ? 'Loop video ✓' : 'Loop video', run: () => { try { w.send('deck-website-video-act', { action: 'loop' }); } catch (_) {} } }
+        ];
+        if (d.currentTime > 0) {
+          extraItems.push({
+            icon: 'copy',
+            label: 'Copy video URL at current time',
+            run: () => {
+              try {
+                const u = new URL(url);
+                if (/(?:^|\.)youtube\.com$/i.test(u.hostname)) u.searchParams.set('t', d.currentTime + 's');
+                else if (/(?:^|\.)twitch\.tv$/i.test(u.hostname)) u.searchParams.set('t', d.currentTime + 's');
+                navigator.clipboard.writeText(u.href).catch(() => {});
+                if (typeof deckToast === 'function') deckToast('Copied video URL at ' + fmtTime(d.currentTime), 'info');
+              } catch (_) {}
+            }
+          });
+        }
+        if (d.srcUrl && d.srcUrl !== url) {
+          extraItems.push({ icon: 'copy', label: 'Copy direct video source URL', run: () => { try { navigator.clipboard.writeText(d.srcUrl).catch(() => {}); } catch (_) {} } });
+        }
+        if (typeof deckIdentifySong === 'function') {
+          extraItems.push({ icon: 'songId', label: 'Identify song…', run: () => deckIdentifySong(i) });
+        }
+        const parsedLink = typeof parseUrl === 'function' ? parseUrl(url) : null;
+        const isKickClip = /^https?:\/\/(?:www\.)?kick\.com\/[^/?#]+\/clips?\/[^/?#]+/i.test(url);
+        const isMediaLink = isKickClip || !!(parsedLink && /^(youtube|youtube-channel|twitch|twitch-vod|twitch-clip|kick|kick-vod|kick-clip)$/.test(parsedLink.kind || ''));
+        const bestTitle = String(d.title || deckWebsitePage(url).title || '').trim();
+        if (isMediaLink && typeof deckCtxOpen === 'function') {
+          deckCtxOpen(x, y, {
+            url,
+            title: bestTitle || undefined,
+            fromWebsite: true,
+            extraItems,
+            onOpenHere: () => { w.loadURL(url).catch(() => {}); },
+            onPlayHere: () => { loadUrl(url, i); },
+            onFavoriteChange: paint
+          });
+        } else if (typeof deckLinkMenuOpen === 'function') {
+          deckLinkMenuOpen({
+            x, y, url,
+            label: String(bestTitle || deckWebsiteLabel(url)).trim(),
+            source: 'website',
+            extraItems,
+            onOpenHere: () => { w.loadURL(url).catch(() => {}); },
+            onPlayHere: () => { loadUrl(url, i); },
+            showFavorite: true,
+            onFavoriteChange: paint
+          });
+        }
+        return;
+      }
       if (e.channel === 'deck-website-drag' && e.args?.[0]) {
         const d = e.args[0];
         clearTimeout(w._wbDragArmTimer);

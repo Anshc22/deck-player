@@ -95,11 +95,12 @@ function create({app,session,ipcMain,BrowserWindow,Menu,clipboard,shell,webConte
   };
   function context(wc,p) {
     const link=httpUrl(p.linkURL);
-    if (link && !p.isEditable && owner(wc)) {
+    const videoTarget = (!link && !p.isEditable && p.mediaType === 'video') ? (httpUrl(p.srcURL) || httpUrl(wc.getURL())) : '';
+    if ((link || videoTarget) && !p.isEditable && owner(wc)) {
       const pt = cursorPoint(wc);
       send(wc, 'link-ctx', {
-        url: link,
-        linkText: String(p.linkText || '').slice(0, 200),
+        url: link || videoTarget,
+        linkText: String(p.linkText || (videoTarget ? wc.getTitle() : '') || '').slice(0, 200),
         x: pt ? pt.x : p.x,
         y: pt ? pt.y : p.y,
         px: p.x,
