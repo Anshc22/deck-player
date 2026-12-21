@@ -196,15 +196,20 @@
   function memRender(bd, snap, prefs) {
     const G = memGroup(snap);
     const sum = (k) => G[k].reduce((a, r) => a + (r.mb || 0), 0);
+    const allInMain = (k) => G[k].length > 0 && G[k].every(r => r.inMain);
     const total = snap.total || 1;
-    const bar = MEM_GROUPS.map(([k]) => '<i style="flex:' + Math.max(0.001, sum(k)) + ';background:' + MEM_COLORS[k] + '" title="' + MEM_GROUPS.find(g => g[0] === k)[1] + ' · ' + memFmt(sum(k)) + '"></i>').join('');
-    const legend = MEM_GROUPS.map(([k, t]) => '<span><b style="background:' + MEM_COLORS[k] + '"></b>' + t + ' ' + memFmt(sum(k)) + '</span>').join('');
+    const bar = MEM_GROUPS.filter(([k]) => sum(k) > 0).map(([k, t]) => '<i style="flex:' + sum(k) + ';background:' + MEM_COLORS[k] + '" title="' + t + ' · ' + memFmt(sum(k)) + '"></i>').join('');
+    const legend = MEM_GROUPS.filter(([k]) => sum(k) > 0 || allInMain(k)).map(([k, t]) => '<span><b style="background:' + MEM_COLORS[k] + '"></b>' + t + ' ' + (sum(k) > 0 ? memFmt(sum(k)) : '(in Deck window)') + '</span>').join('');
     let html = '<div class="mem-top"><div class="mem-total"><b>' + memFmt(total) + '</b><span>used by Deck right now</span></div>' +
       '<button type="button" class="mem-free" title="Put every paused video to sleep (it keeps its place; one click resumes)">Sleep paused videos</button></div>' +
       '<div class="mem-bar">' + bar + '</div><div class="mem-legend">' + legend + '</div>';
     MEM_GROUPS.forEach(([k, t, hint]) => {
       const rows = G[k];
-      html += '<section class="mem-sec"><div class="mem-sec-h"><span>' + t + '</span><em>' + memFmt(sum(k)) + '</em></div><div class="mem-sec-hint">' + hint + '</div>';
+      const groupMb = sum(k);
+      const secVal = groupMb > 0
+        ? '<em>' + memFmt(groupMb) + '</em>'
+        : (allInMain(k) ? '<em>in Deck window</em>' : '');
+      html += '<section class="mem-sec"><div class="mem-sec-h"><span>' + t + '</span>' + secVal + '</div><div class="mem-sec-hint">' + hint + '</div>';
       if (!rows.length) html += '<div class="mem-empty">' + (k === 'videos' ? 'No videos open.' : 'Nothing running.') + '</div>';
       rows.forEach((r) => {
         const pct = Math.min(100, (r.mb || 0) / total * 100);
