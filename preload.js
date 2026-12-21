@@ -85,6 +85,7 @@ contextBridge.exposeInMainWorld('deck', {
   webFollow: (opts) => ipcRenderer.invoke('web-follow', opts),
   webLogin: (platformOrOpts) => ipcRenderer.invoke('web-login', platformOrOpts),
   setChatTheme: (colors) => ipcRenderer.invoke('deck-chat-theme', colors),
+  chatFsScroll: (phase) => ipcRenderer.invoke('deck-chat-fs-scroll', phase),
   // Shared theme hub: Settings is the single source of truth. The main window
   // broadcasts the resolved theme; every secondary window applies it live.
   themeBroadcast: (t) => ipcRenderer.invoke('deck-theme-broadcast', t || null),

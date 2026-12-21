@@ -65,14 +65,65 @@ const PROFILE = path.join(OUT, 'profile');
       s = await lockState();
       assert.equal(s.lock, 'dgg', 'lock survives slot focus change');
       assert.equal(s.bodyHasDgg, true, 'DGG panel still shown after focusing slot 2');
+    });
+
+    await check('Changing videos on stream slots does NOT refresh locked DGG chat', async () => {
+      // Stamp the live DGG iframe DOM node and observe any childList mutations on #chatBody.
+      const before = await page.evaluate(() => {
+        const f = document.querySelector('#chatBody > iframe[data-dgg-embed="1"]');
+        if (!f) return { found: false };
+        f.__deckDggToken = 'dgg-keep-1';
+        window.__dggBodyMutations = 0;
+        const body = document.getElementById('chatBody');
+        window.__dggMo = new MutationObserver(() => { window.__dggBodyMutations++; });
+        window.__dggMo.observe(body, { childList: true });
+        return { found: true, src: f.src };
+      });
+      assert.equal(before.found, true, 'DGG embed iframe must be mounted before slot video change');
+
+      // Change the video on BOTH slot 0 and slot 1.
+      await page.evaluate(async () => {
+        await window.__deck25.loadUrlSlot('https://www.youtube.com/watch?v=00000000003', 0);
+        await window.__deck25.loadUrlSlot('https://www.youtube.com/watch?v=00000000004', 1);
+      });
+      await page.waitForTimeout(800);
+
+      const after = await page.evaluate(() => {
+        if (window.__dggMo) { window.__dggMo.disconnect(); delete window.__dggMo; }
+        const f = document.querySelector('#chatBody > iframe[data-dgg-embed="1"]');
+        return {
+          found: !!f,
+          sameNode: !!(f && f.__deckDggToken === 'dgg-keep-1'),
+          mutations: window.__dggBodyMutations || 0,
+          lock: window.__deck25.chatLock(),
+          dggActive: !!document.querySelector('#chatTabs [data-dgg-tab].active.chat-locked')
+        };
+      });
+      assert.equal(after.found, true, 'DGG iframe still mounted after slot video changes');
+      assert.equal(after.sameNode, true, 'DGG iframe DOM node must NOT be recreated when slot videos change');
+      assert.equal(after.mutations, 0, 'chatBody must have 0 childList mutations when slot videos change');
+      assert.equal(after.lock, 'dgg', 'DGG remains locked');
+      assert.equal(after.dggActive, true, 'DGG tab remains active and locked');
+      await page.screenshot({ path: path.join(OUT, '01-locked-dgg-unchanged.png') });
+
+      // Explicit Reload chat still refreshes the DGG iframe on demand.
+      await page.evaluate(() => { window.__deck25.chatReload(); });
+      await page.waitForTimeout(400);
+      const afterReload = await page.evaluate(() => {
+        const f = document.querySelector('#chatBody > iframe[data-dgg-embed="1"]');
+        return { found: !!f, sameNode: !!(f && f.__deckDggToken === 'dgg-keep-1') };
+      });
+      assert.equal(afterReload.found, true, 'DGG iframe present after explicit reload');
+      assert.equal(afterReload.sameNode, false, 'Explicit Reload chat recreates the DGG iframe');
+
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.evaluate(() => window.DeckStartup.all());
       await page.evaluate(async () => { await window.__deck25.loadUrlSlot('https://www.youtube.com/watch?v=00000000001', 0); });
       await page.waitForFunction(() => document.querySelector('#chatTabs [data-dgg-tab] [data-chat-lock="dgg"]'), null, { timeout: 60000 });
       await page.waitForTimeout(600);
-      s = await lockState();
-      assert.equal(s.lock, 'dgg', 'DGG lock restored after reload');
-      assert.equal(s.bodyHasDgg, true, 'DGG panel restored after reload');
+      const restored = await lockState();
+      assert.equal(restored.lock, 'dgg', 'DGG lock restored after reload');
+      assert.equal(restored.bodyHasDgg, true, 'DGG panel restored after reload');
     });
 
     await check('Manual slot-tab switch unlocks DGG', async () => {

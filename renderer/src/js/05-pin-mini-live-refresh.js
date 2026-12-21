@@ -300,7 +300,8 @@
         try { const dt = (typeof deckDggTabEl === 'function') ? deckDggTabEl() : null; if (dt) { chatTabs.appendChild(dt); hasDggTab = true; } } catch (e) { if (typeof deckWarn === 'function') deckWarn('05-pin-mini-live-refresh:dgg-empty', e); }
       }
       const lockedDgg = hasDggTab && typeof deckChatLockSlot === 'function' && deckChatLockSlot() === 'dgg';
-      if (!lockedDgg) {
+      const keepDgg = hasDggTab && (lockedDgg || (typeof deckDggPanelActive === 'function' && deckDggPanelActive()));
+      if (!keepDgg) {
         chatBody.innerHTML = '<div class="chat-placeholder">Load a live Twitch, YouTube or Kick channel for chat — or a Twitch / Kick VOD for its chat replay.</div>';
       }
       try { deckRefreshSendBar(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('05-pin-mini-live-refresh:276', e); }
@@ -368,12 +369,13 @@
     }
     const lockedChatSlot = (typeof deckChatLockSlot === 'function') ? deckChatLockSlot() : -1;
     const dggLocked = lockedChatSlot === 'dgg';
+    const dggActive = dggLocked || (typeof deckDggPanelActive === 'function' && deckDggPanelActive());
     if (lockedChatSlot >= 0 && chatableSlots.includes(lockedChatSlot)) activeChatTab = lockedChatSlot;
     if (!chatableSlots.includes(activeChatTab)) activeChatTab = chatableSlots[0];
     chatableSlots.forEach(i => {
       const tab = document.createElement('button');
       tab.type = 'button';
-      tab.className = 'chat-tab' + (!dggLocked && i === activeChatTab ? ' active' : '') + (i === lockedChatSlot ? ' chat-locked' : '');
+      tab.className = 'chat-tab' + (!dggActive && i === activeChatTab ? ' active' : '') + (i === lockedChatSlot ? ' chat-locked' : '');
       tab.setAttribute('data-slot', String(i));
       tab.title = deckChatTabTitle(i); tab.innerHTML = deckAvatarTag(slots[i].url, 13) + '<span class="dot" style="background:'+kindColor(slots[i].kind)+'"></span>S'+(i+1) + (typeof deckChatLockHtml === 'function' ? deckChatLockHtml(i) : '');
       tab.addEventListener('click', () => { const curLk = typeof deckChatLockSlot === 'function' ? deckChatLockSlot() : -1; if (curLk !== -1 && curLk !== i && typeof deckChatSetLock === 'function') deckChatSetLock(-1); activeChatTab = i; try { delete deckChatUnread[i]; } catch (e) { if (typeof deckWarn === 'function') deckWarn('05-pin-mini-live-refresh:346', e); } refreshChats(); });
@@ -381,8 +383,8 @@
     });
     try { const dt = (typeof deckDggTabEl === 'function') ? deckDggTabEl() : null; if (dt) chatTabs.appendChild(dt); } catch (e) { if (typeof deckWarn === 'function') deckWarn('05-pin-mini-live-refresh:349', e); }
     try { deckPaintChatUnread(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('05-pin-mini-live-refresh:350', e); }
-    chatBody.innerHTML = '';
-    if (!dggLocked) {
+    if (!dggActive) {
+      chatBody.innerHTML = '';
       if (slots[activeChatTab] && vodReplayable(slots[activeChatTab])) {
         chatBody.appendChild(buildVodChatPanel(activeChatTab));
       } else {

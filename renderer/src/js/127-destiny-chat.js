@@ -313,14 +313,23 @@
       return tab;
     } catch (e) { return null; }
   }
-  function dggShowPanel() {
+  function deckDggPanelActive() {
+    try { return !!(dggPanelOn && dggTabWanted()); } catch (e) { return false; }
+  }
+  function dggShowPanel(force) {
     try {
       const body = document.getElementById('chatBody');
       const tabs = document.getElementById('chatTabs');
       if (!body) return false;
       if (tabs) tabs.querySelectorAll('.chat-tab').forEach(t => t.classList.toggle('active', t.hasAttribute('data-dgg-tab')));
+      const existing = body.querySelector(':scope > iframe[data-dgg-embed="1"]');
+      if (force !== true && existing && existing.isConnected && body.children.length === 1) {
+        dggPanelOn = true;
+        return true;
+      }
       body.innerHTML = '';
       const f = document.createElement('iframe');
+      f.setAttribute('data-dgg-embed', '1');
       f.src = DGG_EMBED;
       f.style.cssText = 'width:100%;height:100%;border:0;';
       body.appendChild(f);
@@ -337,11 +346,11 @@
         dggPanelOn = false;
       }, true);
       const __refreshChatsDgg = refreshChats;
-      refreshChats = function() {
+      refreshChats = function(force) {
         const r = __refreshChatsDgg.apply(this, arguments);
         try {
           if (!dggTabWanted()) dggPanelOn = false;
-          else if ((dggPanelOn || (typeof deckChatLockSlot === 'function' && deckChatLockSlot() === 'dgg')) && chatStackAll === 'tabs') dggShowPanel();
+          else if ((dggPanelOn || (typeof deckChatLockSlot === 'function' && deckChatLockSlot() === 'dgg')) && chatStackAll === 'tabs') dggShowPanel(force === true);
         } catch (e) { if (typeof deckWarn === 'function') deckWarn('127-destiny-chat:322', e); }
         return r;
       };

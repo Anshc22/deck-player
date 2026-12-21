@@ -1009,6 +1009,18 @@
       cb.addEventListener('load', deckChatScheduleFollow, true);
       cb.addEventListener('toggle', deckChatScheduleFollow, true);
       cb.addEventListener('contentvisibilityautostatechange', deckChatScheduleFollow, true);
+      const onFsScroll = (entering) => {
+        try {
+          if (window.deck && window.deck.chatFsScroll) window.deck.chatFsScroll(entering ? 'enter' : 'exit').catch(() => {});
+        } catch (err) { if (typeof deckWarn === 'function') deckWarn('27-chat-extras:fs-scroll', err); }
+        if (!entering) {
+          deckChatScheduleFollow();
+          setTimeout(deckChatScheduleFollow, 160);
+          setTimeout(deckChatScheduleFollow, 480);
+        }
+      };
+      document.addEventListener('fullscreenchange', () => onFsScroll(!!document.fullscreenElement));
+      try { if (window.deck && window.deck.onWinFs) window.deck.onWinFs((d) => onFsScroll(!!(d && d.on))); } catch (err) { if (typeof deckWarn === 'function') deckWarn('27-chat-extras:winfs-scroll', err); }
       deckChatScheduleFollow();
     }
   } catch (e) { if (typeof deckWarn === 'function') deckWarn('27-chat-extras:858', e); }

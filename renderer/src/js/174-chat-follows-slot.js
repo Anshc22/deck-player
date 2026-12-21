@@ -32,7 +32,7 @@
     const next = deckChatLockedSlot === i ? -1 : i;
     deckChatSetLock(next);
     if (next >= 0) activeChatTab = next;
-    try { refreshChats(true); } catch (e) { if (typeof deckWarn === 'function') deckWarn('174-chat-follows-slot:lock-refresh', e); }
+    try { refreshChats(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('174-chat-follows-slot:lock-refresh', e); }
     return next;
   }
   function deckChatLockHtml(i) {

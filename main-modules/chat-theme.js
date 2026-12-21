@@ -5,6 +5,7 @@
 'use strict';
 
 const CHAT_URL = /^https:\/\/(www\.twitch\.tv\/embed\/[^/]+\/chat|www\.youtube\.com\/live_chat|kick\.com\/popout\/[^/]+\/chat)/;
+const CHAT_SCROLL_URL = /^https:\/\/((?:www\.)?destiny\.gg\/embed\/chat|www\.twitch\.tv\/embed\/[^/]+\/chat|www\.youtube\.com\/live_chat|kick\.com\/popout\/[^/]+\/chat)/;
 
 let colors = null;   // { bg, raised, inset, text, dim, line, accent, onAccent, light }
 
@@ -151,6 +152,81 @@ function sanitizeColors(c) {
   return out;
 }
 
+// Fullscreen enter/exit changes the OS window height, which shrinks embedded
+// chat iframes on exit and leaves a scroll gap that trips DGG/Twitch/YouTube/
+// Kick's "More messages below" auto-scroll pause. Capture whether each chat
+// frame was following on enter, and resume it on exit if it was.
+function chatFsScrollJs(phase) {
+  return `(() => {
+    try {
+      const findScroller = () => {
+        const direct = document.querySelector('.chat-lines, .chat-scrollable-area__message-container, #item-scroller, #chatroom-messages');
+        if (direct && direct.scrollHeight > direct.clientHeight) return direct;
+        let best = null, bestH = 0;
+        const all = document.querySelectorAll('div, section, main, ul');
+        for (let i = 0; i < all.length; i++) {
+          const el = all[i];
+          if (el.clientHeight > 80 && el.scrollHeight > el.clientHeight + 16) {
+            const ov = getComputedStyle(el).overflowY;
+            if (ov === 'auto' || ov === 'scroll' || ov === 'overlay') {
+              if (el.clientHeight > bestH) { best = el; bestH = el.clientHeight; }
+            }
+          }
+        }
+        return best;
+      };
+      const isPaused = (sc) => {
+        const dgg = document.querySelector('.chat-scroll-notify');
+        if (dgg && parseFloat(getComputedStyle(dgg).opacity || '0') > 0.05) return true;
+        const tw = document.querySelector('[data-a-target="chat-paused-footer"], .chat-paused-footer');
+        if (tw && getComputedStyle(tw).display !== 'none' && tw.offsetHeight > 0) return true;
+        if (sc) return (sc.scrollHeight - sc.scrollTop - sc.clientHeight) > 36;
+        return false;
+      };
+      const resumeOnce = () => {
+        const dgg = document.querySelector('.chat-scroll-notify');
+        if (dgg && parseFloat(getComputedStyle(dgg).opacity || '0') > 0.05) {
+          try { dgg.click(); } catch (_) {}
+        }
+        const btn = document.querySelector('[data-a-target="chat-paused-footer"] button, .chat-paused-footer button, yt-live-chat-item-list-renderer #show-more button, yt-live-chat-item-list-renderer #show-more');
+        if (btn && getComputedStyle(btn).display !== 'none' && btn.offsetHeight > 0) {
+          try { btn.click(); } catch (_) {}
+        }
+        const sc = findScroller();
+        if (sc) {
+          sc.scrollTop = sc.scrollHeight;
+          try { sc.dispatchEvent(new Event('scroll')); } catch (_) {}
+        }
+      };
+      if (${JSON.stringify(phase)} === 'enter') {
+        const sc = findScroller();
+        window.__deckFsWasFollowing = !isPaused(sc);
+        return { phase: 'enter', following: window.__deckFsWasFollowing };
+      }
+      if (window.__deckFsWasFollowing === false) return { phase: 'exit', skipped: true };
+      resumeOnce();
+      setTimeout(resumeOnce, 160);
+      setTimeout(resumeOnce, 480);
+      return { phase: 'exit', resumed: true };
+    } catch (e) { return { error: String(e && e.message || e) }; }
+  })()`;
+}
+
+function runChatFsScroll(wc, phase) {
+  try {
+    if (!wc || wc.isDestroyed()) return;
+    const root = wc.mainFrame;
+    const js = chatFsScrollJs(phase);
+    (root.framesInSubtree || [root]).forEach((frame) => {
+      try {
+        if (frame && CHAT_SCROLL_URL.test(String(frame.url || ''))) {
+          frame.executeJavaScript(js).catch(() => {});
+        }
+      } catch (_) {}
+    });
+  } catch (_) {}
+}
+
 function register(ipcMain, electron) {
   const { app, webContents, webFrameMain } = electron;
   ipcMain.handle('deck-chat-theme', (_e, c) => {
@@ -159,6 +235,12 @@ function register(ipcMain, electron) {
     colors = clean;
     webContents.getAllWebContents().forEach(applyToContents);
     return { ok: true };
+  });
+  ipcMain.handle('deck-chat-fs-scroll', (e, phase) => {
+    const p = phase === 'enter' ? 'enter' : 'exit';
+    if (e && e.sender) runChatFsScroll(e.sender, p);
+    else webContents.getAllWebContents().forEach((wc) => runChatFsScroll(wc, p));
+    return { ok: true, phase: p };
   });
   app.on('web-contents-created', (_e, wc) => {
     wc.on('did-frame-finish-load', (_ev, isMain, pid, rid) => {

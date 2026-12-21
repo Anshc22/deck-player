@@ -41,6 +41,7 @@
   let chatPvLastKey = null;
   function chatPvApply(force) {
     try {
+      if (!force && typeof deckChatLockSlot === 'function' && deckChatLockSlot() !== -1) return false;
       const key = chatPvKey(activeSlot);
       if (!force && key === chatPvLastKey) return false;
       chatPvLastKey = key;
