@@ -76,7 +76,7 @@
     push((deckShowShorts() ? 'Hide' : 'Show') + ' YouTube Shorts', () => { localStorage.setItem(DECK_PREFS.showShorts, deckShowShorts() ? '0' : '1'); deckPrefsChanged('showShorts'); errorLine.textContent = 'Shorts ' + (deckShowShorts() ? 'shown' : 'hidden') + '.'; }, 'eye');
     push((deckHideWatched() ? 'Show' : 'Hide') + ' fully watched videos in Up Next', () => { localStorage.setItem(DECK_PREFS.hideWatched, deckHideWatched() ? '0' : '1'); deckPrefsChanged('hideWatched'); errorLine.textContent = 'Watched videos ' + (deckHideWatched() ? 'hidden' : 'shown') + ' in Up Next.'; }, 'eye');
     // VOD browser
-    push('VOD browser: channel in the active slot', () => deckVodBrowserOpen(), 'film', 'vods videos past broadcasts uploads');
+    push('VOD browser: channel in the active slot', () => deckVodBrowserOpen({ fromActiveSlot: true }), 'film', 'vods videos past broadcasts uploads');
     push('VOD browser: search a channel…', () => deckVodBrowserOpen({ search: '' }), 'search', 'vods videos find channel');
     push('VOD browser: all your channels (mixed list)', () => deckVodBrowserOpen({ platform: 'all', channel: 'favorites' }), 'grid', 'vods videos favorites every channel feed');
     try {

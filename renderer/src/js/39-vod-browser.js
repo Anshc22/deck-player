@@ -592,7 +592,7 @@
     if (fd.kind === 'yt') {
       const r = await window.deck.ytChannelTab({ target: c.channel, tab: fd.tab, sort: 'latest', continuation: fd.cont || undefined });
       if (!r || !r.ok) { vbFeedFail(fd, (r && r.error) || 'YouTube did not answer'); return []; }
-      if (r.missingTab) { fd.done = true; return []; }
+      if (r.missingTab) { fd.done = true; fd.missingTab = true; vbFeedOk(fd); return []; }
       fd.cont = r.continuation || null; fd.done = !r.continuation; vbFeedOk(fd);
       if (r.channel && r.channel.title) c.name = r.channel.title;
       return r.items.filter(v => !v.live && !v.upcoming).map(v => tag(Object.assign({}, v, { url: v.short ? 'https://www.youtube.com/shorts/' + v.id : v.url, pastLive: fd.tab === 'streams' || v.pastLive })));
@@ -641,7 +641,7 @@
     // A feed that failed (retryAt set) always gets its retry, even if the
     // items seen so far look older than the range — otherwise done sticks
     // true and the retry starves.
-    const want = deckVB.allFeeds.filter(fd => {
+    let want = deckVB.allFeeds.filter(fd => {
       if (fd.done) return false;
       if (fd.retryAt && fd.retryAt > now) return false;
       if (fd.retryAt) return true;
@@ -652,6 +652,16 @@
       deckVB.done = !pending;
       if (pending) { vbScheduleRetry(); return 'wait'; }
       return;
+    }
+    // Instant synchronous cache hydration: fresh feeds paint in one frame and
+    // skip network; stale feeds paint immediately while revalidating live.
+    if (typeof window.deckVbCacheHydrateAll === 'function') {
+      const hy = window.deckVbCacheHydrateAll(want, !!deckVB._bypassCache);
+      want = hy.remaining;
+      if (hy.hydrated) {
+        vbRefreshErr();
+        vbRender();
+      }
     }
     // A few at a time (YouTube rate-limits bursts).
     const got = [];
@@ -667,6 +677,7 @@
       if(added)vbRenderSoon();
       else if(deckVB.el?.classList.contains('open'))vbPickCounts();
     }
+    deckVB._bypassCache = false;
     deckVB.done = deckVB.allFeeds.every(fd => fd.done || (start && fd.oldest < start && !fd.retryAt));
     vbRefreshErr();
     vbScheduleRetry();
@@ -680,11 +691,19 @@
   }
   function vbAllMerge(list) {
     let added=0;
-    const have = {};
-    deckVB.items.forEach(v => { have[v.url] = true; });
+    const byUrl = new Map();
+    for (let i = 0; i < deckVB.items.length; i++) byUrl.set(deckVB.items[i].url, deckVB.items[i]);
     list.forEach((v) => {
-      if (have[v.url]) return;
-      deckVB.items.push(v); have[v.url] = true;added++;
+      const prev = byUrl.get(v.url);
+      if (prev) {
+        if (!v.cachedAt && prev.cachedAt) {
+          Object.assign(prev, v);
+          delete prev.cachedAt;
+          added++;
+        }
+        return;
+      }
+      deckVB.items.push(v); byUrl.set(v.url, v); added++;
       try { deckVinfoSet(v.url, { title: v.title, pubMs: v.ts && v.exact ? v.ts : null, pubText: v.ago || null, durSec: v.dur || null, thumb: v.thumb, views: v.views, viewsAt: v.views != null ? Date.now() : null, channel: v.chName, pastLive: v.pastLive ? 1 : null }); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:482', e); }
     });
     return added;
@@ -705,6 +724,7 @@
     el.id = 'vodBrowser';
     el.innerHTML =
       '<div class="vb-head"><span class="vb-title">' + deckIcon('film') + ' VOD browser</span><span class="vb-chan"></span>' +
+        '<button type="button" class="vb-refresh" title="Refresh videos now (bypass cache)" aria-label="Refresh videos now">' + deckIcon('refresh') + '</button>' +
         '<button type="button" class="vb-close" title="Close (Esc)">✕</button></div>' +
       '<div class="vb-row vb-search"><select class="vb-plat" aria-label="Platform filter for searches and the channel list" title="Platform filter for searches and the channel list"><option value="auto">All platforms</option><option value="kick">Kick</option><option value="twitch">Twitch</option><option value="youtube">YouTube</option></select>' +
         '<select class="vb-search-type" aria-label="Search for" title="What to search for"><option value="all">Videos &amp; channels</option><option value="videos">Videos</option><option value="channels">Channels</option></select>' +
@@ -741,6 +761,11 @@
     const $ = (s) => el.querySelector(s);
     const controls=document.createElement('div');controls.className='vb-browse-controls';
     $('.vb-tabs').before(controls);controls.append($('.vb-tabs'),$('.vb-filters'));
+    $('.vb-refresh').addEventListener('click', () => {
+      if (deckVB.live) deckVB.live.at = 0;
+      vbReload({ force: true });
+      try { vbFetchLive(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:refresh-live', e); }
+    });
     $('.vb-close').addEventListener('click', vbClose);
     $('.vb-go').addEventListener('click', () => vbSearch($('.vb-q').value, $('.vb-plat').value));
     $('.vb-res-clear').addEventListener('click', () => { $('.vb-q').value = ''; vbSearch('', $('.vb-plat').value); try { $('.vb-q').focus(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:524', e); } });
@@ -1382,9 +1407,11 @@
     } else if (empty) empty.remove();
     vbResHead();
   }
-  function vbReload() {
+  function vbReload(opts) {
     try { if (typeof deckHoverStop === 'function') deckHoverStop(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:955', e); }
     deckVB.gen++;
+    deckVB._bypassCache = !!(opts && opts.force);
+    deckVB._cacheFirstPageOnly = false;
     deckVB.retries = 0; deckVB.retryAt = 0; deckVB.errDetail = '';
     try { clearTimeout(vbRetryTimer); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:957', e); }
     deckVB.items = []; deckVB.cont = null; deckVB.done = false; deckVB.err = ''; deckVB.page = 0;
@@ -1438,14 +1465,8 @@
   function vbPreferredTarget() {
     try {
       const p = deckVB.platform, c = deckVB.channel;
-      if (p && c) {
-        if (p === 'all') return { platform: 'all', channel: c, tab: deckVB.tab };
-        let favs = [];
-        try { favs = vbFavChannels(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1004', e); }
-        if (!favs.length) return { platform: p, channel: c, tab: deckVB.tab };
-        if (favs.some(f => String(f.platform || '').toLowerCase() === p && String(f.channel || '').toLowerCase() === String(c).toLowerCase())) {
-          return { platform: p, channel: c, tab: deckVB.tab };
-        }
+      if (p && c && /^(all|youtube|twitch|kick)$/.test(p)) {
+        return { platform: p, channel: c, tab: deckVB.tab };
       }
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1010', e); }
     return { platform: 'all', channel: 'favorites', tab: 'all' };
@@ -1750,7 +1771,7 @@
     // Keep mounted cards, hover ownership, image decodes and click targets.
     const gridKey = [
       deckVB.platform, deckVB.channel, info?.id || '', info?.title || '', deckVB.prevVisit,
-      pageItems.map(v => v.url + '|' + (vbIsNew(v) ? 1 : 0) + '|' + (deckWatchInfo(v.url, watchSnapshot)?.done ? 1 : 0)).join('\n')
+      pageItems.map(v => v.url + '|' + (vbIsNew(v) ? 1 : 0) + '|' + (deckWatchInfo(v.url, watchSnapshot)?.done ? 1 : 0) + '|' + (v.title || '') + '|' + (v.views == null ? '' : v.views)).join('\n')
     ].join('\0');
     if(grid._vbRenderKey!==gridKey||!grid.hasChildNodes()){
       if (!pageItems.length) {
@@ -1826,7 +1847,7 @@
       deckVB.el.style.zIndex = '420';
       let ch = null;
       if (opts && opts.platform && opts.channel) ch = opts;
-      else { try { ch = vbFromUrl(slots[activeSlot] && slots[activeSlot].url); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1157', e); } }
+      else if (opts && opts.fromActiveSlot) { try { ch = vbFromUrl(slots[activeSlot] && slots[activeSlot].url); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1157', e); } }
       if (!ch) { try { ch = vbPreferredTarget(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:1158', e); } }
       // First open always loads (remembered section included) — later opens
       // only switch when the target actually changed.

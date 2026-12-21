@@ -1,36 +1,80 @@
   // === Persistent feed cache (stale-while-revalidate for lists) ===
   // VOD feeds are fetched per channel+tab on every browser open; rate limits
   // then blank the whole wall. First pages are cached (localStorage, LRU,
-  // ~1.8MB cap): fresh cache renders instantly with no fetch, stale cache
-  // covers failures (marked), misses fetch live. Live rows get a 5-min TTL.
+  // ~3.8MB cap): fresh cache hydrates synchronously with no fetch, stale cache
+  // paints immediately while refreshing in the background (and covers failures),
+  // and missing tabs (e.g. YouTube channels with no Live tab) are cached 24h.
   const VBFC_KEY = 'deck_vbfeed_v1';
-  const VBFC_TTL = 45 * 60000, VBFC_LIVE_TTL = 5 * 60000, VBFC_MAXB = 1800000;
-  let vbfcMap = null, vbfcSaveT = 0;
+  const VBFC_TTL = 45 * 60000, VBFC_MISSING_TTL = 24 * 60 * 60000, VBFC_LIVE_TTL = 5 * 60000, VBFC_MAXB = 3800000;
+  let vbfcMap = null, vbfcSaveT = 0, vbfcIdleId = 0, vbfcDirty = false;
+  function vbfcSlimItem(v) {
+    if (!v || typeof v !== 'object') return v;
+    const out = {};
+    if (v.id != null) out.id = v.id;
+    if (v.url) out.url = v.url;
+    if (v.title) out.title = v.title;
+    if (v.ts != null && isFinite(v.ts)) out.ts = v.ts;
+    if (v.ago) out.ago = v.ago;
+    if (v.dur) out.dur = v.dur;
+    if (v.views != null) out.views = v.views;
+    if (v.thumb) out.thumb = v.thumb;
+    if (v.pastLive) out.pastLive = true;
+    if (v.plat) out.plat = v.plat;
+    if (v.chName) out.chName = v.chName;
+    if (v.chId) out.chId = v.chId;
+    if (v.exact) out.exact = true;
+    if (v.kind) out.kind = v.kind;
+    if (v.count) out.count = v.count;
+    return out;
+  }
+  function vbfcOldestTs(items) {
+    let min = Infinity;
+    for (let i = 0; i < (items || []).length; i++) {
+      const ts = items[i] && items[i].ts;
+      if (ts && isFinite(ts) && ts < min) min = ts;
+    }
+    return isFinite(min) ? min : null;
+  }
   function vbfcLoad() {
     if (vbfcMap) return vbfcMap;
     try { vbfcMap = JSON.parse(localStorage.getItem(VBFC_KEY) || '{}') || {}; } catch (e) { vbfcMap = {}; }
     return vbfcMap;
   }
+  function vbfcFlushNow() {
+    if (!vbfcDirty) return;
+    vbfcDirty = false;
+    clearTimeout(vbfcSaveT); vbfcSaveT = 0;
+    if (vbfcIdleId && typeof cancelIdleCallback === 'function') { cancelIdleCallback(vbfcIdleId); vbfcIdleId = 0; }
+    try {
+      const m=vbfcLoad(),keys=Object.keys(m),keep=new Set(),parts=[];let length=2;
+      // Serialize each retained entry once, newest first. Re-encoding the
+      // entire cache after every eviction stalled playback for hundreds of
+      // milliseconds when many channel feeds arrived together.
+      const newest=keys.map((key,index)=>({key,index,ts:+m[key]?.ts||0})).sort((a,b)=>b.ts-a.ts||b.index-a.index);
+      for(const {key} of newest){
+        const part=JSON.stringify(key)+':'+JSON.stringify(m[key]),cost=part.length+(parts.length?1:0);
+        if(part.length+2>VBFC_MAXB)continue;
+        if(length+cost>VBFC_MAXB)break;
+        keep.add(key);parts.push(part);length+=cost;
+      }
+      for(const key of keys)if(!keep.has(key))delete m[key];
+      localStorage.setItem(VBFC_KEY,'{'+parts.join(',')+'}');
+    } catch (e) { if (typeof deckWarn === 'function') deckWarn('99-feed-cache:26', e); }
+  }
+  window.addEventListener('pagehide', vbfcFlushNow);
   function vbfcSave() {
     try {
+      vbfcDirty = true;
       clearTimeout(vbfcSaveT);
+      if (vbfcIdleId && typeof cancelIdleCallback === 'function') { cancelIdleCallback(vbfcIdleId); vbfcIdleId = 0; }
       vbfcSaveT = setTimeout(() => {
-        try {
-          const m=vbfcLoad(),keys=Object.keys(m),keep=new Set(),parts=[];let length=2;
-          // Serialize each retained entry once, newest first. Re-encoding the
-          // entire cache after every eviction stalled playback for hundreds of
-          // milliseconds when many channel feeds arrived together.
-          const newest=keys.map((key,index)=>({key,index,ts:+m[key]?.ts||0})).sort((a,b)=>b.ts-a.ts||b.index-a.index);
-          for(const {key} of newest){
-            const part=JSON.stringify(key)+':'+JSON.stringify(m[key]),cost=part.length+(parts.length?1:0);
-            if(part.length+2>VBFC_MAXB)continue;
-            if(length+cost>VBFC_MAXB)break;
-            keep.add(key);parts.push(part);length+=cost;
-          }
-          for(const key of keys)if(!keep.has(key))delete m[key];
-          localStorage.setItem(VBFC_KEY,'{'+parts.join(',')+'}');
-        } catch (e) { if (typeof deckWarn === 'function') deckWarn('99-feed-cache:26', e); }
-      }, 600);
+        vbfcSaveT = 0;
+        if (typeof requestIdleCallback === 'function') {
+          vbfcIdleId = requestIdleCallback(() => { vbfcIdleId = 0; vbfcFlushNow(); }, { timeout: 5000 });
+        } else {
+          vbfcFlushNow();
+        }
+      }, 3000);
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('99-feed-cache:28', e); }
   }
   function vbfcGet(key, allowStale) {
@@ -39,15 +83,20 @@
       if (!e || !Array.isArray(e.items)) return null;
       const age = Date.now() - (e.ts || 0);
       const ttl = e.ttl || VBFC_TTL;
-      if (age <= ttl) return { items: e.items, age, fresh: true, complete: !!e.complete };
-      if (allowStale) return { items: e.items, age, fresh: false, complete: !!e.complete };
+      const out = { items: e.items, age, fresh: age <= ttl, complete: !!e.complete, missingTab: !!e.missingTab, oldest: e.oldest != null ? e.oldest : vbfcOldestTs(e.items) };
+      if (out.fresh || allowStale) return out;
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('99-feed-cache:38', e); }
     return null;
   }
-  function vbfcPut(key, items, ttl, complete) {
+  function vbfcPut(key, items, ttl, complete, meta) {
     try {
       if (!key || !Array.isArray(items)) return false;
-      vbfcLoad()[key] = { items: items.slice(0, 60), ts: Date.now(), ttl: ttl || VBFC_TTL, complete: !!complete };
+      const slim = items.slice(0, 40).map(vbfcSlimItem);
+      const entry = { items: slim, ts: Date.now(), ttl: ttl || VBFC_TTL, complete: !!complete };
+      if (meta && meta.missingTab) entry.missingTab = true;
+      const oldest = vbfcOldestTs(slim);
+      if (oldest != null) entry.oldest = oldest;
+      vbfcLoad()[key] = entry;
       vbfcSave();
       return true;
     } catch (e) { return false; }
@@ -70,24 +119,69 @@
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('99-feed-cache:64', e); }
     return null;
   }
+  // Instant synchronous hydration before network fetches: fresh feeds skip
+  // network completely; stale feeds paint immediately and revalidate live.
+  function deckVbCacheHydrateAll(feeds, bypassCache) {
+    if (bypassCache || !Array.isArray(feeds) || !feeds.length) return { hydrated: 0, remaining: feeds || [] };
+    const remaining = [];
+    const batch = [];
+    for (let i = 0; i < feeds.length; i++) {
+      const fd = feeds[i];
+      if (!fd || fd.cont || fd.done) { remaining.push(fd); continue; }
+      const key = vbfcAllKey(fd);
+      if (!key) { remaining.push(fd); continue; }
+      const hit = vbfcGet(key, true);
+      if (!hit) { remaining.push(fd); continue; }
+      const cachedAt = Date.now() - hit.age;
+      if (hit.fresh) {
+        fd.done = true;
+        fd.fromCacheTs = cachedAt;
+        if (hit.oldest != null && hit.oldest < fd.oldest) fd.oldest = hit.oldest;
+        try { vbFeedOk(fd); } catch (e) { if (typeof deckWarn === 'function') deckWarn('99-feed-cache:hy-ok', e); }
+        if (!hit.missingTab && hit.items.length) {
+          for (let j = 0; j < hit.items.length; j++) batch.push(Object.assign({}, hit.items[j], { cachedAt }));
+        }
+        continue;
+      }
+      // Stale hit: paint immediately for instant UI, keep in remaining to revalidate live.
+      if (!hit.missingTab && hit.items.length) {
+        fd.fromCacheTs = cachedAt;
+        fd._staleRevalidating = true;
+        for (let j = 0; j < hit.items.length; j++) batch.push(Object.assign({}, hit.items[j], { cachedAt }));
+      }
+      remaining.push(fd);
+    }
+    const hydrated = batch.length ? vbAllMerge(batch) : 0;
+    return { hydrated, remaining };
+  }
+  window.deckVbCacheHydrateAll = deckVbCacheHydrateAll;
   try {
     const __vbAllFeedPage = vbAllFeedPage;
     vbAllFeedPage = async function(fd) {
+      const bypass = !!deckVB._bypassCache;
       const key = (!fd.cont) ? vbfcAllKey(fd) : null;
-      if (key) {
+      if (key && !bypass && !fd._staleRevalidating) {
         const hit = vbfcGet(key);
-        if (hit && hit.fresh && hit.complete) {
+        if (hit && hit.fresh) {
           try {
             fd.done = true; fd.fromCacheTs = Date.now() - hit.age;
             try { vbFeedOk(fd); } catch (e) { if (typeof deckWarn === 'function') deckWarn('99-feed-cache:76', e); }
+            if (hit.missingTab) return [];
             return hit.items.map(v => Object.assign({}, v, { cachedAt: Date.now() - hit.age }));
           } catch (e) { if (typeof deckWarn === 'function') deckWarn('99-feed-cache:78', e); }
         }
       }
       const items = await __vbAllFeedPage(fd);
       try {
-        if (key && items && items.length && !fd.err) vbfcPut(key, items, VBFC_TTL, !!fd.done);
-        else if (key && fd.err) {
+        if (key && fd.missingTab && !fd.err) {
+          fd.fromCacheTs = 0;
+          fd._staleRevalidating = false;
+          vbfcPut(key, [], VBFC_MISSING_TTL, true, { missingTab: true });
+        } else if (key && items && items.length && !fd.err) {
+          fd.fromCacheTs = 0;
+          fd._staleRevalidating = false;
+          vbfcPut(key, items, VBFC_TTL, !!fd.done);
+        } else if (key && fd.err) {
           const stale = vbfcGet(key, true);
           if (stale && stale.items.length) {
             fd.fromCacheTs = Date.now() - stale.age;
@@ -103,32 +197,40 @@
     try {
       if (deckVB.cont || (deckVB.items && deckVB.items.length)) return null;
       if (!deckVB.platform || deckVB.platform === 'all' || !deckVB.channel) return null;
-      return 's:' + deckVB.platform + ':' + String(deckVB.channel).toLowerCase() + ':' + (deckVB.tab || '') + ':' + (deckVB.sort || '') + ':' + (deckVB.range || '');
+      return 's:' + deckVB.platform + ':' + String(deckVB.channel).toLowerCase() + ':' + (deckVB.tab || '') + ':' + (deckVB.sort || '');
     } catch (e) { return null; }
   }
   try {
     const __vbFetchMore = vbFetchMore;
     vbFetchMore = async function() {
+      const bypass = !!deckVB._bypassCache;
       const key = vbfcSingleKey();
-      if (key) {
+      const start = typeof vbRangeStart === 'function' ? vbRangeStart() : 0;
+      if (key && !bypass && !deckVB._cacheFirstPageOnly) {
         const hit = vbfcGet(key);
-        if (hit && hit.fresh && hit.complete) {
+        if (hit && hit.fresh && (hit.items.length || hit.missingTab)) {
           try {
             const have = {};
             (deckVB.items || []).forEach(v => { have[v.url] = true; });
             hit.items.forEach(v => { if (!have[v.url]) { deckVB.items.push(Object.assign({}, v, { cachedAt: Date.now() - hit.age })); have[v.url] = true; } });
-            deckVB.cont = null; deckVB.done = true;
+            const coversRange = hit.complete || hit.missingTab || (start > 0 && hit.oldest != null && hit.oldest < start);
+            deckVB.cont = null;
+            deckVB.done = coversRange;
+            deckVB._cacheFirstPageOnly = !coversRange;
             deckVB.cacheNote = 'from cache · ' + feedCacheAge(Date.now() - hit.age);
             return;
           } catch (e) { if (typeof deckWarn === 'function') deckWarn('99-feed-cache:117', e); }
         }
       }
+      if (deckVB._cacheFirstPageOnly) deckVB._cacheFirstPageOnly = false;
       try {
         await __vbFetchMore();
+        deckVB._bypassCache = false;
         try {
-          if (key && deckVB.done && deckVB.items && deckVB.items.length) vbfcPut(key, deckVB.items, VBFC_TTL, true);
+          if (key && deckVB.items && deckVB.items.length) vbfcPut(key, deckVB.items, VBFC_TTL, !!deckVB.done);
         } catch (e) { if (typeof deckWarn === 'function') deckWarn('99-feed-cache:124', e); }
       } catch (err) {
+        deckVB._bypassCache = false;
         if (key) {
           const stale = vbfcGet(key, true);
           if (stale && stale.items.length) {
@@ -152,7 +254,7 @@
       try {
         if (deckVB.platform && deckVB.platform !== 'all' && deckVB.channel) key = 'live:' + deckVB.platform + ':' + String(deckVB.channel).toLowerCase();
       } catch (e) { if (typeof deckWarn === 'function') deckWarn('99-feed-cache:148', e); }
-      if (key) {
+      if (key && !deckVB._bypassCache && !(deckVB.live && deckVB.live.at === 0)) {
         const hit = vbfcGet(key);
         if (hit && hit.fresh) {
           try {

@@ -21,6 +21,10 @@
 #vodBrowser .vb-grid { contain:layout style; }
 #vodBrowser .vb-card { contain:layout style paint; content-visibility:auto; contain-intrinsic-size:auto 230px; transition:border-color .12s ease, transform .12s ease; }
 .vb-unified .vb-head { position:relative; }
+.vb-head .vb-refresh { margin-left:auto; border:1px solid var(--line); background:var(--bg-inset); color:var(--text-dim); border-radius:7px; width:28px; height:28px; display:inline-grid; place-items:center; cursor:pointer; padding:0; flex:0 0 auto; }
+.vb-head .vb-refresh:hover { color:var(--accent, #fff); border-color:var(--accent, var(--line)); }
+.vb-head .vb-refresh svg { width:14px; height:14px; }
+.vb-history + .vb-refresh, .vb-head .vb-refresh + .vb-close { margin-left:0; }
 .vb-history { margin-left:auto; flex:0 0 auto; }
 .vb-history > summary { display:flex; align-items:center; gap:6px; cursor:pointer; padding:7px 10px; border:1px solid var(--line); border-radius:7px; }
 .vb-history-list { position:absolute; z-index:10; top:100%; right:12px; width:min(360px,90%); max-height:320px; overflow:auto; padding:8px; background:var(--bg-raised); border:1px solid var(--line); border-radius:10px; box-shadow:0 8px 25px #0008; }
