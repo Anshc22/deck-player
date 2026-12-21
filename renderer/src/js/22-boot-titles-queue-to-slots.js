@@ -228,7 +228,7 @@
   // Hotkeys & windows (and /window), so they are not repeated here.
   function deckOrganizeMoreMenu(menu) {
     const plan = [
-      ['Playback', ['syncToggle', 'queueToggleBtn', 'syncSeekBtn', 'relatedBtn', 'playlistsBtn', 'wlAddBtn', 'videoMarkerAddBtn', 'videoMarkersBtn', 'resumeAllBtn', 'sleepBtn', 'audioOnlyToggle']],
+      ['Playback', ['syncToggle', 'queueToggleBtn', 'syncSeekBtn', 'relatedBtn', 'playlistsBtn', 'wlAddBtn', 'videoMarkerAddBtn', 'videoMarkersBtn', 'songIdBtn', 'resumeAllBtn', 'sleepBtn', 'audioOnlyToggle']],
       ['Recording & capture', ['recordSlotBtn', 'recAudioBtn', 'recSchedBtn', 'recMarkerBtn', 'recMarkersBtn', 'clipBufferBtn', 'clipSaveBtn', 'screenshotBtn']],
       ['Chat & live', ['chatToggle', 'chatAllToggle', 'detachChatBtn', 'smartLiveBtn', 'queueLiveBtn', 'vodBrowserBtn']],
       ['View & slots', ['layoutToggle', 'focusToggle', 'theaterBtn', 'slotTheaterBtn', 'fullscreenSlotBtn', 'miniToggle', 'gridHandlesBtn', 'gridResetBtn']],

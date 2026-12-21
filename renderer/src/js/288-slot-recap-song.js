@@ -101,154 +101,529 @@
     srStatus('Slot ' + (i + 1) + ' recap ready (' + via + ', ' + chat.length + ' chat, ' + comments.length + ' comments).');
     return { ok: true, via, chat: chat.length, comments: comments.length, text };
   }
-  async function srCaptureSample(i, seconds) {
-    const media = (typeof pbMedia === 'function' ? pbMedia(i) : null) || screens[i]?.querySelector('video.nv-main,video');
-    if (!media || typeof media.captureStream !== 'function' || !window.deck || !window.deck.saveRecording) return null;
-    const stream = media.captureStream();
-    const allTracks = stream ? stream.getTracks() : [];
-    const tracks = stream ? stream.getAudioTracks() : [];
-    // Immediately stop video tracks so captureStream does not encode video frames for audio-only song ID.
-    if (stream && typeof stream.getVideoTracks === 'function') {
-      stream.getVideoTracks().forEach(t => { try { t.stop(); } catch (_) {} });
-    }
-    if (!tracks.length) {
-      allTracks.forEach(t => { try { t.stop(); } catch (_) {} });
-      return null;
-    }
-    try {
-      const mime = (window.MediaRecorder && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) ? 'audio/webm;codecs=opus' : '';
-      const rec = mime ? new MediaRecorder(new MediaStream(tracks), { mimeType: mime }) : new MediaRecorder(new MediaStream(tracks));
-      const chunks = [];
-      rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-      const stopped = new Promise(res => { rec.onstop = res; rec.onerror = res; });
-      rec.start(1000);
-      await new Promise(res => setTimeout(res, Math.max(3000, (seconds || 12) * 1000)));
-      if (rec.state !== 'inactive') rec.stop();
-      await stopped;
-      if (!chunks.length) return null;
-      const blob = new Blob(chunks, { type: mime || 'audio/webm' });
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      let bin = '';
-      for (let off = 0; off < bytes.length; off += 0x8000) {
-        bin += String.fromCharCode.apply(null, bytes.subarray(off, off + 0x8000));
+  // ——— Free acoustic song identification (Shazam fingerprinting, active or chosen slot) ———
+  const SONG_ID_SAMPLE_SEC = 7;
+  const SONG_ID_RATE = 16000;
+
+  function srOccupiedSlots() {
+    const out = [];
+    const n = (typeof layoutCount === 'number' && layoutCount > 0) ? layoutCount : (Array.isArray(slots) ? slots.length : 0);
+    for (let k = 0; k < n; k++) {
+      const s = slots[k];
+      if (!s || !s.url) continue;
+      let label = String(s.label || '').trim();
+      if (!label) {
+        try { const vi = deckVinfoGet(s.url); label = String((vi && vi.title) || '').trim(); } catch (_) {}
       }
-      const b64 = btoa(bin);
-      const res = await window.deck.saveRecording({ data: b64, name: 'identify-song-slot' + (i + 1), ext: '.webm', temp: true });
-      return res && res.ok ? res.file : null;
-    } catch (e) {
-      if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:capture', e);
-      return null;
-    } finally {
-      allTracks.forEach(t => { try { t.stop(); } catch (_) {} });
-      tracks.forEach(t => { try { t.stop(); } catch (_) {} });
+      if (!label) label = String(s.url).replace(/^https?:\/\/(www\.)?/i, '').slice(0, 60);
+      out.push({ index: k, label: label.slice(0, 80), url: s.url, kind: s.kind || '' });
     }
+    return out;
   }
-  function srCueText(obj) {
-    const parts = [];
-    const walk = (x, depth) => {
-      if (!x || depth > 5) return;
-      if (typeof x === 'string') { if (x.length > 3) parts.push(x); return; }
-      if (Array.isArray(x)) { for (const v of x) walk(v, depth + 1); return; }
-      if (typeof x === 'object') {
-        if (typeof x.text === 'string') parts.push(x.text);
-        for (const k of ['cues', 'segments', 'transcript', 'result', 'job']) if (x[k]) walk(x[k], depth + 1);
+
+  function srFloatToInt16Base64(chunks, totalLen, srcRate) {
+    const rate = Number(srcRate) || SONG_ID_RATE;
+    const flat = new Float32Array(totalLen);
+    let off = 0;
+    for (let c = 0; c < chunks.length; c++) {
+      const f = chunks[c];
+      const n = Math.min(f.length, totalLen - off);
+      flat.set(n === f.length ? f : f.subarray(0, n), off);
+      off += n;
+    }
+    let outRate = rate;
+    let pcm;
+    if (rate > SONG_ID_RATE) {
+      const ratio = rate / SONG_ID_RATE;
+      const outLen = Math.floor(totalLen / ratio);
+      pcm = new Int16Array(outLen);
+      for (let i = 0; i < outLen; i++) {
+        const pos = i * ratio;
+        const idx = Math.floor(pos);
+        const frac = pos - idx;
+        const a = flat[idx] || 0;
+        const b = flat[Math.min(idx + 1, totalLen - 1)] || a;
+        const clamped = Math.max(-1, Math.min(1, a + (b - a) * frac));
+        pcm[i] = clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767);
+      }
+      outRate = SONG_ID_RATE;
+    } else {
+      pcm = new Int16Array(totalLen);
+      for (let i = 0; i < totalLen; i++) {
+        const clamped = Math.max(-1, Math.min(1, flat[i]));
+        pcm[i] = clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767);
+      }
+    }
+    const bytes = new Uint8Array(pcm.buffer);
+    let bin = '';
+    for (let pos = 0; pos < bytes.length; pos += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(pos, pos + 0x8000));
+    }
+    return { pcmBase64: btoa(bin), sampleRate: outRate };
+  }
+
+  // Record `seconds` of mono PCM from an existing AudioNode (e.g. deckAudioNodes[i].src).
+  async function srRecordNodePcm(sourceNode, ctx, seconds, onProgress, cancelState) {
+    if (ctx.state === 'suspended') { try { await ctx.resume(); } catch (_) {} }
+    const actualRate = ctx.sampleRate || 48000;
+    const targetSamples = Math.round(actualRate * seconds);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const zeroGain = ctx.createGain();
+    zeroGain.gain.value = 0;
+    const chunks = [];
+    let collected = 0;
+    let settled = false;
+
+    return await new Promise((resolve, reject) => {
+      let timer = 0;
+      const cleanup = () => {
+        clearTimeout(timer);
+        try { proc.onaudioprocess = null; } catch (_) {}
+        try { sourceNode.disconnect(proc); } catch (_) {}
+        try { proc.disconnect(); } catch (_) {}
+        try { zeroGain.disconnect(); } catch (_) {}
+      };
+      const finish = (err) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (err) return reject(err);
+        if (!collected) return reject(new Error('No audio samples captured'));
+        resolve(srFloatToInt16Base64(chunks, collected, actualRate));
+      };
+      if (cancelState) {
+        cancelState.abort = () => finish(new Error('Cancelled'));
+      }
+      proc.onaudioprocess = (ev) => {
+        if (settled) return;
+        if (cancelState && cancelState.cancelled) { finish(new Error('Cancelled')); return; }
+        const input = ev.inputBuffer.getChannelData(0);
+        const copy = new Float32Array(input.length);
+        copy.set(input);
+        chunks.push(copy);
+        collected += copy.length;
+        if (typeof onProgress === 'function') {
+          try { onProgress(Math.min(1, collected / targetSamples)); } catch (_) {}
+        }
+        if (collected >= targetSamples) finish(null);
+      };
+      sourceNode.connect(proc);
+      proc.connect(zeroGain);
+      zeroGain.connect(ctx.destination);
+      timer = setTimeout(() => finish(collected >= actualRate * 3 ? null : new Error('Timed out waiting for audio')), (seconds + 4) * 1000);
+    });
+  }
+
+  // Record `seconds` of 16 kHz mono PCM from a MediaStream with live progress & cancel support.
+  async function srRecordStreamPcm(stream, seconds, onProgress, cancelState) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) throw new Error('AudioContext unavailable');
+    const ctx = new AudioCtx({ sampleRate: SONG_ID_RATE });
+    if (ctx.state === 'suspended') { try { await ctx.resume(); } catch (_) {} }
+    const actualRate = ctx.sampleRate || SONG_ID_RATE;
+    const targetSamples = Math.round(actualRate * seconds);
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const zeroGain = ctx.createGain();
+    zeroGain.gain.value = 0;
+    const chunks = [];
+    let collected = 0;
+    let settled = false;
+
+    return await new Promise((resolve, reject) => {
+      let timer = 0;
+      const cleanup = () => {
+        clearTimeout(timer);
+        try { proc.onaudioprocess = null; } catch (_) {}
+        try { src.disconnect(); } catch (_) {}
+        try { proc.disconnect(); } catch (_) {}
+        try { zeroGain.disconnect(); } catch (_) {}
+        try { ctx.close().catch(() => {}); } catch (_) {}
+      };
+      const finish = (err) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (err) return reject(err);
+        if (!collected) return reject(new Error('No audio samples captured'));
+        resolve(srFloatToInt16Base64(chunks, collected, actualRate));
+      };
+      if (cancelState) {
+        cancelState.abort = () => finish(new Error('Cancelled'));
+      }
+      proc.onaudioprocess = (ev) => {
+        if (settled) return;
+        if (cancelState && cancelState.cancelled) { finish(new Error('Cancelled')); return; }
+        const input = ev.inputBuffer.getChannelData(0);
+        const copy = new Float32Array(input.length);
+        copy.set(input);
+        chunks.push(copy);
+        collected += copy.length;
+        if (typeof onProgress === 'function') {
+          try { onProgress(Math.min(1, collected / targetSamples)); } catch (_) {}
+        }
+        if (collected >= targetSamples) finish(null);
+      };
+      src.connect(proc);
+      proc.connect(zeroGain);
+      zeroGain.connect(ctx.destination);
+      timer = setTimeout(() => finish(collected >= actualRate * 3 ? null : new Error('Timed out waiting for audio')), (seconds + 4) * 1000);
+    });
+  }
+
+  // Temporarily mute other slots during desktop loopback capture so only `targetIdx` is heard.
+  function srSoloOtherSlots(targetIdx) {
+    const saved = [];
+    const n = (typeof layoutCount === 'number' && layoutCount > 0) ? layoutCount : (Array.isArray(slots) ? slots.length : 0);
+    for (let k = 0; k < n; k++) {
+      if (k === targetIdx || !slots[k] || !slots[k].url) continue;
+      const prevMuted = !!slots[k].muted;
+      if (prevMuted) continue;
+      saved.push(k);
+      try {
+        slots[k].muted = true;
+        if (typeof applySlotVolume === 'function') applySlotVolume(k);
+        const m = screens[k] && screens[k].querySelector('video,audio');
+        if (m) m.muted = true;
+      } catch (_) {}
+    }
+    return () => {
+      for (const k of saved) {
+        try {
+          if (!slots[k]) continue;
+          slots[k].muted = false;
+          if (typeof applySlotVolume === 'function') applySlotVolume(k);
+          const m = screens[k] && screens[k].querySelector('video,audio');
+          if (m) m.muted = false;
+        } catch (_) {}
       }
     };
-    walk(obj, 0);
-    return parts.join(' ').replace(/\s+/g, ' ').trim().slice(0, 2000);
   }
-  async function deckIdentifySong(i) {
-    if (typeof i !== 'number') i = activeSlot;
-    const owner = slots[i];
-    if (!owner || !owner.url) { srStatus('Identify song: slot ' + (i + 1) + ' is empty.'); return { ok: false, error: 'empty slot' }; }
-    srStatus('Identifying the song in slot ' + (i + 1) + '…');
-    const finish = (title, sections, result) => { srModal(title, sections, result && result.artist ? [
-      { label: 'Add to Watch Later', run: () => {
-        try {
-          const wlLabel = result.via === 'ai-context'
-            ? result.artist + ' — ' + result.title + ' (from ' + String(owner.label || 'video').slice(0, 40) + ')'
-            : result.artist + ' — ' + result.title;
-          deckWLAdd(owner.url, wlLabel, owner.kind || '');
-        } catch (e) { if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:wl', e); }
-      } },
-      { label: 'Copy artist — title', run: async (bd) => { try { await navigator.clipboard.writeText(result.artist + ' — ' + result.title); } catch (e) { if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:copy', e); } bd.remove(); } }
-    ] : null); return result; };
-    let info = {};
-    try { info = deckVinfoGet(owner.url) || {}; } catch (e) { if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:vinfo', e); }
-    const rawTitle = String(info.title || owner.label || '').trim();
-    const parts = rawTitle.split(/\s+[–—-]\s+/).map(x => x.trim()).filter(Boolean);
-    const plausibleArtist = parts.length >= 2 && parts[0].length <= 60 && !/^(ep\.?\s*\d*|episode|part\s*\d+|chapter|vlog|live|stream|full|how to|why|top\s*\d+|review|react)/i.test(parts[0]);
-    let artist = plausibleArtist ? parts[0] : '', title = plausibleArtist ? parts.slice(1).join(' – ') : rawTitle;
-    title = title.replace(/\s*\((official|audio|lyric|music)\s*video\)\s*$/i, '').trim();
-    if (artist && title && typeof lyrFetch === 'function') {
-      try {
-        const lyr = await lyrFetch(artist, title);
-        if (lyr && lyr.ok) return finish('Song identified', [{ text: lyr.artist + ' — ' + lyr.title }, { h: 'How', text: 'Matched the slot title against LRCLIB lyrics.' }], { ok: true, artist: lyr.artist, title: lyr.title, via: 'metadata+lyrics' });
-      } catch (e) { if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:lyr', e); }
+
+  async function srCaptureSlotAudio(i, seconds, onProgress, cancelState) {
+    const media = (typeof pbMedia === 'function' ? pbMedia(i) : null) || screens[i]?.querySelector('video.nv-main,video,audio');
+    // Shazam time-delta landmarks require 1x tempo: temporarily normalize
+    // playbackRate during the 7s capture and restore the user's speed right after.
+    let prevRate = null;
+    if (media && typeof media.playbackRate === 'number' && Math.abs(media.playbackRate - 1) > 0.05) {
+      prevRate = media.playbackRate;
+      try { media.playbackRate = 1; } catch (_) { prevRate = null; }
     }
-    const aiOn = (() => { try { return typeof deckAiReady === 'function' && deckAiReady() && typeof deckAiAllOn === 'function' && deckAiAllOn() && typeof aiChat === 'function'; } catch (e) { return false; } })();
-    if (aiOn) {
-      try {
-        const chat = srChatMsgs(i).slice(-40).map(m => m.user + ': ' + m.text).join('\n').slice(0, 3000);
-        const call = aiChat([
-          { role: 'system', content: 'Identify the song most likely playing. Reply with JSON only: {"artist":"","title":"","confidence":0-100}. Use the title/channel/chat evidence; if unsure, low confidence.' },
-          { role: 'user', content: 'Title: ' + rawTitle + '\nChannel: ' + String(info.channel || '') + '\nChat:\n' + chat }
-        ], 300, { feature: 'Identify song' });
-        const ans = (typeof deckAiTimeout === 'function') ? await deckAiTimeout(call, 30000) : await call;
-        const j = (typeof deckAiJson === 'function') ? deckAiJson(ans) : null;
-        if (j && j.artist && j.title) {
-          let verified = '';
-          if (typeof lyrFetch === 'function') { try { const lyr = await lyrFetch(j.artist, j.title); if (lyr && lyr.ok) verified = ' LRCLIB lyrics found for this pair.'; } catch (e) { if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:lyr2', e); } }
-          return finish('Song identified (AI guess)', [{ text: j.artist + ' — ' + j.title }, { h: 'Confidence', text: (j.confidence != null ? j.confidence + '% from title/channel/chat evidence.' : 'Unscored AI guess.') + verified }], { ok: true, artist: String(j.artist), title: String(j.title), via: 'ai-context' });
-        }
-      } catch (e) { if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:ai-song', e); }
-    }
-    const sample = await srCaptureSample(i, 12);
-    let transcribeNote = '';
+    const restoreRate = () => {
+      if (prevRate != null && media) {
+        try { media.playbackRate = prevRate; } catch (_) {}
+        prevRate = null;
+      }
+    };
+
     try {
-      if (sample && window.deck && window.deck.transcription) {
+      // Path 0: tap Deck's Web Audio mixer node directly (100% isolated per slot,
+      // works even when MediaElementAudioSourceNode is already attached to <video>).
+      try {
+        const nodes = (typeof deckAudioNodes !== 'undefined' && deckAudioNodes) ? deckAudioNodes[i] : null;
+        const tapNode = nodes && (nodes.src || nodes.gain);
+        if (tapNode && tapNode.context) {
+          const rec = await srRecordNodePcm(tapNode, tapNode.context, seconds, onProgress, cancelState);
+          return Object.assign(rec, { source: 'slot-audio' });
+        }
+      } catch (e) {
+        if (cancelState && cancelState.cancelled) throw e;
+        if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:node-cap', e);
+      }
+
+      // Path 1: native/HLS/local <video> or <audio> element — 100% isolated per slot.
+      if (media && typeof media.captureStream === 'function') {
+        let stream = null;
         try {
-          const started = await window.deck.transcription({ action: 'start', target: sample, engine: 'offline', config: {} });
-          if (!started || started.ok === false) {
-            transcribeNote = 'Offline audio transcription unavailable' + (started && started.error ? ': ' + String(started.error) : '.');
-          } else {
-            const jobId = started.id || (started.job && started.job.id);
-            if (jobId) {
-              for (let k = 0; k < 20; k++) {
-                await new Promise(res => setTimeout(res, 2000));
-                const read = await window.deck.transcription({ action: 'read', id: jobId });
-                const txt = srCueText(read);
-                const phase = String((read && (read.phase || (read.job && read.job.phase))) || '');
-                if (/error|fail/i.test(phase)) {
-                  const err = (read && (read.error || (read.job && read.job.error))) || 'transcription failed';
-                  transcribeNote = 'Offline audio transcription failed: ' + String(err);
-                  break;
-                }
-                if (txt.length > 40 && /done|complete|ready|finished/i.test(phase)) {
-                  return finish('Lyrics heard — song still needs a match', [{ text: 'Sample transcribed from slot audio. Lyrics heard:\n' + txt }, { h: 'Next step', text: 'Search these lyrics on the web, or open the title in a browser.' }], { ok: false, error: 'lyrics-only' });
-                }
-                if (/done|complete|ready|finished/i.test(phase)) break;
-              }
+          stream = media.captureStream();
+          if (stream && typeof stream.getVideoTracks === 'function') {
+            stream.getVideoTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+          }
+          const tracks = stream ? stream.getAudioTracks() : [];
+          if (tracks.length) {
+            try {
+              const audioOnly = new MediaStream(tracks);
+              const rec = await srRecordStreamPcm(audioOnly, seconds, onProgress, cancelState);
+              return Object.assign(rec, { source: 'slot-audio' });
+            } finally {
+              tracks.forEach(t => { try { t.stop(); } catch (_) {} });
             }
           }
         } catch (e) {
-          if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:transcribe', e);
-          transcribeNote = 'Offline audio transcription failed: ' + String((e && e.message) || e);
+          if (cancelState && cancelState.cancelled) throw e;
+          if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:native-cap', e);
+        } finally {
+          if (stream) stream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
         }
       }
+
+      // Path 2: cross-origin embeds (YouTube, Twitch, Spotify, websites) — system audio loopback
+      // while temporarily muting other open slots so the chosen slot is isolated.
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        throw new Error('Audio capture is unavailable in this window.');
+      }
+      const restoreOthers = srSoloOtherSlots(i);
+      let deskStream = null;
+      try {
+        deskStream = await navigator.mediaDevices.getUserMedia({
+          audio: { mandatory: { chromeMediaSource: 'desktop' } },
+          video: { mandatory: { chromeMediaSource: 'desktop', maxWidth: 16, maxHeight: 16, maxFrameRate: 1 } }
+        });
+        if (deskStream && typeof deskStream.getVideoTracks === 'function') {
+          deskStream.getVideoTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+        }
+        const tracks = deskStream ? deskStream.getAudioTracks() : [];
+        if (!tracks.length) throw new Error('No system audio track available to listen to.');
+        const audioOnly = new MediaStream(tracks);
+        const rec = await srRecordStreamPcm(audioOnly, seconds, onProgress, cancelState);
+        return Object.assign(rec, { source: 'system-loopback' });
+      } finally {
+        if (deskStream) deskStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+        restoreOthers();
+      }
     } finally {
-      if (sample && window.deck && window.deck.saveRecording) {
-        window.deck.saveRecording({ removeTemp: sample }).catch(() => {});
+      restoreRate();
+    }
+  }
+
+  let songIdActiveCancel = null;
+  function deckIdentifySong(initialSlot, opts) {
+    if (songIdActiveCancel) {
+      songIdActiveCancel.cancelled = true;
+      try { if (songIdActiveCancel.abort) songIdActiveCancel.abort(); } catch (_) {}
+      songIdActiveCancel = null;
+    }
+    const existing = document.getElementById('songIdModal');
+    if (existing) existing.remove();
+
+    const occupied = srOccupiedSlots();
+    const preferred = (typeof initialSlot === 'number' && slots[initialSlot] && slots[initialSlot].url)
+      ? initialSlot
+      : ((slots[activeSlot] && slots[activeSlot].url) ? activeSlot : (occupied[0] ? occupied[0].index : activeSlot));
+
+    const bd = msModal('songIdModal',
+      '<h2>Identify song</h2>' +
+      '<div class="sid-pick">' +
+        '<label for="songIdSlotSelect">Slot</label>' +
+        '<select id="songIdSlotSelect" aria-label="Choose slot to identify song from"></select>' +
+        '<button type="button" class="pin-btn" id="songIdGoBtn">Listen</button>' +
+      '</div>' +
+      '<div class="sid-stage" id="songIdStage"></div>' +
+      '<div class="actions" id="songIdActions"></div>',
+      'ms-modal sid-modal'
+    );
+    const sel = bd.querySelector('#songIdSlotSelect');
+    const goBtn = bd.querySelector('#songIdGoBtn');
+    const stage = bd.querySelector('#songIdStage');
+    const actBox = bd.querySelector('#songIdActions');
+
+    const closeModal = () => {
+      if (songIdActiveCancel) {
+        songIdActiveCancel.cancelled = true;
+        try { if (songIdActiveCancel.abort) songIdActiveCancel.abort(); } catch (_) {}
+        songIdActiveCancel = null;
+      }
+      bd.remove();
+    };
+
+    const setFooter = (extraBtns) => {
+      actBox.innerHTML = '';
+      if (extraBtns) {
+        for (const a of extraBtns) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'pin-btn';
+          b.textContent = a.label;
+          b.addEventListener('click', () => a.run());
+          actBox.appendChild(b);
+        }
+      }
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'pin-btn';
+      closeBtn.textContent = 'Close';
+      closeBtn.addEventListener('click', closeModal);
+      actBox.appendChild(closeBtn);
+    };
+
+    if (!occupied.length) {
+      sel.disabled = true;
+      goBtn.disabled = true;
+      const o = document.createElement('option');
+      o.textContent = 'No video playing in any slot';
+      sel.appendChild(o);
+      stage.innerHTML = '<p class="sid-msg">Start playing a video or stream in any slot, then open <b>Identify song…</b> again.</p>';
+      setFooter(null);
+      return Promise.resolve({ ok: false, error: 'empty slot' });
+    }
+
+    for (const item of occupied) {
+      const o = document.createElement('option');
+      o.value = String(item.index);
+      o.textContent = 'Slot ' + (item.index + 1) + (item.index === activeSlot ? ' (active)' : '') + ' — ' + item.label;
+      if (item.index === preferred) o.selected = true;
+      sel.appendChild(o);
+    }
+
+    async function runIdentify(slotIdx) {
+      if (songIdActiveCancel) {
+        songIdActiveCancel.cancelled = true;
+        try { if (songIdActiveCancel.abort) songIdActiveCancel.abort(); } catch (_) {}
+      }
+      const cancelState = { cancelled: false, abort: null };
+      songIdActiveCancel = cancelState;
+
+      const owner = slots[slotIdx];
+      if (!owner || !owner.url) {
+        stage.innerHTML = '<p class="sid-msg">Slot ' + (slotIdx + 1) + ' is empty.</p>';
+        setFooter(null);
+        return { ok: false, error: 'empty slot' };
+      }
+      if (!window.deck || typeof window.deck.identifySong !== 'function') {
+        stage.innerHTML = '<p class="sid-msg">Song identification is unavailable in this build.</p>';
+        setFooter(null);
+        return { ok: false, error: 'unavailable' };
+      }
+
+      goBtn.disabled = true;
+      sel.disabled = true;
+      stage.innerHTML =
+        '<div class="sid-listen">' +
+          '<div class="sid-status">Listening to Slot ' + (slotIdx + 1) + ' (' + SONG_ID_SAMPLE_SEC + 's)…</div>' +
+          '<div class="sid-bar"><i id="songIdBarFill" style="width:4%"></i></div>' +
+          '<div class="sid-sub">Make sure the slot is unmuted and playing.</div>' +
+        '</div>';
+      setFooter([{ label: 'Cancel', run: () => {
+        cancelState.cancelled = true;
+        try { if (cancelState.abort) cancelState.abort(); } catch (_) {}
+      } }]);
+
+      try {
+        const cap = await srCaptureSlotAudio(slotIdx, SONG_ID_SAMPLE_SEC, (p) => {
+          const fill = bd.querySelector('#songIdBarFill');
+          if (fill) fill.style.width = Math.max(4, Math.min(96, Math.round(p * 96))) + '%';
+        }, cancelState);
+        if (cancelState.cancelled || !bd.isConnected) return { ok: false, error: 'cancelled' };
+
+        const statusEl = bd.querySelector('.sid-status');
+        const fillEl = bd.querySelector('#songIdBarFill');
+        if (statusEl) statusEl.textContent = 'Matching audio fingerprint…';
+        if (fillEl) fillEl.style.width = '100%';
+
+        const res = await window.deck.identifySong({ pcmBase64: cap.pcmBase64, sampleRate: cap.sampleRate });
+        if (cancelState.cancelled || !bd.isConnected) return { ok: false, error: 'cancelled' };
+
+        if (!res || res.ok === false) {
+          stage.innerHTML = '<p class="sid-msg">Could not identify song: ' + escHtml((res && res.error) || 'unknown error') + '</p>';
+          setFooter([{ label: 'Try again', run: () => runIdentify(Number(sel.value)) }]);
+          return res || { ok: false, error: 'unknown' };
+        }
+
+        if (!res.matched) {
+          const mediaEl = (typeof pbMedia === 'function' ? pbMedia(slotIdx) : null) || screens[slotIdx]?.querySelector('video.nv-main,video,audio');
+          const rateHint = (mediaEl && mediaEl.playbackRate && Math.abs(mediaEl.playbackRate - 1) > 0.05)
+            ? ' Playback speed is ' + mediaEl.playbackRate + '× — set speed to 1× and try again.'
+            : '';
+          const msg = res.reason === 'silence'
+            ? 'No audio was heard from Slot ' + (slotIdx + 1) + '. Make sure the video is playing and unmuted, then try again.'
+            : 'No match found for this clip. Try again during a clearer part of the song (chorus or less talking).' + rateHint;
+          stage.innerHTML = '<p class="sid-msg">' + escHtml(msg) + '</p>';
+          setFooter([{ label: 'Listen again', run: () => runIdentify(Number(sel.value)) }]);
+          return res;
+        }
+
+        const pair = (res.artist ? res.artist + ' — ' : '') + (res.title || 'Unknown song');
+        const metaBits = [res.album, res.year, res.genre].filter(Boolean);
+        const srcLabel = cap.source === 'slot-audio' ? 'Slot audio' : 'System audio';
+        stage.innerHTML = '';
+        const card = document.createElement('div');
+        card.className = 'sid-card';
+        if (res.cover) {
+          const img = document.createElement('img');
+          img.className = 'sid-cover';
+          img.alt = '';
+          img.src = res.cover;
+          img.onerror = () => img.remove();
+          card.appendChild(img);
+        }
+        const infoBox = document.createElement('div');
+        infoBox.className = 'sid-info';
+        const tEl = document.createElement('div');
+        tEl.className = 'sid-title';
+        tEl.textContent = res.title || 'Unknown song';
+        const aEl = document.createElement('div');
+        aEl.className = 'sid-artist';
+        aEl.textContent = res.artist || '';
+        const mEl = document.createElement('div');
+        mEl.className = 'sid-meta';
+        mEl.textContent = metaBits.concat([srcLabel]).join(' · ');
+        infoBox.append(tEl, aEl, mEl);
+        card.appendChild(infoBox);
+        stage.appendChild(card);
+
+        srStatus('Song identified: ' + pair);
+        const acts = [
+          { label: 'Copy', run: async () => {
+            try { await navigator.clipboard.writeText(pair); srStatus('Copied: ' + pair); } catch (_) {}
+          } },
+          { label: 'YouTube', run: () => {
+            if (typeof deckVodBrowserOpen === 'function') { closeModal(); deckVodBrowserOpen({ search: pair }); }
+            else if (res.youtubeSearchUrl && window.deck && window.deck.openExternal) window.deck.openExternal(res.youtubeSearchUrl);
+          } },
+          { label: 'Spotify', run: () => {
+            if (res.spotifySearchUrl && window.deck && window.deck.openExternal) window.deck.openExternal(res.spotifySearchUrl);
+          } }
+        ];
+        if (res.shazamUrl) {
+          acts.push({ label: 'Shazam', run: () => {
+            if (window.deck && window.deck.openExternal) window.deck.openExternal(res.shazamUrl);
+          } });
+        }
+        acts.push({ label: 'Listen again', run: () => runIdentify(Number(sel.value)) });
+        setFooter(acts);
+        return res;
+      } catch (e) {
+        if (cancelState.cancelled) {
+          if (bd.isConnected) {
+            stage.innerHTML = '<p class="sid-msg">Cancelled. Pick a slot above and click <b>Listen</b> to try again.</p>';
+            setFooter(null);
+          }
+          return { ok: false, error: 'cancelled' };
+        }
+        if (bd.isConnected) {
+          stage.innerHTML = '<p class="sid-msg">Could not capture audio: ' + escHtml(String((e && e.message) || e)) + '</p>';
+          setFooter([{ label: 'Try again', run: () => runIdentify(Number(sel.value)) }]);
+        }
+        return { ok: false, error: String((e && e.message) || e) };
+      } finally {
+        if (songIdActiveCancel === cancelState) songIdActiveCancel = null;
+        if (bd.isConnected) { goBtn.disabled = false; sel.disabled = false; }
       }
     }
-    const media = (typeof pbMedia === 'function' ? pbMedia(i) : null) || screens[i]?.querySelector('video.nv-main,video');
-    const embedNote = media ? 'Native player.' : 'Embedded player: its audio cannot be captured directly (cross-origin). Open the VOD/native version, or a local file, for audio sampling.';
-    return finish('Could not identify the song yet', [{ text: 'Tried: slot title “' + rawTitle + '”' + (artist ? ' (parsed artist “' + artist + '”)' : '') + (typeof lyrFetch === 'function' ? ' against LRCLIB' : '') + (aiOn ? ', AI context guess' : ', AI not configured') + '.' }, { h: 'Audio', text: embedNote + (sample ? '\nCaptured 12s temporary audio sample.' : '') + (transcribeNote ? '\n' + transcribeNote : '') }], { ok: false, error: 'unidentified' });
+
+    goBtn.addEventListener('click', () => { runIdentify(Number(sel.value)); });
+    if (opts && opts.autoStart === false) {
+      stage.innerHTML = '<p class="sid-msg">Choose a slot and click <b>Listen</b> to identify the song playing.</p>';
+      setFooter(null);
+      return Promise.resolve({ ok: true, opened: true });
+    }
+    return runIdentify(preferred);
   }
+
+  try {
+    const songIdBtn = document.getElementById('songIdBtn');
+    if (songIdBtn) {
+      songIdBtn.addEventListener('click', () => {
+        try { if (typeof closeMore === 'function') closeMore(); } catch (_) {}
+        deckIdentifySong(activeSlot);
+      });
+    }
+  } catch (e) { if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:btn', e); }
+
   try {
     deckPaletteExtra.push(
       { label: 'Recap active slot (chat + comments)', run: () => { deckSlotRecap(activeSlot); }, hay: 'recap summary chat comments active slot ai' },
-      { label: 'Identify song playing in active slot', run: () => { deckIdentifySong(activeSlot); }, hay: 'identify song shazam music playing what song' }
+      { label: 'Identify song… (active or chosen slot)', run: () => { deckIdentifySong(activeSlot); }, hay: 'identify song shazam music playing what song audio' }
     );
   } catch (e) { if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:palette', e); }
   try { Object.assign(window.__deck25 || (window.__deck25 = {}), { slotRecap: deckSlotRecap, identifySong: deckIdentifySong }); } catch (e) { if (typeof deckWarn === 'function') deckWarn('288-slot-recap-song:export', e); }

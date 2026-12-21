@@ -96,6 +96,7 @@ contextBridge.exposeInMainWorld('deck', {
   ytComments: (p) => ipcRenderer.invoke('yt-comments', p),
   ytTranscript: (p) => ipcRenderer.invoke('yt-transcript', p || null),
   listRecordings: () => ipcRenderer.invoke('list-recordings'),
+  identifySong: (payload) => ipcRenderer.invoke('song-identify', payload || null),
   opencodeAuth: () => ipcRenderer.invoke('opencode-auth'),
   aiFetch: (p) => ipcRenderer.invoke('ai-fetch', p || null),
   aiImage: (p) => ipcRenderer.invoke('ai-image', p || null),

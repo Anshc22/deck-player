@@ -25,7 +25,7 @@
   // "More commands" section, which only shows while searching the menu —
   // still pinnable, still in Ctrl+K, just not in the way.
   const MENU_PLAN = [
-    ['Playback', ['syncToggle', 'syncSeekBtn', 'resumeAllBtn', 'sleepBtn', 'audioOnlyToggle', 'mixerToggle', 'dvrBtn', 'videoMarkerAddBtn', 'videoMarkersBtn', 'lfPrivBtn', 'shareTsBtn']],
+    ['Playback', ['syncToggle', 'syncSeekBtn', 'resumeAllBtn', 'sleepBtn', 'audioOnlyToggle', 'mixerToggle', 'dvrBtn', 'videoMarkerAddBtn', 'videoMarkersBtn', 'songIdBtn', 'lfPrivBtn', 'shareTsBtn']],
     ['Library', ['queueToggleBtn', 'playQueueOpenBtn', 'playlistsBtn', 'wlAddBtn', 'relatedBtn', 'smartFillBlockBtn', 'historyBtn', 'historySearchBtn', 'tgBtn', 'hlBtn', 'ytPlImportBtn', 'lfOffBtn', 'msBtn', 'tnBtn', 'trSearchBtn']],
     ['Chat & live', ['xFeedBtn', 'chatAllToggle', 'detachChatBtn', 'dggBtn', 'mnBtn', 'ewBtn', 'lgBtn', 'hlHiBtn', 'evBtn', 'smartLiveBtn', 'queueLiveBtn', 'vodBrowserBtn']],
     ['View & windows', ['fullscreenSlotBtn', 'theaterBtn', 'slotTheaterBtn', 'miniToggle', 'pinToggle', 'gridResetBtn', 'gridHandlesBtn', 'wdBtn', 'wallBtn', 'controlBtn']],

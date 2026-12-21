@@ -5452,6 +5452,24 @@ ipcMain.handle('capture-slot', async (_e, rect) => {
   }
 });
 
+// Free acoustic song identification (Shazam landmark fingerprinting, no API key).
+ipcMain.handle('song-identify', async (_e, payload) => {
+  try {
+    if (!isTrustedDeckEvent(_e)) return { ok: false, error: 'Deck window required' };
+    const b64 = payload && typeof payload.pcmBase64 === 'string' ? payload.pcmBase64 : '';
+    if (!b64 || b64.length > 4 * 1024 * 1024) return { ok: false, error: 'Invalid audio sample' };
+    const raw = Buffer.from(b64, 'base64');
+    if (raw.byteLength < 32000) return { ok: false, error: 'Audio sample too short' };
+    const evenLen = raw.byteLength - (raw.byteLength & 1);
+    const pcm = new Int16Array(raw.buffer, raw.byteOffset, evenLen / 2);
+    const sampleRate = Math.max(8000, Math.min(48000, Number(payload.sampleRate) || 16000));
+    const songIdentify = require('./main-modules/song-identify');
+    return await songIdentify.recognizePcm(pcm, { sampleRate });
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e).slice(0, 160) };
+  }
+});
+
 // Source list for the legacy getUserMedia fallback (renderer side).
 ipcMain.handle('list-capture-sources', async () => {
   try {

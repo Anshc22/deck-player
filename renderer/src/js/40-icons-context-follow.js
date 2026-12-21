@@ -10,7 +10,7 @@
   // More menu, header, queue tools and Settings sections get icons.
   const DECK_MENU_ICONS = {
     syncToggle: 'sync', queueToggleBtn: 'folder', playQueueOpenBtn: 'queue', syncSeekBtn: 'syncSeek', recordSlotBtn: 'record', clipBufferBtn: 'scissors',
-    clipSaveBtn: 'save', screenshotBtn: 'camera', recMarkerBtn: 'flagPlus', recMarkersBtn: 'flag', videoMarkerAddBtn: 'bookmarkPlus', videoMarkersBtn: 'bookmark', recAudioBtn: 'mic',
+    clipSaveBtn: 'save', screenshotBtn: 'camera', recMarkerBtn: 'flagPlus', recMarkersBtn: 'flag', videoMarkerAddBtn: 'bookmarkPlus', videoMarkersBtn: 'bookmark', songIdBtn: 'songId', recAudioBtn: 'mic',
     recSchedBtn: 'calendar', relatedBtn: 'upNext', wlAddBtn: 'clock', wlImportBtn: 'clockImport', chatAllToggle: 'chatTabs', detachChatBtn: 'window',
     smartLiveBtn: 'zap', queueLiveBtn: 'queueLive', vodBrowserBtn: 'film', pipBtn: 'pip',
     fullscreenSlotBtn: 'maximize', spotifyLoginBtn: 'login', spotifyLogoutBtn: 'logout', spRemoteToggle: 'music',

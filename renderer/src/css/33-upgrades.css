@@ -65,3 +65,22 @@
   /* ——— Quality badge follows video chrome visibility (hides on cursor idle) ——— */
   .screen-frame:is(.chrome-visible, .fs-pinned) > .slot-codec { opacity: 1; }
   body.px-cursor-idle .screen-frame > .slot-codec { opacity: 0; }
+
+  /* ——— Identify song modal ——— */
+  .sid-modal { max-width: 460px; }
+  .sid-pick { display: flex; align-items: center; gap: 8px; margin: 10px 0 12px; }
+  .sid-pick label { font-size: var(--fs-12); color: var(--text-dim); flex: 0 0 auto; }
+  .sid-pick select { flex: 1 1 auto; min-width: 0; background: var(--bg-inset); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; font: inherit; font-size: var(--fs-12); }
+  .sid-stage { min-height: 76px; margin-bottom: 12px; }
+  .sid-msg { margin: 8px 0; font-size: var(--fs-13); color: var(--text-dim); line-height: 1.45; }
+  .sid-listen { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-inset); }
+  .sid-status { font-size: var(--fs-13); font-weight: 600; color: var(--text); }
+  .sid-sub { font-size: var(--fs-11_5); color: var(--text-dim); }
+  .sid-bar { height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--line) 60%, transparent); overflow: hidden; }
+  .sid-bar > i { display: block; height: 100%; border-radius: 999px; background: var(--focus, #38bdf8); transition: width .2s linear; }
+  .sid-card { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-inset); }
+  .sid-cover { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; flex: 0 0 auto; }
+  .sid-info { min-width: 0; display: grid; gap: 3px; }
+  .sid-title { font-size: var(--fs-14); font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sid-artist { font-size: var(--fs-13); color: var(--text); opacity: .9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sid-meta { font-size: var(--fs-11_5); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
