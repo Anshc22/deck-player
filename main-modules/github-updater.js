@@ -122,6 +122,21 @@ function createGithubUpdater(opts = {}) {
 
   let pendingUpdate = null; // { version, assetName, downloadUrl, sha256, filePath }
   let activeDownload = null;
+  let activeInfo = null;   // the record the in-flight download is filling
+  let activeCtrl = null;   // aborts that download when a newer release supersedes it
+  let userWantsUpdate = false; // the user already chose to download an update
+
+  // Remove installers (and partial downloads) for any version other than `keep`.
+  function purgeStaleInstallers(keep) {
+    try {
+      if (!fs.existsSync(tempRoot)) return;
+      for (const name of fs.readdirSync(tempRoot)) {
+        if (!/^Deck-(?:Torrents-)?Setup-.+\.exe(?:\.part)?$/i.test(name)) continue;
+        if (keep && (name === keep.assetName || name === keep.assetName + '.part')) continue;
+        try { fs.unlinkSync(path.join(tempRoot, name)); } catch (_) {}
+      }
+    } catch (_) {}
+  }
 
   function emit(payload) {
     try { onStatus(payload); } catch (_) {}
@@ -189,6 +204,17 @@ function createGithubUpdater(opts = {}) {
       throw new Error(`Release v${latestVersion} has no verified SHA-256 checksum for ${wantName}`);
     }
 
+    // A newer release than the one already pending (downloading or downloaded)
+    // supersedes it: stop the older download so the newest one is fetched.
+    const prev = pendingUpdate;
+    const supersedes = prev && prev.version !== latestVersion && compareVersions(latestVersion, prev.version) > 0
+      ? prev.version
+      : '';
+    if (supersedes && activeInfo && activeInfo !== null && activeInfo.version !== latestVersion && activeCtrl) {
+      log('info', 'updater', `v${latestVersion} supersedes in-flight v${activeInfo.version} download`);
+      try { activeCtrl.abort(); } catch (_) {}
+    }
+
     pendingUpdate = pendingUpdate && pendingUpdate.version === latestVersion && pendingUpdate.assetName === wantName
       ? Object.assign(pendingUpdate, {
           downloadUrl: asset.browser_download_url,
@@ -203,26 +229,59 @@ function createGithubUpdater(opts = {}) {
           sha256,
           filePath: ''
         };
-    emit({ state: 'available', version: latestVersion, assetName: wantName });
-    log('info', 'updater', `update available: v${latestVersion} (${wantName})`);
-    return { hasUpdate: true, version: latestVersion, assetName: wantName, sha256 };
+    const autoDownload = !!(supersedes && userWantsUpdate);
+    emit(supersedes
+      ? { state: 'available', version: latestVersion, assetName: wantName, supersedes }
+      : { state: 'available', version: latestVersion, assetName: wantName });
+    log('info', 'updater', `update available: v${latestVersion} (${wantName})` + (supersedes ? ` — replaces v${supersedes}` : ''));
+    return { hasUpdate: true, version: latestVersion, assetName: wantName, sha256, supersedes, autoDownload };
   }
 
+  // Downloads the newest pending update. If a newer release supersedes the one
+  // being downloaded, the older download is aborted and this keeps going until
+  // the file on disk matches the latest pending version.
   async function downloadPendingUpdate() {
     if (!pendingUpdate) throw new Error('No update checked');
+    userWantsUpdate = true;
     if (pendingUpdate.filePath && fs.existsSync(pendingUpdate.filePath)) {
       emit({ state: 'downloaded', version: pendingUpdate.version, filePath: pendingUpdate.filePath });
       return pendingUpdate;
     }
-    if (activeDownload) {
-      const done = await activeDownload;
-      // A second check while the first download is in flight must not leave the
-      // current pendingUpdate without the file the shared download produced.
-      if (pendingUpdate && done && done.filePath && !pendingUpdate.filePath) pendingUpdate.filePath = done.filePath;
-      return done;
+    for (let guard = 0; guard < 6; guard++) {
+      const target = pendingUpdate;
+      if (target.filePath && fs.existsSync(target.filePath)) return target;
+      if (activeDownload) {
+        const waited = activeInfo;
+        let done = null;
+        try { done = await activeDownload; }
+        catch (e) { if (pendingUpdate === waited) throw e; continue; }
+        // A second check while the first download is in flight must not leave the
+        // current pendingUpdate without the file the shared download produced.
+        if (pendingUpdate === waited) {
+          if (done && done.filePath && !pendingUpdate.filePath) pendingUpdate.filePath = done.filePath;
+          return pendingUpdate;
+        }
+        continue;
+      }
+      try {
+        await runDownload(target);
+      } catch (e) {
+        if (pendingUpdate !== target) continue; // superseded mid-download
+        throw e;
+      }
+      if (pendingUpdate !== target) continue;  // superseded right as it finished
+      purgeStaleInstallers(target);
+      emit({ state: 'downloaded', version: target.version, filePath: target.filePath });
+      log('info', 'updater', `update verified & ready: v${target.version}`);
+      return target;
     }
+    throw new Error('Update kept changing while downloading — try again.');
+  }
 
-    const info = pendingUpdate;
+  function runDownload(info) {
+    const ctrl = new AbortController();
+    activeInfo = info;
+    activeCtrl = ctrl;
     activeDownload = (async () => {
       fs.mkdirSync(tempRoot, { recursive: true });
       const destPath = path.join(tempRoot, info.assetName);
@@ -230,7 +289,8 @@ function createGithubUpdater(opts = {}) {
       try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch (_) {}
 
       const res = await fetchImpl(info.downloadUrl, {
-        headers: { 'User-Agent': 'Deck-Updater/' + getCurrentVersion() }
+        headers: { 'User-Agent': 'Deck-Updater/' + getCurrentVersion() },
+        signal: ctrl.signal
       });
       if (!res.ok || !res.body) throw new Error(`Download failed (HTTP ${res.status})`);
 
@@ -246,6 +306,7 @@ function createGithubUpdater(opts = {}) {
         const reader = res.body.getReader();
         while (true) {
           if (streamErr) throw streamErr;
+          if (ctrl.signal.aborted) throw new Error(`Update v${info.version} superseded by a newer release`);
           let readTimer;
           const { done, value } = await Promise.race([
             reader.read(),
@@ -255,6 +316,7 @@ function createGithubUpdater(opts = {}) {
           ]).finally(() => clearTimeout(readTimer));
           if (done) break;
           if (streamErr) throw streamErr;
+          if (ctrl.signal.aborted) throw new Error(`Update v${info.version} superseded by a newer release`);
           const chunk = Buffer.from(value);
           hash.update(chunk);
           if (!out.write(chunk)) {
@@ -268,7 +330,7 @@ function createGithubUpdater(opts = {}) {
           }
           transferred += chunk.length;
           const pct = total > 0 ? Math.min(99, Math.floor((transferred / total) * 100)) : 0;
-          if (pct !== lastPct && (pct % 5 === 0 || pct === 99)) {
+          if (pct !== lastPct && (pct % 5 === 0 || pct === 99) && pendingUpdate === info) {
             lastPct = pct;
             emit({ state: 'downloading', version: info.version, percent: pct, transferred, total });
           }
@@ -293,15 +355,20 @@ function createGithubUpdater(opts = {}) {
       try { if (fs.existsSync(destPath)) fs.unlinkSync(destPath); } catch (_) {}
       fs.renameSync(partPath, destPath);
       info.filePath = destPath;
-      emit({ state: 'downloaded', version: info.version, filePath: destPath });
-      log('info', 'updater', `update verified & ready: v${info.version} (${actualSha.slice(0, 12)}…)`);
+      log('info', 'updater', `downloaded v${info.version} (${actualSha.slice(0, 12)}…)`);
       return info;
-    })().finally(() => { activeDownload = null; });
+    })().finally(() => {
+      if (activeCtrl === ctrl) { activeDownload = null; activeInfo = null; activeCtrl = null; }
+    });
 
     return activeDownload;
   }
 
   function quitAndInstall() {
+    // Never install an older installer while the newest one is still arriving.
+    if (activeDownload && activeInfo) {
+      return { ok: false, busy: true, error: `Newer update v${activeInfo.version} is still downloading — it will be ready to install shortly.` };
+    }
     // A download that finished before a later check replaced the in-memory
     // record is still usable: adopt the file already on disk before failing.
     const resolved = resolveInstallerFile(pendingUpdate, tempRoot);

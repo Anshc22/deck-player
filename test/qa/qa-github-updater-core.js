@@ -296,3 +296,160 @@ test('buildSilentInstallCommand waits for exit, runs silent /S /D=, cleans temp 
   assert.match(elevCmd, /-ArgumentList '\/allusers \/S \/D=C:\\Program Files\\Deck' -Verb RunAs -Wait/);
   assert.match(elevCmd, /last-update\.log/);
 });
+
+// ——— Newer release published while an older update is pending ———
+function makeReleaseSet(versions, currentVersion) {
+  const payloads = {};
+  for (const v of versions) {
+    const buf = Buffer.from('MZ-payload-' + v + '-'.repeat(64));
+    payloads[v] = { buf, sha: crypto.createHash('sha256').update(buf).digest('hex') };
+  }
+  const state = { latest: versions[0], gates: {}, downloads: [] };
+  const releaseFor = (v) => ({
+    tag_name: 'v' + v,
+    assets: [{
+      name: 'Deck-Setup-' + v + '-x64.exe',
+      size: payloads[v].buf.length,
+      browser_download_url: 'https://example.test/Deck-Setup-' + v + '-x64.exe',
+      digest: 'sha256:' + payloads[v].sha
+    }]
+  });
+  const fetchImpl = async (url, opts = {}) => {
+    if (url.endsWith('/releases/latest')) return { ok: true, json: async () => releaseFor(state.latest) };
+    const v = (url.match(/Deck-Setup-([\d.]+)-x64\.exe$/) || [])[1];
+    state.downloads.push(v);
+    const buf = payloads[v].buf;
+    const half = Math.floor(buf.length / 2);
+    let step = 0;
+    return {
+      ok: true,
+      headers: { get: () => String(buf.length) },
+      body: {
+        getReader: () => ({
+          async read() {
+            if (opts.signal && opts.signal.aborted) throw new Error('aborted');
+            if (step === 0) { step = 1; return { done: false, value: new Uint8Array(buf.subarray(0, half)) }; }
+            if (step === 1) {
+              if (state.gates[v]) await state.gates[v];
+              if (opts.signal && opts.signal.aborted) throw new Error('aborted');
+              step = 2;
+              return { done: false, value: new Uint8Array(buf.subarray(half)) };
+            }
+            return { done: true, value: undefined };
+          }
+        })
+      }
+    };
+  };
+  return { state, fetchImpl, payloads, currentVersion };
+}
+
+test('a newer release found mid-download replaces the older download and only the newest is reported ready', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-upd-newer-mid-'));
+  const set = makeReleaseSet(['1.3.25', '1.3.26'], '1.3.24');
+  let openOld;
+  set.state.gates['1.3.25'] = new Promise((r) => { openOld = r; });
+  const events = [];
+  const updater = createGithubUpdater({ getCurrentVersion: () => '1.3.24', arch: 'x64', tempRoot: tmpDir, fetchImpl: set.fetchImpl, onStatus: (e) => events.push(e) });
+  const feed = { owner: 'Anshc22', repo: 'deck-player' };
+  try {
+    await updater.checkForUpdate(feed);
+    const first = updater.downloadPendingUpdate();
+    await new Promise((r) => setTimeout(r, 20));
+
+    // v1.3.26 is published while v1.3.25 is still streaming.
+    set.state.latest = '1.3.26';
+    const chk = await updater.checkForUpdate(feed);
+    assert.equal(chk.version, '1.3.26');
+    assert.equal(chk.supersedes, '1.3.25');
+    assert.equal(chk.autoDownload, true, 'user already chose to download, so the newer one downloads automatically');
+    openOld();
+
+    const done = await first;
+    assert.equal(done.version, '1.3.26', 'the in-flight call resolves with the newest version');
+    assert.deepEqual(fs.readFileSync(done.filePath), set.payloads['1.3.26'].buf);
+    const ready = events.filter((e) => e.state === 'downloaded').map((e) => e.version);
+    assert.deepEqual(ready, ['1.3.26'], 'the older version is never announced as ready');
+    assert.equal(fs.existsSync(path.join(tmpDir, 'Deck-Setup-1.3.25-x64.exe')), false);
+    assert.equal(fs.existsSync(path.join(tmpDir, 'Deck-Setup-1.3.25-x64.exe.part')), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('an older update already downloaded is replaced by a newer release and its stale installer is removed', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-upd-newer-ready-'));
+  const set = makeReleaseSet(['1.3.25', '1.3.26'], '1.3.24');
+  const events = [];
+  const updater = createGithubUpdater({ getCurrentVersion: () => '1.3.24', arch: 'x64', tempRoot: tmpDir, fetchImpl: set.fetchImpl, onStatus: (e) => events.push(e) });
+  const feed = { owner: 'Anshc22', repo: 'deck-player' };
+  try {
+    await updater.checkForUpdate(feed);
+    const old = await updater.downloadPendingUpdate();
+    assert.equal(old.version, '1.3.25');
+    assert.equal(fs.existsSync(old.filePath), true);
+
+    set.state.latest = '1.3.26';
+    const chk = await updater.checkForUpdate(feed);
+    assert.equal(chk.supersedes, '1.3.25');
+    assert.equal(chk.autoDownload, true);
+    const avail = events.filter((e) => e.state === 'available').pop();
+    assert.equal(avail.version, '1.3.26');
+    assert.equal(avail.supersedes, '1.3.25');
+
+    const fresh = await updater.downloadPendingUpdate();
+    assert.equal(fresh.version, '1.3.26');
+    assert.equal(updater.getPendingUpdate().version, '1.3.26');
+    assert.equal(fs.existsSync(old.filePath), false, 'stale v1.3.25 installer removed');
+    assert.equal(fs.existsSync(fresh.filePath), true);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('install is refused while a newer update is still downloading, instead of installing the older one', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-upd-newer-install-'));
+  const set = makeReleaseSet(['1.3.25', '1.3.26'], '1.3.24');
+  let quit = 0;
+  const updater = createGithubUpdater({ getCurrentVersion: () => '1.3.24', arch: 'x64', tempRoot: tmpDir, fetchImpl: set.fetchImpl, quitApp: () => { quit++; } });
+  const feed = { owner: 'Anshc22', repo: 'deck-player' };
+  try {
+    await updater.checkForUpdate(feed);
+    await updater.downloadPendingUpdate();
+    set.state.latest = '1.3.26';
+    let openNew;
+    set.state.gates['1.3.26'] = new Promise((r) => { openNew = r; });
+    await updater.checkForUpdate(feed);
+    const dl = updater.downloadPendingUpdate();
+    await new Promise((r) => setTimeout(r, 20));
+
+    const res = updater.quitAndInstall();
+    assert.equal(res.ok, false);
+    assert.equal(res.busy, true);
+    assert.match(res.error, /1\.3\.26/);
+    assert.equal(quit, 0, 'app must not quit to install the stale v1.3.25');
+    openNew();
+    const done = await dl;
+    assert.equal(done.version, '1.3.26');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('a repeat check for the same version does not trigger an automatic re-download', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-upd-same-'));
+  const set = makeReleaseSet(['1.3.25'], '1.3.24');
+  const updater = createGithubUpdater({ getCurrentVersion: () => '1.3.24', arch: 'x64', tempRoot: tmpDir, fetchImpl: set.fetchImpl });
+  const feed = { owner: 'Anshc22', repo: 'deck-player' };
+  try {
+    const first = await updater.checkForUpdate(feed);
+    assert.equal(first.autoDownload, false, 'a plain background check never downloads on its own');
+    await updater.downloadPendingUpdate();
+    const again = await updater.checkForUpdate(feed);
+    assert.equal(again.supersedes, '');
+    assert.equal(again.autoDownload, false);
+    assert.deepEqual(set.state.downloads, ['1.3.25']);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

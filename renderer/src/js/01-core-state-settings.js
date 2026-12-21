@@ -232,7 +232,13 @@
     errorLine.textContent = `Closing Deck to install ${label} and restart…`;
     try {
       const r = await window.deck.quitAndInstall();
-      if (r === false || (r && r.ok === false)) {
+      if (r && r.ok === false && r.busy) {
+        if (r.supersededBy) {
+          updateReady = false;
+          updateReadyVersion = '';
+        }
+        errorLine.textContent = r.error || 'A newer update is downloading…';
+      } else if (r === false || (r && r.ok === false)) {
         // The downloaded-file record can outlive its file (cleanup tool, app
         // restart). Reset the ready state so the next click re-checks and
         // re-downloads instead of retrying an install that cannot start.
@@ -329,9 +335,19 @@
     } else if (s.state === 'available') {
       updateDownloadStarted = false;
       setUpdateProgressCircle(0, '', false);
-      errorLine.textContent = 'Update v' + (s.version || '?') + ' available — click “Check for updates” to download & install.';
+      if (s.supersedes) {
+        updateReady = false;
+        updateReadyVersion = '';
+      }
+      errorLine.textContent = s.supersedes
+        ? 'Newer update v' + (s.version || '?') + ' available (replaces v' + s.supersedes + ') — click to download & install.'
+        : 'Update v' + (s.version || '?') + ' available — click “Check for updates” to download & install.';
       if (updateBtn && !updateReady) setUpdateBtnLabel('Download update v' + (s.version || ''), 'download');
     } else if (s.state === 'downloading') {
+      if (updateReady && s.version && s.version !== updateReadyVersion) {
+        updateReady = false;
+        updateReadyVersion = '';
+      }
       const hasPct = typeof s.percent === 'number' && Number.isFinite(s.percent);
       const pctNum = hasPct ? Math.max(0, Math.min(100, Math.round(s.percent))) : 0;
       const pctText = hasPct ? ' (' + pctNum + '%)' : '';

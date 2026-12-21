@@ -1628,15 +1628,24 @@ async function createWindow() {
       finally { unresponsiveDialogOpen = false; }
     });
   } catch (_) {}
-  // Silent update check shortly after launch (packaged builds only)
-  setTimeout(() => {
+  // Silent update check shortly after launch + every 30 min (packaged builds only).
+  // If a newer release supersedes one the user already chose to download, fetch it automatically.
+  const deckBgUpdateCheck = () => {
     try {
       const feed = deckUpdateFeed();
       if (githubUpdater && app.isPackaged && !app.isQuitting && feed) {
-        githubUpdater.checkForUpdate(feed, { allowPrerelease: settings.updateChannel === 'beta' }).catch(() => {});
+        githubUpdater.checkForUpdate(feed, { allowPrerelease: settings.updateChannel === 'beta' })
+          .then((res) => {
+            if (res && res.autoDownload && !app.isQuitting) {
+              githubUpdater.downloadPendingUpdate().catch(() => {});
+            }
+          })
+          .catch(() => {});
       }
     } catch (_) {}
-  }, 25000);
+  };
+  setTimeout(deckBgUpdateCheck, 25000);
+  setInterval(deckBgUpdateCheck, 30 * 60000).unref();
 
   // Spotify (and other) webviews: keep window.open / Play inside the same guest
   // Keys typed while a video/chat embed has focus never reach Deck's page.
@@ -2501,10 +2510,30 @@ ipcMain.handle('check-updates', async () => {
   }
 });
 
-ipcMain.handle('quit-and-install', () => {
+ipcMain.handle('quit-and-install', async () => {
   try {
-    if (githubUpdater) return githubUpdater.quitAndInstall();
-    return { ok: false, error: 'Updater unavailable in this build.' };
+    if (!githubUpdater) return { ok: false, error: 'Updater unavailable in this build.' };
+    // Before installing a downloaded update, re-check GitHub once: if a newer
+    // release was published since the download, download the newest one instead.
+    const feed = deckUpdateFeed();
+    if (feed && app.isPackaged) {
+      try {
+        const res = await Promise.race([
+          githubUpdater.checkForUpdate(feed, { allowPrerelease: settings.updateChannel === 'beta' }),
+          new Promise((resolve) => setTimeout(() => resolve(null), 5000))
+        ]);
+        if (res && res.hasUpdate && res.supersedes) {
+          githubUpdater.downloadPendingUpdate().catch(() => {});
+          return {
+            ok: false,
+            busy: true,
+            supersededBy: res.version,
+            error: `Newer update v${res.version} is available — downloading it instead of v${res.supersedes}…`
+          };
+        }
+      } catch (_) { /* offline / transient error: proceed with verified installer on disk */ }
+    }
+    return githubUpdater.quitAndInstall();
   } catch (e) {
     const msg = String((e && e.message) || e).slice(0, 200);
     deckLog('error', 'updater', 'quit-and-install failed: ' + msg);
