@@ -82,7 +82,7 @@
     const narrow=document.body.classList.contains('du-window-narrow');
     if(!narrow&&!document.body.classList.contains('queue-hidden')&&!document.body.classList.contains('queue-rail'))return;
     const r=queueHoverPanel.getBoundingClientRect(),stage=document.getElementById('stage').getBoundingClientRect();
-    const top=Math.max(0,narrow?stage.top:r.top),left=narrow?28:Math.max(0,r.left),height=Math.max(120,(narrow?innerHeight-12:Math.min(innerHeight-12,r.bottom))-top);
+    const top=Math.max(0,narrow?stage.top:r.top),left=narrow?28:Math.max(0,r.left),stageBottom=stage.height>120?Math.min(innerHeight-12,stage.bottom):innerHeight-12,height=Math.max(120,(narrow?stageBottom:Math.min(stageBottom,r.bottom))-top);
     // Hover is a reveal of the docked queue, not a different-sized queue.
     // Keep the docked width so rows, grouping and wrapping do not reflow when
     // the pointer enters; a rail/hidden handle falls back to the usual width.

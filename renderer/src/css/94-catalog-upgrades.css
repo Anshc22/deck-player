@@ -158,16 +158,14 @@
   .new-uploads { min-height: 20px; padding: 1px 7px; font-size: max(10px, var(--fs-10, 10px)); display: inline-flex; align-items: center; }
   .fav-new-count { min-height: 20px; padding: 1px 4px; font-size: max(10.5px, var(--fs-11, 11px)); display: inline-flex; align-items: center; }
 
-  /* ═══ DeepSeek audit polish (2026-11-20) ═══ */
-  /* Keep queue sidebar visible while scrolling the home page */
-  .stage-wrap, .stage { overflow: visible; }
+  /* Keep queue/library sidebar vertically aligned with the stream slot row */
   .stage > .queue-panel#queuePanel:not(.queue-hover-open) {
-    position: sticky;
-    top: 44px;
-    height: calc(100vh - 54px);
+    position: relative;
+    top: auto;
+    height: auto;
     min-height: 0;
-    max-height: calc(100vh - 54px);
-    align-self: flex-start;
+    max-height: none;
+    align-self: stretch;
   }
 
   /* Collapsed queue rail: show item count badge cleanly */
