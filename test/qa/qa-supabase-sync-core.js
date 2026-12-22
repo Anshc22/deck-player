@@ -387,3 +387,58 @@ test('E2EE YouTube browser cookies sync from signed-in Surface to signed-out 305
     laptop3050.cleanup();
   }
 });
+
+test('NUL-corrupted deck-sync-state.json recovers automatically from rolling .bak without losing setup', async () => {
+  const mock = makeMockSupabase();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-sb-bak-'));
+  const safeStore = {
+    canUse: () => true,
+    encrypt: (s) => 'enc:v1:' + Buffer.from(String(s), 'utf8').toString('base64'),
+    decrypt: (s) => ({ value: Buffer.from(String(s).slice(7), 'base64').toString('utf8'), pending: false })
+  };
+  try {
+    const client1 = sb.create({ userDataDir: dir, fetchFn: mock.fetchFn, safeStorage: safeStore, nowFn: () => 1700000000000 });
+    client1.configure({ url: 'https://demo.supabase.co', anonKey: 'anon-key' });
+    await client1.signInPassword('ansh@example.com', 'password123', false);
+    await client1.unlockPassphrase('shared-passphrase');
+
+    const statePath = path.join(dir, 'deck-sync-state.json');
+    const bakPath = statePath + '.bak';
+    assert.equal(fs.existsSync(statePath), true, 'primary state file must exist');
+    assert.equal(fs.existsSync(bakPath), true, 'rolling .bak state file must exist');
+
+    // Simulate NTFS power-loss zero-fill corruption of the primary state file.
+    fs.writeFileSync(statePath, Buffer.alloc(4652, 0));
+
+    const client2 = sb.create({ userDataDir: dir, fetchFn: mock.fetchFn, safeStorage: safeStore, nowFn: () => 1700000005000 });
+    const st = client2.publicStatus();
+    assert.equal(st.configured, true, 'must recover configured state from .bak');
+    assert.equal(st.signedIn, true, 'must recover signed-in session from .bak');
+    assert.equal(st.unlocked, true, 'must recover unlocked vault key from .bak');
+    assert.equal(st.enabled, true, 'must keep sync enabled');
+    assert.equal(st.lastError, '', 'recovered state must not show a fatal reset error');
+
+    // Primary file on disk must also be healed back to valid JSON, and corrupt copy preserved.
+    const healed = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    assert.equal(healed.url, 'https://demo.supabase.co');
+    const corruptCopies = fs.readdirSync(dir).filter(f => f.startsWith('deck-sync-state.json.corrupt.'));
+    assert.equal(corruptCopies.length, 1, 'corrupt copy should be preserved for diagnostics');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('NUL-corrupted deck-sync-state.json with no .bak resets cleanly with readable error text (no NUL gaps)', () => {
+  const mock = makeMockSupabase();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-sb-corrupt-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'deck-sync-state.json'), Buffer.alloc(4652, 0));
+    const client = sb.create({ userDataDir: dir, fetchFn: mock.fetchFn });
+    const st = client.publicStatus();
+    assert.equal(st.configured, false);
+    assert.match(st.lastError, /zeroed out after an unexpected shutdown/i);
+    assert.equal(/[\u0000-\u001F]/.test(st.lastError), false, 'lastError must not contain raw control/NUL chars');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

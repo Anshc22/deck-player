@@ -252,7 +252,28 @@ function create(deps) {
   const onStatusChange = deps.onStatusChange || (() => {});
 
   const statePath = path.join(userDataDir, 'deck-sync-state.json');
+  const stateBackupPath = statePath + '.bak';
   const backupDir = path.join(userDataDir, 'backups');
+
+  function writeFileAtomicSync(targetPath, content, opts) {
+    const o = opts || {};
+    const mode = o.mode != null ? o.mode : 0o600;
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    const tmp = targetPath + '.tmp.' + process.pid + '.' + crypto.randomBytes(4).toString('hex');
+    let fd = null;
+    try {
+      fd = fs.openSync(tmp, 'w', mode);
+      fs.writeFileSync(fd, content, 'utf8');
+      try { fs.fsyncSync(fd); } catch (_) {}
+      fs.closeSync(fd);
+      fd = null;
+      fs.renameSync(tmp, targetPath);
+    } catch (err) {
+      if (fd !== null) { try { fs.closeSync(fd); } catch (_) {} }
+      try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch (_) {}
+      throw err;
+    }
+  }
 
   function defaultState() {
     return {
@@ -290,27 +311,33 @@ function create(deps) {
   let oauthRefreshInflight = null;
   let pendingSecretDisk = false;
 
+  function applyLoadedRaw(raw) {
+    const merged = Object.assign(defaultState(), raw);
+    pendingSecretDisk = false;
+    for (const k of ['accessToken', 'refreshToken', 'derivedKeyB64']) {
+      if (typeof merged[k] === 'string' && merged[k].startsWith(LOCAL_ENC_PREFIX)) {
+        const dec = safeStore.decrypt(merged[k]);
+        if (dec.pending) pendingSecretDisk = true;
+        merged[k] = dec.value || '';
+      }
+    }
+    if (!merged.buckets || typeof merged.buckets !== 'object') merged.buckets = {};
+    if (!merged.dirty || typeof merged.dirty !== 'object') merged.dirty = {};
+    if (!merged.stats || merged.stats.monthKey !== monthKeyNow(nowFn())) {
+      merged.stats = { monthKey: monthKeyNow(nowFn()), bytesUp: 0, bytesDown: 0 };
+    }
+    state = merged;
+    return state;
+  }
+
   function loadState() {
+    let rawText = '';
     try {
       if (!fs.existsSync(statePath)) return state;
-      const rawText = fs.readFileSync(statePath, 'utf8').replace(/^\uFEFF/, '');
+      rawText = fs.readFileSync(statePath, 'utf8').replace(/^\uFEFF/, '');
       const raw = JSON.parse(rawText);
-      if (!raw || typeof raw !== 'object') return state;
-      const merged = Object.assign(defaultState(), raw);
-      pendingSecretDisk = false;
-      for (const k of ['accessToken', 'refreshToken', 'derivedKeyB64']) {
-        if (typeof merged[k] === 'string' && merged[k].startsWith(LOCAL_ENC_PREFIX)) {
-          const dec = safeStore.decrypt(merged[k]);
-          if (dec.pending) pendingSecretDisk = true;
-          merged[k] = dec.value || '';
-        }
-      }
-      if (!merged.buckets || typeof merged.buckets !== 'object') merged.buckets = {};
-      if (!merged.dirty || typeof merged.dirty !== 'object') merged.dirty = {};
-      if (!merged.stats || merged.stats.monthKey !== monthKeyNow(nowFn())) {
-        merged.stats = { monthKey: monthKeyNow(nowFn()), bytesUp: 0, bytesDown: 0 };
-      }
-      state = merged;
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Sync state JSON root is not an object');
+      return applyLoadedRaw(raw);
     } catch (err) {
       try {
         if (fs.existsSync(statePath)) {
@@ -318,7 +345,24 @@ function create(deps) {
           fs.copyFileSync(statePath, bak);
         }
       } catch (_) {}
-      const msg = 'Sync state file was unreadable and reset (corrupt copy saved): ' + String((err && err.message) || err);
+      // Attempt automatic recovery from the last-known-good rolling backup before resetting.
+      try {
+        if (fs.existsSync(stateBackupPath)) {
+          const bakText = fs.readFileSync(stateBackupPath, 'utf8').replace(/^\uFEFF/, '');
+          const bakRaw = JSON.parse(bakText);
+          if (bakRaw && typeof bakRaw === 'object' && !Array.isArray(bakRaw)) {
+            applyLoadedRaw(bakRaw);
+            try { writeFileAtomicSync(statePath, bakText, { mode: 0o600 }); } catch (_) {}
+            try { log('warn', 'cloud-sync', 'Recovered sync state from backup after primary file was unreadable'); } catch (_) {}
+            return state;
+          }
+        }
+      } catch (_) {}
+      const isZeroed = !rawText || !/[^\u0000\s]/.test(rawText);
+      const cleanErr = String((err && err.message) || err).replace(/[\u0000-\u001F\u007F]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const msg = isZeroed
+        ? 'Sync state file was corrupted (zeroed out after an unexpected shutdown) and reset (corrupt copy saved). Reconnect in Settings ▸ Backups — your cloud data is intact.'
+        : 'Sync state file was unreadable and reset (corrupt copy saved): ' + cleanErr;
       state = defaultState();
       state.lastError = msg;
       try { log('warn', 'cloud-sync', msg); } catch (_) {}
@@ -327,7 +371,6 @@ function create(deps) {
   }
 
   function saveState() {
-    let tmp = '';
     try {
       fs.mkdirSync(path.dirname(statePath), { recursive: true });
       let priorRaw = {};
@@ -345,12 +388,10 @@ function create(deps) {
           out[k] = '';
         }
       }
-      tmp = statePath + '.tmp.' + process.pid + '.' + crypto.randomBytes(4).toString('hex');
-      fs.writeFileSync(tmp, JSON.stringify(out, null, 2), { encoding: 'utf8', mode: 0o600 });
-      fs.renameSync(tmp, statePath);
-      tmp = '';
+      const serialized = JSON.stringify(out, null, 2);
+      writeFileAtomicSync(statePath, serialized, { mode: 0o600 });
+      try { writeFileAtomicSync(stateBackupPath, serialized, { mode: 0o600 }); } catch (_) {}
     } catch (err) {
-      if (tmp) { try { fs.unlinkSync(tmp); } catch (_) {} }
       try { log('warn', 'cloud-sync', 'saveState failed: ' + String((err && err.message) || err)); } catch (_) {}
     }
   }
@@ -834,9 +875,7 @@ function create(deps) {
     if (!data || typeof data !== 'object' || !state.includeAiUsage) return 0;
     const full = path.join(userDataDir, 'deck-ai-usage.json');
     try {
-      const tmp = full + '.sync.' + process.pid;
-      fs.writeFileSync(tmp, JSON.stringify(data), 'utf8');
-      fs.renameSync(tmp, full);
+      writeFileAtomicSync(full, JSON.stringify(data), { mode: 0o600 });
       return 1;
     } catch (_) {
       return 0;
@@ -853,9 +892,7 @@ function create(deps) {
       if (!allowed) continue;
       const full = path.join(userDataDir, name);
       try {
-        const tmp = full + '.sync.' + process.pid;
-        fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-        fs.renameSync(tmp, full);
+        writeFileAtomicSync(full, JSON.stringify(data, null, 2), { mode: 0o600 });
         written++;
       } catch (_) {}
     }
@@ -902,9 +939,7 @@ function create(deps) {
     if (state.includeTorrentLogins && payload.torrentSettings && typeof payload.torrentSettings === 'object') {
       const tp = path.join(userDataDir, 'deck-torrent-settings.json');
       try {
-        const tmp = tp + '.sync.' + process.pid;
-        fs.writeFileSync(tmp, JSON.stringify(payload.torrentSettings, null, 2), 'utf8');
-        fs.renameSync(tmp, tp);
+        writeFileAtomicSync(tp, JSON.stringify(payload.torrentSettings, null, 2), { mode: 0o600 });
       } catch (_) {}
     }
     return { subs: payload.subs && typeof payload.subs === 'object' ? payload.subs : null };
