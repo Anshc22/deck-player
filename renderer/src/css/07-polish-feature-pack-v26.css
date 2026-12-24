@@ -22,13 +22,13 @@
     transition: color .14s ease, background-color .14s ease, border-color .14s ease,
       box-shadow .14s ease, transform .14s ease;
   }
-  /* No outline ring on text boxes — softer fill/border shift marks focus instead. */
-  button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+  /* No outline ring on text boxes or selects — clean single border shift marks focus instead. */
+  button:focus-visible, [tabindex]:not([role=dialog]):focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
     box-shadow: 0 0 0 4px var(--focus-ring);
   }
-  input:focus-visible { outline: none; box-shadow: none; }
+  input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; box-shadow: none; }
   button:disabled { opacity: .48; cursor: not-allowed !important; filter: saturate(.55); }
   .pin-btn { min-height: 30px; }
   .pin-btn:hover:not(:disabled), .library-toggle:hover:not(:disabled),

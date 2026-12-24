@@ -1,6 +1,8 @@
   /* Deck control desk: existing theme, one scale, width measured in text units. */
   :root { --du-1:4px; --du-2:8px; --du-3:12px; --du-4:16px; --du-6:24px; --du-button-sm:calc(24px * var(--font-scale,1)); --du-button-md:calc(32px * var(--font-scale,1)); --du-button-lg:calc(40px * var(--font-scale,1)); }
-  :where(button,a,input,select,textarea,[tabindex],[role=button]):focus-visible { outline:2px solid var(--focus,#ffb64a) !important; outline-offset:2px !important; }
+  :where(button,a,input:is([type=checkbox],[type=radio],[type=range],[type=color]),[tabindex]:not([role=dialog]),[role=button]):focus-visible { outline:2px solid var(--focus,#ffb64a) !important; outline-offset:2px !important; }
+  :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=button]):not([type=submit]):not([type=reset]),textarea,select):focus-visible { outline:none !important; border-color:var(--focus,#ffb64a); }
+  :where([role=dialog],.modal,.set-shell):focus { outline:none !important; }
   :where(button,input,select,textarea) { touch-action:manipulation; }
   .du-btn { display:inline-flex; align-items:center; justify-content:center; gap:var(--du-1); min-height:var(--du-button-md); padding:var(--du-1) var(--du-2); flex-shrink:0; }
   .du-btn[data-size=sm] { min-height:var(--du-button-sm); }

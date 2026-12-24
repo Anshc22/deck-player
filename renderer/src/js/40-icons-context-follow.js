@@ -330,7 +330,7 @@
     let target=original?.closest?.('button,[tabindex]');
     if(!target?.isConnected||!owner.contains(target)){
       const row=Array.from(owner.querySelectorAll('.section-preview-row')).find(el=>el.dataset.url===menu._url);
-      target=row?.querySelector('.section-preview-play')||owner.querySelector('.section-preview-items,.deck-tip-pin,.di-detail,.di-close');
+      target=row?.querySelector('.section-preview-play')||owner.querySelector('.section-preview-items,.deck-tip-pin');
     }
     target?.focus({preventScroll:true});
   }
@@ -377,7 +377,7 @@
     let title = '';
     try { title = deckBestLabel(url, ''); } catch (e) { if (typeof deckWarn === 'function') deckWarn('40-icons-context-follow:348', e); }
     const target={ url, title: title === url ? '' : title, plName: el.getAttribute('data-pl-name') || null, plIdx: el.hasAttribute('data-pl-item') ? +el.getAttribute('data-pl-item') : null };
-    const owner=t.closest('#deckFloatTip.show,#deckInspector.show');if(owner){target.previewOwner=owner;target.previewTarget=t;}
+    const owner=t.closest('#deckFloatTip.show');if(owner){target.previewOwner=owner;target.previewTarget=t;}
     return target;
   }
   function deckCtxHeadFill(head, url, shownName) {

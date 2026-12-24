@@ -233,10 +233,11 @@
     h.setAttribute('data-tip-foot', (collapsed ? 'Click to show' : 'Click to hide') + ' · Alt+click: every section');
     h.setAttribute('aria-label',(opts.path||label)+' · '+count+' items'+(opts.current?' · contains what is playing':''));
     const toggle = (all) => {
+      try { document.dispatchEvent(new Event('deck-hide-unpinned-tooltip')); } catch (_) {}
       const on = !lgCollapsed(id, key);
-      const keys = all ? Array.from(box.querySelectorAll(':scope > .lg-head')).filter(x=>x.dataset.lgDepth===h.dataset.lgDepth).map(x => x.dataset.lgKey) : [key];
+      const keys = all ? DeckWindowedList.children(box).filter(x=>x.classList?.contains('lg-head')&&x.dataset.lgDepth===h.dataset.lgDepth).map(x => x.dataset.lgKey) : [key];
       lgSetCollapsed(id, keys, on);
-      lgApply(id,{animate:true});
+      if (!lgSyncCollapsed(id)) lgApply(id);
       try { const again = box.querySelector(':scope > .lg-head[data-lg-key="' + CSS.escape(key) + '"]'); if (again && document.activeElement !== again && !all) again.focus({ preventScroll: true }); } catch (e) { if (typeof deckWarn === 'function') deckWarn('188-list-grouping:141', e); }
     };
     h.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); toggle(e.altKey); });
@@ -259,6 +260,40 @@
     h.addEventListener('dragover', (e) => { try { e.preventDefault(); } catch (err) { if (typeof deckWarn === 'function') deckWarn('188-list-grouping:150', err); } });
     return h;
   }
+  function lgSyncCollapsed(id) {
+    const L = LGRP.lists[id], box = L?.container();
+    if (!box || !box.classList.contains('lg-on')) return false;
+    const allNodes = DeckWindowedList.children(box);
+    const heads = allNodes.filter(el => el.classList?.contains('lg-head'));
+    if (!heads.length) return false;
+    try { deckMotionLists?.get?.(id)?.cancel?.(); } catch (_) {}
+    heads.sort((a, b) => (+a.style.order || 0) - (+b.style.order || 0));
+    const hiddenChildren = new Map();
+    for (const h of heads) {
+      const k = h.dataset.lgKey || '';
+      const pKey = h.dataset.lgParent || '';
+      const parentHidden = !!(pKey && hiddenChildren.get(pKey));
+      const closed = lgCollapsed(id, k);
+      hiddenChildren.set(k, parentHidden || closed);
+      h.classList.toggle('lg-closed', closed);
+      h.classList.toggle('lg-hidden', parentHidden);
+      h.setAttribute('aria-expanded', String(!closed));
+      h.setAttribute('data-tip-foot', (closed ? 'Click to show' : 'Click to hide') + ' · Alt+click: every section');
+    }
+    for (const el of allNodes) {
+      if (el.classList?.contains('lg-head')) continue;
+      const pKey = el.dataset?.lgParent;
+      if (pKey) el.classList.toggle('lg-hidden', !!hiddenChildren.get(pKey));
+    }
+    if (box.dataset.windowed === 'true') DeckWindowedList.sync(box);
+    if (typeof deck189HideEmptyGroups === 'function') deck189HideEmptyGroups(box);
+    if (L.orient === 'row' && box.classList.contains('lg-on')) lgReelLayout(box);
+    lgPaintControls(id, lgMode(id));
+    if (typeof duLibraryGroupControls === 'function') duLibraryGroupControls();
+    const input = lgInput(id);
+    if (input) L.groupCache = { box, signature: input.signature, items: input.items.map(x => x.el), on: box.classList.contains('lg-on'), reel: box.classList.contains('lg-reel'), layout: DeckWindowedList.children(box).map(el => [el, lgLayoutValue(el)]) };
+    return true;
+  }
   function lgApply(id, options, prepared) {
     const input=prepared||lgInput(id);if(!input)return;
     if(lgCurrent(input)){lgMaintain(input,options);return false;}
@@ -269,7 +304,7 @@
     try {
       box.querySelectorAll(':scope > .lg-head').forEach(h => h.remove());
       Array.from(box.children).forEach(el => { el.style.removeProperty('grid-column'); el.style.removeProperty('grid-row'); });
-      items.forEach((x) => { x.el.style.removeProperty('order'); x.el.style.removeProperty('--lg-depth'); x.el.classList.remove('lg-hidden', 'lg-in-chan', 'lg-in-group','lg-ai-item'); });
+      items.forEach((x) => { x.el.style.removeProperty('order'); x.el.style.removeProperty('--lg-depth'); delete x.el.dataset.lgParent; x.el.classList.remove('lg-hidden', 'lg-in-chan', 'lg-in-group','lg-ai-item'); });
       // Anything else in the list (drop zone, hints) keeps its place at the end.
       const itemEls = new Set(items.map(x => x.el));
       Array.from(box.children).forEach((el) => { if (el.classList.contains('lg-head') || itemEls.has(el)) return; if (el.classList.contains('lg-tail')) { el.style.removeProperty('order'); el.classList.remove('lg-tail'); } });
@@ -291,26 +326,26 @@
       ids.filter(x => !x.known && x.chanName).forEach(x => { const key = named.get(x.plat + ':' + x.chanName.toLowerCase()); if (key) x.chanKey = key; });
       L.lastIds = ids;
       let n = 0;
-      const place = (el, hidden) => { el.style.order = String(n++); if (hidden) el.classList.add('lg-hidden'); };
+      const place = (el, hidden, parentKey) => { el.style.order = String(n++); if (hidden) el.classList.add('lg-hidden'); if (parentKey) el.dataset.lgParent = parentKey; else delete el.dataset.lgParent; };
       const isCur = (list) => list.some(x => x.el.classList.contains('current') || x.el.classList.contains('playing'));
       const countLive = (list) => { try { return list.filter(x => liveStatus[x.url] === 'on').length; } catch (e) { if (typeof deckWarn === 'function') deckWarn('188-list-grouping:countLive', e); return 0; } };
       if (mode==='topics'||mode.startsWith('ai')) {
         const waiting=ids.filter(x=>!hsLocalCategory(x.mediaKey)),sorted=ids.filter(x=>hsLocalCategory(x.mediaKey));
         const tree=hsAiTree(sorted,x=>hsAiPath(x.mediaKey,mode==='ai-format'?'format':'subtopic'));
-        const paint=(node,parentHidden=false)=>{
+        const paint=(node,parentHidden=false,parentKey='')=>{
           const depth=node.path.length-1,k=(mode==='ai-format'?'fmt:':'cat:')+(depth?JSON.stringify(node.path.map(v=>v.toLowerCase())):node.label.toLowerCase()),closed=lgCollapsed(id,k);
           const summaries=[...new Set(node.items.map(x=>hsAiProfile(x.mediaKey).summary).filter(Boolean))].slice(0,3);
           const nLive=countLive(node.items);
           const h=lgHead(id,box,depth?'topic':'plat',k,node.label,node.items.length,{depth,icon:hsTopicIconHtml(node.path,node.items.map(x=>x.mediaKey)),items:node.items.map(x=>x.el),current:isCur(node.items),badge:nLive?nLive+' live':'',path:node.path.join(' › '),context:summaries.join('\n'),onRemove:()=>lgTopicRemove(node.path)});
-          h.classList.add('lg-ai-head');box.appendChild(h);place(h,parentHidden);
+          h.classList.add('lg-ai-head');box.appendChild(h);place(h,parentHidden,parentKey);
           if(mode!=='ai-format')h.dataset.groupPath=JSON.stringify(node.path);else h.dataset.groupFormat='true';
-          node.direct.forEach(x=>{x.el.classList.add('lg-in-group','lg-ai-item');x.el.style.setProperty('--lg-depth',String(Math.min(3,depth+1)));place(x.el,parentHidden||closed);});
-          node.children.forEach(child=>paint(child,parentHidden||closed));
+          node.direct.forEach(x=>{x.el.classList.add('lg-in-group','lg-ai-item');x.el.style.setProperty('--lg-depth',String(Math.min(3,depth+1)));place(x.el,parentHidden||closed,k);});
+          node.children.forEach(child=>paint(child,parentHidden||closed,k));
         };
-        tree.children.forEach(node=>paint(node));
+        tree.children.forEach(node=>paint(node,false,''));
         // No identified topic (or its grouping was removed): a plain row, no group.
-        tree.direct.forEach(x=>place(x.el,false));
-        if(waiting.length){const key='cat:~waiting',wLive=countLive(waiting),h=lgHead(id,box,'plat',key,mode==='topics'?'Ungrouped':L.aiError?'Not sorted — '+String(L.aiError).replace(/^HTTP \d+\.\s*/,'').slice(0,48):'Sorting with AI…',waiting.length,{items:waiting.map(x=>x.el),badge:wLive?wLive+' live':''});if(L.aiError)h.title+='\n'+L.aiError;box.appendChild(h);place(h,false);waiting.forEach(x=>place(x.el,lgCollapsed(id,key)));}
+        tree.direct.forEach(x=>place(x.el,false,''));
+        if(waiting.length){const key='cat:~waiting',wLive=countLive(waiting),h=lgHead(id,box,'plat',key,mode==='topics'?'Ungrouped':L.aiError?'Not sorted — '+String(L.aiError).replace(/^HTTP \d+\.\s*/,'').slice(0,48):'Sorting with AI…',waiting.length,{items:waiting.map(x=>x.el),badge:wLive?wLive+' live':''});if(L.aiError)h.title+='\n'+L.aiError;box.appendChild(h);place(h,false,'');waiting.forEach(x=>place(x.el,lgCollapsed(id,key),key));}
         if(mode.startsWith('ai'))lgAiRun();
         complete=true;
         return;
@@ -325,11 +360,11 @@
         try { icon = '<span class="lg-icon">' + (typeof deckPlatSvg === 'function' ? deckPlatSvg(plat) || '' : '') + '</span>'; } catch (e) { if (typeof deckWarn === 'function') deckWarn('188-list-grouping:209', e); }
         const live = countLive(list);
         const h = lgHead(id, box, 'plat', pk, LG_PLAT[plat] || plat, list.length, { items:list.map(x=>x.el),icon, current: isCur(list), badge: live ? live + ' live' : '' });
-        headFrag.appendChild(h); place(h, false);
+        headFrag.appendChild(h); place(h, false, '');
         const chans = new Map();
         list.forEach((x) => { const k = x.chanKey || 'misc'; if (!chans.has(k)) chans.set(k, []); chans.get(k).push(x); });
         // A channel level only when it separates something: 2+ buckets.
-        if (chans.size < 2) { list.forEach(x => place(x.el, pClosed)); return; }
+        if (chans.size < 2) { list.forEach(x => place(x.el, pClosed, pk)); return; }
         Array.from(chans.entries()).sort((a, b) => (a[0] === 'misc') - (b[0] === 'misc')).forEach(([k, cl]) => {
           // Unknown-channel buckets are per platform (keys never collide).
           const ck = 'chan:' + (k === 'misc' ? plat + ':misc' : k), cClosed = lgCollapsed(id, ck);
@@ -338,8 +373,8 @@
           const name = k === 'misc' ? (plat === 'local' ? 'Other files' : 'Other / channel unknown') : (cl[0].chanName || k);
           const cLive = countLive(cl);
           const ch = lgHead(id, box, 'chan', ck, name, cl.length, { items:cl.map(x=>x.el),icon: av, current: isCur(cl), badge: cLive ? cLive + ' live' : '' });
-          headFrag.appendChild(ch); place(ch, pClosed);
-          cl.forEach(x => { x.el.classList.add('lg-in-chan'); place(x.el, pClosed || cClosed); });
+          headFrag.appendChild(ch); place(ch, pClosed, pk);
+          cl.forEach(x => { x.el.classList.add('lg-in-chan'); place(x.el, pClosed || cClosed, ck); });
         });
       });
       box.appendChild(headFrag);
@@ -352,7 +387,7 @@
         for (const x of ytQueue) if (x.pinned) pinnedUrls.add(x.url);
         if (pinnedUrls.size) {
           for (const row of box.querySelectorAll(':scope > .queue-item')) {
-            if (pinnedUrls.has(row._qurl)) { row.style.order = '-1'; row.classList.remove('lg-hidden'); }
+            if (pinnedUrls.has(row._qurl)) { row.style.order = '-1'; delete row.dataset.lgParent; row.classList.remove('lg-hidden'); }
           }
         }
       }
@@ -435,7 +470,7 @@
         const all = box ? Array.from(box.querySelectorAll(':scope > .lg-head')) : [];
         const anyOpen = all.filter(h => !h.classList.contains('lg-hidden')).some(h => !lgCollapsed(id, h.dataset.lgKey));
         lgSetCollapsed(id, all.map(h => h.dataset.lgKey), anyOpen);
-        lgApply(id,{animate:true});
+        if (!lgSyncCollapsed(id)) lgApply(id);
       });
       if (L.controlsBefore && L.controlsBefore(host)) host.insertBefore(wrap, L.controlsBefore(host)); else host.appendChild(wrap);
     }

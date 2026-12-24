@@ -238,10 +238,9 @@
     });
     box.addEventListener('click', (e) => e.stopPropagation());
     box.addEventListener('mousedown', (e) => e.stopPropagation());
-    // Opening the menu focuses the search; closing clears it.
+    // Closing the menu clears any leftover search query (do not steal focus on open).
     new MutationObserver(() => {
-      if (menu.classList.contains('open')) setTimeout(() => { try { box.focus(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('42-palette-menu-live-continue:191', e); } }, 30);
-      else if (box.value) { box.value = ''; filter(); }
+      if (!menu.classList.contains('open') && box.value) { box.value = ''; filter(); }
     }).observe(menu, { attributes: true, attributeFilter: ['class'] });
   })();
 

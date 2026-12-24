@@ -93,7 +93,6 @@
       try{const w=s.url&&s.type!=='live'&&deckWatchInfo(s.url,m.watchSnapshot);if(w)note+=' · '+(w.done?'Finished':w.pct!=null?w.pct+'% progress':'In progress');}catch(e){ if (typeof deckWarn === 'function') deckWarn('186-history-stats:51', e); }
       copy.append(hsEl('small','',note));const actions=hsEl('div','hs-stream-actions');
       if(s.url){const uBtn=typeof deckUrlIconEl==='function'?deckUrlIconEl(s.url,{cls:'hstat-url-ic'}):null;if(uBtn)actions.append(uBtn);actions.append(hsPlayButton(s.url),hsButton('Open',()=>deckHistOpenLink(s.url),'hs-open'));}
-      actions.append(hsButton('Inspect',()=>window.DeckInspector?.openElement(row),'hs-inspect'));
       const picture=hsChannelMedia({url:s.url,plat:s.plat,streams:new Map()});picture.classList.add('hs-stream-media');picture.setAttribute('aria-hidden','true');picture.dataset.historyMedia=s.url||'';picture.dataset.tipUrl=s.url||'';deckVideoFactsObserve(picture);picture.querySelectorAll('img').forEach(im=>im.addEventListener('error',()=>{im.remove();picture.classList.add('hs-thumb-missing');},{once:true}));row.append(picture,copy,hsEl('strong','hs-stream-time',hsTime(s.ms)),hsEl('span','hs-share',(g.ms?s.ms/g.ms*100:0).toFixed(1)+'%'),actions);detail.append(row);
     });
     d.append(detail);

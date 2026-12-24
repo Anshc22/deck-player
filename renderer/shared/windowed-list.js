@@ -28,7 +28,7 @@
     if(useCollapsedOnly){
       if(hiddenCount<30)return;
       const keep=new Set(placed.map(x=>x.node));
-      const state={nodes,scrollTo(){},dispose(){},stats:()=>({total:nodes.length,mounted:host.children.length,bands:bands.length,start:0,end:bands.length,collapsedOnly:true})};
+      const state={nodes,collapsedOnly:true,scrollTo(){},dispose(){},stats:()=>({total:nodes.length,mounted:host.children.length,bands:bands.length,start:0,end:bands.length,collapsedOnly:true})};
       lists.set(host,state);for(const node of nodes)owners.set(node,{host,state});host.dataset.windowed='true';
       for(const node of Array.from(host.children))if(!keep.has(node))node.remove();
       return;
@@ -66,9 +66,28 @@
     const state={nodes,scrollTo(index){const band=bands.find(b=>b.items.some(item=>item.index===index));if(!band)return;const delta=band.top-first;if(rootEl===host)host.scrollTop=delta;else if(rootEl===document.scrollingElement)root.scrollBy(0,host.getBoundingClientRect().top+delta);else rootEl.scrollTop+=host.getBoundingClientRect().top-rootEl.getBoundingClientRect().top+delta;schedule();},dispose(){disposed=true;cancelAnimationFrame(frame);resize.disconnect();eventRoot.removeEventListener('scroll',schedule);host.removeEventListener('pointerdown',pointer);root.removeEventListener('pointerup',release);root.removeEventListener('pointercancel',release);host.removeEventListener('keydown',key,true);document.removeEventListener('contextmenu',menu,true);document.removeEventListener('pointerdown',clearMenu,true);document.removeEventListener('keydown',clearMenu,true);for(const node of spacers.values())node.remove();spacers.clear();},stats:()=>({total:nodes.length,mounted:host.children.length,bands:bands.length,start,end})};
     lists.set(host,state);for(const node of nodes)owners.set(node,{host,state});host.dataset.windowed='true';paint();
   }
+  function sync(host){
+    const state=lists.get(host);if(!state)return;
+    if(state.collapsedOnly){
+      const nodes=state.nodes;
+      for(let i=0;i<nodes.length;i++){
+        const node=nodes[i],want=!node.hidden&&!node.classList.contains('lg-hidden');
+        if(!want&&node.parentElement===host)node.remove();
+      }
+      let nextConnected=null;
+      for(let i=nodes.length-1;i>=0;i--){
+        const node=nodes[i],want=!node.hidden&&!node.classList.contains('lg-hidden');
+        if(!want)continue;
+        if(node.parentElement!==host)host.insertBefore(node,nextConnected);
+        nextConnected=node;
+      }
+      return;
+    }
+    restore(host);mount(host);
+  }
   function scan(scope=document){if(scanning)return;scanning=true;try{for(const host of [...lists.keys()])if(!host.isConnected&&!owner(host))restore(host);scope.querySelectorAll('#queueList,#relatedList,#favChips .fav-group > .chips,.hs-channel-detail,.hs-channel-section,.hs-ai-children,.section-preview-items,.deck-virtual-preview').forEach(host=>mount(host));}finally{scanning=false;}}
   function restoreWithin(scope){for(const host of [...lists.keys()])if(host===scope||scope?.contains(host))restore(host);}
-  root.DeckWindowedList={mount,scan,restore,restoreWithin,children,owner,query,contains:node=>!!node&&(node.isConnected||!!owner(node)),scrollTo:(host,index)=>lists.get(host)?.scrollTo(index),stats:()=>[...lists].map(([host,state])=>({id:host.id||host.className,...state.stats()}))};
+  root.DeckWindowedList={mount,sync,scan,restore,restoreWithin,children,owner,query,contains:node=>!!node&&(node.isConnected||!!owner(node)),scrollTo:(host,index)=>lists.get(host)?.scrollTo(index),stats:()=>[...lists].map(([host,state])=>({id:host.id||host.className,...state.stats()}))};
   document.addEventListener('dragstart',()=>{for(const host of [...lists.keys()])restore(host);},true);
   document.addEventListener('dragend',()=>requestAnimationFrame(()=>scan()),true);
   root.addEventListener('pagehide',()=>{for(const state of lists.values())state.dispose();lists.clear();},{once:true});

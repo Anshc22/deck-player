@@ -101,6 +101,7 @@
       const wrap = ensureBar();
       const list = document.getElementById('queueList');
       if (!wrap || !list) return;
+      try { if (typeof deckMotionLists !== 'undefined') deckMotionLists.get('queue')?.cancel?.(); } catch (_) {}
       applying = true;
       try {
         const trimmed = query.trim();

@@ -1251,12 +1251,24 @@
       }
     }
     document.addEventListener('deck-hide-tooltip', () => hide(true));
+    document.addEventListener('deck-hide-unpinned-tooltip', () => {
+      if (pinned) return;
+      tipEl.style.transition = 'none';
+      hide();
+      tipEl.innerHTML = '';
+      void tipEl.offsetWidth;
+      tipEl.style.removeProperty('transition');
+    });
     document.addEventListener('pointerdown', (e) => {
       if (cur && tipEl.classList.contains('show') && !inTipOrWatch(e.target) && !pinned && !tipEl.classList.contains('media-tip') && !tipEl.classList.contains('section-preview') && !tipEl.classList.contains('has-rows')) hide();
     }, true);
+    let lastInputWasKey = false;
+    document.addEventListener('keydown', (e) => { if (!e.ctrlKey && !e.metaKey && !e.altKey && ['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) lastInputWasKey = true; }, true);
+    document.addEventListener('pointerdown', () => { lastInputWasKey = false; }, true);
     document.addEventListener('keydown', event => { if (event.key === 'Escape') hide(true); });
     document.addEventListener('focusin', event => {
       if (inTipOrWatch(event.target)) { clearTimeout(hideT); return; }
+      if (!lastInputWasKey) return;
       const control=event.target.closest?.('button,input,select,textarea,a,[role="button"],[role="tab"]');
       const own=control&&(['title','data-tip','data-tip-url','data-tip-img'].some(k=>control.getAttribute(k)));
       const el = own ? control : event.target.closest?.('.lg-head, [data-tip-url], [data-tip-img], [data-tip], [title]');

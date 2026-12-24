@@ -942,7 +942,7 @@ return {model};
     if(useCollapsedOnly){
       if(hiddenCount<30)return;
       const keep=new Set(placed.map(x=>x.node));
-      const state={nodes,scrollTo(){},dispose(){},stats:()=>({total:nodes.length,mounted:host.children.length,bands:bands.length,start:0,end:bands.length,collapsedOnly:true})};
+      const state={nodes,collapsedOnly:true,scrollTo(){},dispose(){},stats:()=>({total:nodes.length,mounted:host.children.length,bands:bands.length,start:0,end:bands.length,collapsedOnly:true})};
       lists.set(host,state);for(const node of nodes)owners.set(node,{host,state});host.dataset.windowed='true';
       for(const node of Array.from(host.children))if(!keep.has(node))node.remove();
       return;
@@ -980,9 +980,28 @@ return {model};
     const state={nodes,scrollTo(index){const band=bands.find(b=>b.items.some(item=>item.index===index));if(!band)return;const delta=band.top-first;if(rootEl===host)host.scrollTop=delta;else if(rootEl===document.scrollingElement)root.scrollBy(0,host.getBoundingClientRect().top+delta);else rootEl.scrollTop+=host.getBoundingClientRect().top-rootEl.getBoundingClientRect().top+delta;schedule();},dispose(){disposed=true;cancelAnimationFrame(frame);resize.disconnect();eventRoot.removeEventListener('scroll',schedule);host.removeEventListener('pointerdown',pointer);root.removeEventListener('pointerup',release);root.removeEventListener('pointercancel',release);host.removeEventListener('keydown',key,true);document.removeEventListener('contextmenu',menu,true);document.removeEventListener('pointerdown',clearMenu,true);document.removeEventListener('keydown',clearMenu,true);for(const node of spacers.values())node.remove();spacers.clear();},stats:()=>({total:nodes.length,mounted:host.children.length,bands:bands.length,start,end})};
     lists.set(host,state);for(const node of nodes)owners.set(node,{host,state});host.dataset.windowed='true';paint();
   }
+  function sync(host){
+    const state=lists.get(host);if(!state)return;
+    if(state.collapsedOnly){
+      const nodes=state.nodes;
+      for(let i=0;i<nodes.length;i++){
+        const node=nodes[i],want=!node.hidden&&!node.classList.contains('lg-hidden');
+        if(!want&&node.parentElement===host)node.remove();
+      }
+      let nextConnected=null;
+      for(let i=nodes.length-1;i>=0;i--){
+        const node=nodes[i],want=!node.hidden&&!node.classList.contains('lg-hidden');
+        if(!want)continue;
+        if(node.parentElement!==host)host.insertBefore(node,nextConnected);
+        nextConnected=node;
+      }
+      return;
+    }
+    restore(host);mount(host);
+  }
   function scan(scope=document){if(scanning)return;scanning=true;try{for(const host of [...lists.keys()])if(!host.isConnected&&!owner(host))restore(host);scope.querySelectorAll('#queueList,#relatedList,#favChips .fav-group > .chips,.hs-channel-detail,.hs-channel-section,.hs-ai-children,.section-preview-items,.deck-virtual-preview').forEach(host=>mount(host));}finally{scanning=false;}}
   function restoreWithin(scope){for(const host of [...lists.keys()])if(host===scope||scope?.contains(host))restore(host);}
-  root.DeckWindowedList={mount,scan,restore,restoreWithin,children,owner,query,contains:node=>!!node&&(node.isConnected||!!owner(node)),scrollTo:(host,index)=>lists.get(host)?.scrollTo(index),stats:()=>[...lists].map(([host,state])=>({id:host.id||host.className,...state.stats()}))};
+  root.DeckWindowedList={mount,sync,scan,restore,restoreWithin,children,owner,query,contains:node=>!!node&&(node.isConnected||!!owner(node)),scrollTo:(host,index)=>lists.get(host)?.scrollTo(index),stats:()=>[...lists].map(([host,state])=>({id:host.id||host.className,...state.stats()}))};
   document.addEventListener('dragstart',()=>{for(const host of [...lists.keys()])restore(host);},true);
   document.addEventListener('dragend',()=>requestAnimationFrame(()=>scan()),true);
   root.addEventListener('pagehide',()=>{for(const state of lists.values())state.dispose();lists.clear();},{once:true});
@@ -2878,6 +2897,7 @@ return {model};
     // Electron keeps document.hidden false for media windows that disable
     // renderer throttling. The host still knows when its window is hidden.
     const active=()=>!disposed&&!doc.hidden&&isActive();
+    const isGrouped=()=>container.classList.contains('lg-on')||!!container.querySelector(':scope > .lg-head, :scope > .fav-group');
     function clip(){
       let r={left:0,top:0,right:win.innerWidth,bottom:win.innerHeight};
       for(let el=container;el&&el!==doc.body;el=el.parentElement){
@@ -2956,7 +2976,7 @@ return {model};
     // this, the collapsed layout paints once, then the move transform jumps
     // them back and animates — a visible double movement.
     function primeMoves(){
-      if(!before||!allowed()||style()==='fade')return;
+      if(!before||!allowed()||style()==='fade'||isGrouped())return;
       const after=snapshot();
       for(const [id,row]of after.rows){
         const prior=before.rows.get(id);if(!prior)continue;
@@ -2974,18 +2994,18 @@ return {model};
       clearPrimed();
       const after=snapshot();model=after.keys;restoreFocus(old,after);
       if(!allowed()||dragging)return;
-      const diff=changes(old.keys,after.keys);let count=0;
-      for(const [id,row]of old.rows)if(diff.removed.has(id)&&old.pictures.has(id))exit(row,old.pictures.get(id),old.bounds);
+      const diff=changes(old.keys,after.keys),grouped=isGrouped();let count=0;
+      if(!grouped)for(const [id,row]of old.rows)if(diff.removed.has(id)&&old.pictures.has(id))exit(row,old.pictures.get(id),old.bounds);
       for(const [id,row]of after.rows){
         if(count>=LIMIT)break;
         const prior=old.rows.get(id);
-        if(diff.added.has(id)){
+        if(diff.added.has(id)&&!grouped){
           const st=style();
           const frames=st==='fade'?[{opacity:0},{opacity:1}]:st==='scale'?[{opacity:0,transform:'scale(.97)'},{opacity:1,transform:'scale(1)'}]:[{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'translateY(0)'}];
           run(row.el,frames,210,'enter');stats.entered++;count++;
         }else if(prior){
           const x=prior.rect.left-row.rect.left,y=prior.rect.top-row.rect.top;
-          if(style()!=='fade'&&(Math.abs(x)>.75||Math.abs(y)>.75)){
+          if(!grouped&&style()!=='fade'&&(Math.abs(x)>.75||Math.abs(y)>.75)){
             // Put the row at its old position before the next paint; WAAPI's
             // first frame alone is not guaranteed to apply that soon.
             row.el.style.transform='translate('+x+'px,'+y+'px)';

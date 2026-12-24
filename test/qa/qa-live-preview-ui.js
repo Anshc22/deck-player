@@ -71,10 +71,6 @@ const OUT=path.resolve(process.env.DECK_AUDIT_OUTPUT||'test/output/live-preview'
    const first=page.locator('#deckFloatTip .section-preview-queue').first();const pressed=await first.getAttribute('aria-pressed');await first.click();await page.evaluate(url=>window.__deck25.qaVinfoSeed(url,{channel:'zackrawrr',desc:'Metadata refresh'}),streams[0].url);await page.waitForTimeout(250);
    assert.equal(await page.locator('[data-preview-select]').first().isChecked(),true);assert.notEqual(await page.locator('#deckFloatTip .section-preview-queue').first().getAttribute('aria-pressed'),pressed);await page.locator('#deckFloatTip .section-preview-queue').first().click();
   });
-  await check('persistent inspector loads the same live metadata',async()=>{
-   await page.evaluate(live=>window.DeckInspector.open({id:'live-preview',label:'Live stream',scope:'queue',items:[{url:live.url,label:live.name,key:live.url}]}),live);
-   await page.waitForFunction(title=>document.querySelector('#deckInspector .di-detail')?.innerText.includes(title),live.live.title);await shot('live-inspector');await page.evaluate(()=>window.DeckInspector.close());
-  });
   if(kick.ok)await check('Kick group loads provider artwork and stream facts',async()=>{
    await page.evaluate(({kick,ref})=>{const host=document.getElementById('qaLivePreviewSource'),row=document.createElement('div');row.className='chip';row.dataset.url='https://kick.com/'+ref;row.dataset.tipUrl=row.dataset.url;row.dataset.dragUrl=row.dataset.url;row.innerHTML='<span class="label">'+kick.name+'</span>';host.append(row);host.querySelector('.lg-head')._lgItems.push(row);document.dispatchEvent(new Event('deck-hide-tooltip'));},{kick,ref:kickRef});
    await page.mouse.move(700,100);await page.locator('#qaLivePreviewSource .lg-head').hover();const row=page.locator('#deckFloatTip .section-preview-row[data-url="https://kick.com/'+kickRef+'"]');await row.hover();await page.waitForFunction(ref=>document.querySelector('.section-video-preview')?.dataset.url==='https://kick.com/'+ref,kickRef);

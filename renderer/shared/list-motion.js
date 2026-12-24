@@ -32,6 +32,7 @@
     // Electron keeps document.hidden false for media windows that disable
     // renderer throttling. The host still knows when its window is hidden.
     const active=()=>!disposed&&!doc.hidden&&isActive();
+    const isGrouped=()=>container.classList.contains('lg-on')||!!container.querySelector(':scope > .lg-head, :scope > .fav-group');
     function clip(){
       let r={left:0,top:0,right:win.innerWidth,bottom:win.innerHeight};
       for(let el=container;el&&el!==doc.body;el=el.parentElement){
@@ -110,7 +111,7 @@
     // this, the collapsed layout paints once, then the move transform jumps
     // them back and animates — a visible double movement.
     function primeMoves(){
-      if(!before||!allowed()||style()==='fade')return;
+      if(!before||!allowed()||style()==='fade'||isGrouped())return;
       const after=snapshot();
       for(const [id,row]of after.rows){
         const prior=before.rows.get(id);if(!prior)continue;
@@ -128,18 +129,18 @@
       clearPrimed();
       const after=snapshot();model=after.keys;restoreFocus(old,after);
       if(!allowed()||dragging)return;
-      const diff=changes(old.keys,after.keys);let count=0;
-      for(const [id,row]of old.rows)if(diff.removed.has(id)&&old.pictures.has(id))exit(row,old.pictures.get(id),old.bounds);
+      const diff=changes(old.keys,after.keys),grouped=isGrouped();let count=0;
+      if(!grouped)for(const [id,row]of old.rows)if(diff.removed.has(id)&&old.pictures.has(id))exit(row,old.pictures.get(id),old.bounds);
       for(const [id,row]of after.rows){
         if(count>=LIMIT)break;
         const prior=old.rows.get(id);
-        if(diff.added.has(id)){
+        if(diff.added.has(id)&&!grouped){
           const st=style();
           const frames=st==='fade'?[{opacity:0},{opacity:1}]:st==='scale'?[{opacity:0,transform:'scale(.97)'},{opacity:1,transform:'scale(1)'}]:[{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'translateY(0)'}];
           run(row.el,frames,210,'enter');stats.entered++;count++;
         }else if(prior){
           const x=prior.rect.left-row.rect.left,y=prior.rect.top-row.rect.top;
-          if(style()!=='fade'&&(Math.abs(x)>.75||Math.abs(y)>.75)){
+          if(!grouped&&style()!=='fade'&&(Math.abs(x)>.75||Math.abs(y)>.75)){
             // Put the row at its old position before the next paint; WAAPI's
             // first frame alone is not guaranteed to apply that soon.
             row.el.style.transform='translate('+x+'px,'+y+'px)';

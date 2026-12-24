@@ -18,7 +18,8 @@
   deckHook('renderQueue','233-queue-motion',(next,args)=>{if(!deckMotionOwnsList('queue'))return;queueMotion?.prepare();try{return next(args);}finally{queueMotion?.finish();}},{order:-1000000});
   const favMotion=deckMotionList('favorites','favChips','.chip[data-url]',row=>row.dataset.url,()=>favorites.map(it=>it.url));
   renderFavorites=deckMotionWrap(renderFavorites,favMotion,'favorites');
-  lgFavPaint=deckMotionWrap(lgFavPaint,favMotion,'favorites');
+  const deckMotionFavPaint=lgFavPaint;
+  lgFavPaint=function(){if(!deckMotionOwnsList('favorites'))return;favMotion?.cancel();return deckMotionFavPaint.apply(this,arguments);};
   const recentMotion=deckMotionList('recent','chips',':scope > .chip[data-url]',row=>row.dataset.url,()=>recent.map(it=>it.url));
   renderChips=deckMotionWrap(renderChips,recentMotion,'recent');
   const wlMotion=deckMotionList('watchlater','wlList',':scope > .continue-card',row=>row._motionKey,()=>watchLater.map(it=>it.url));
@@ -26,6 +27,6 @@
   const continueMotion=deckMotionList('continue','continueList',':scope > .continue-card',row=>deckMotionUrl(row.dataset.tipUrl||row.dataset.dragUrl),()=>continueRailItems(deckWatchSnapshot()).map(it=>deckMotionUrl(it.r.u||it.url)));
   renderContinue=deckMotionWrap(renderContinue,continueMotion,'continue');
   const deckMotionGroupApply=lgApply;
-  lgApply=function(id,options){if(!deckMotionOwnsList(id))return;const input=lgInput(id);if(!input)return;if(lgCurrent(input)){lgMaintain(input,options);return false;}const list=deckMotionLists.get(id);list?.prepare({layout:!!options?.animate});try{return deckMotionGroupApply.call(this,id,options,input);}finally{list?.finish();}};
+  lgApply=function(id,options){if(!deckMotionOwnsList(id))return;const input=lgInput(id);if(!input)return;if(lgCurrent(input)){lgMaintain(input,options);return false;}const list=deckMotionLists.get(id);list?.cancel();return deckMotionGroupApply.call(this,id,options,input);};
   window.addEventListener('pagehide',()=>deckMotionLists.forEach(list=>list.dispose()),{once:true});
   Object.assign(window.__deck25,{listMotionStats:()=>Object.fromEntries([...deckMotionLists].map(([name,list])=>[name,list.stats()]))});

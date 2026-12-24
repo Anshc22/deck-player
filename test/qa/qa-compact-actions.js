@@ -39,10 +39,6 @@ const {launch,OUT}=require('./lib/audit-app'),{resolveTvFixture}=require('./lib/
    await page.evaluate(()=>document.getElementById('vodBrowserBtn').click());await page.waitForSelector('#vodBrowser .vb-go.dk-compact-action');
    await page.locator('#deckVodSearchScope>summary').click();assert.equal(await page.locator('#vodBrowser select.vb-plat').isVisible(),true);assert.ok(await page.locator('.vb-go').getAttribute('aria-label'));await page.locator('.vb-close').click();
   });
-  await check('inspector actions use icons without hiding the inspected media title',async()=>{
-   assert.equal(await page.evaluate(()=>window.__deck25.inspectorElement('.dk-home-card')),true);await page.waitForSelector('#deckInspector.show .di-item-actions .dk-compact-action');
-   assert.ok((await page.locator('#deckInspector .di-title').innerText()).length>0);await shot('inspector-icons');await page.locator('#deckInspector .di-close').click();
-  });
   await check('detached queue keeps compact named actions on the shared renderer',async()=>{
    const opened=app.waitForEvent('window',{timeout:20000});await page.evaluate(()=>window.__deck25.openPanel('queue'));const panel=await opened;panel.on('pageerror',error=>errors.push(error.message));
    await panel.waitForFunction(()=>window.__deckReady===true,null,{timeout:60000});await panel.waitForSelector('#queuePanel .gm-open.dk-compact-action');

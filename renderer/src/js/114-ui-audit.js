@@ -13,13 +13,10 @@
       el.tabIndex >= 0 && !el.disabled && !el.closest('[inert]') && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
   }
   function uaTopDialog() {
-    const top=Array.from(document.querySelectorAll(UA_DIALOG_SEL))
+    return Array.from(document.querySelectorAll(UA_DIALOG_SEL))
       .filter(el => el.getClientRects().length)
       .map((el, i) => ({ el, i, z: parseInt(getComputedStyle(el).zIndex, 10) || 0 }))
       .sort((a, b) => a.z - b.z || a.i - b.i).pop()?.el || null;
-    const inspector=document.getElementById('deckInspector');
-    if(top&&inspector?.classList.contains('show')&&inspector.contains(document.activeElement)&&(parseInt(getComputedStyle(inspector).zIndex,10)||0)>(parseInt(getComputedStyle(top).zIndex,10)||0))return null;
-    return top;
   }
   function uaOpenDialog(bd) {
     if (!bd || !bd.matches?.('.modal-backdrop, .palette-backdrop')) return null;
@@ -43,10 +40,17 @@
       if (bd.id === 'settingsModal') return;                     // Settings focuses its own sidebar
       const fields = uaFocusable(bd);
       if (fields.includes(document.activeElement)) return;
-      const f = fields.find(el => el.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select'))
-        || fields.find(el => el.matches('.actions button.primary'))
-        || fields.find(el => el.matches('.modal-x')) || fields[0];
-      if (f) f.focus({ preventScroll: true });
+      // Only auto-focus a text input in dialogs whose primary purpose is typing immediately.
+      if (bd.id === 'palette' || bd.id === 'askModal') {
+        const f = fields.find(el => el.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea'))
+          || fields.find(el => el.matches('.actions button.primary'))
+          || fields[0];
+        if (f) { f.focus({ preventScroll: true }); return; }
+      }
+      if (host) {
+        if (!host.hasAttribute('tabindex')) host.tabIndex = -1;
+        host.focus({ preventScroll: true });
+      }
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('114-ui-audit:46', e); }
   }
   const UA_RET = new WeakMap();
