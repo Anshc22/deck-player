@@ -1,6 +1,6 @@
   #fxModal.history-stats-dialog > .modal { display:flex; flex-direction:column; height:min(880px,calc(100dvh - 48px)); max-height:calc(100dvh - 48px); overflow:hidden; }
   #fxModal.history-stats-dialog #fxModalBody { display:flex; flex-direction:column; flex:1; min-height:0; gap:10px; }
-  #fxModal.history-stats-dialog > .modal > .actions { flex-shrink:0; margin-top:8px; }
+  #fxModal.history-stats-dialog > .modal > .actions { display:none; }
   .hs-stats-controls { display:flex; flex-wrap:wrap; gap:8px; flex-shrink:0; }
   .hs-stats-controls label,.hs-date-range label { display:flex; flex-direction:column; gap:4px; color:var(--text-dim); font-size:var(--fs-11); min-width:0; }
   .hs-stats-controls :is(input,select) { width:100%; min-height:34px; min-width:0; font-size:var(--fs-12); }

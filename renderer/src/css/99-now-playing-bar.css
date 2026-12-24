@@ -1,0 +1,42 @@
+  /* ═══ #20 Persistent Now-Playing Mini-Bar / Global Transport Strip ═══ */
+  .deck-np-bar {
+    position: fixed;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    z-index: 460;
+    width: min(760px, calc(100vw - 28px));
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 12px 9px;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--focus) 40%, var(--line));
+    background: color-mix(in srgb, var(--bg-raised) 95%, transparent);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, .58);
+    backdrop-filter: blur(12px);
+    overflow: hidden;
+    box-sizing: border-box;
+  }
+  .deck-np-bar[hidden] { display: none !important; }
+  .np-slots { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+  .np-slot-pill { padding: 3px 7px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg-inset); color: var(--text-dim); font: inherit; font-size: var(--fs-11); font-weight: 600; cursor: pointer; }
+  .np-slot-pill.on { border-color: var(--focus); color: var(--focus-ink, var(--focus)); background: color-mix(in srgb, var(--focus) 14%, var(--bg-inset)); }
+  .np-media { display: flex; align-items: center; gap: 9px; flex: 1 1 auto; min-width: 0; }
+  .np-art { width: 44px; height: 26px; flex: 0 0 44px; border-radius: 5px; overflow: hidden; background: var(--bg-inset); display: grid; place-items: center; }
+  .np-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .np-art svg { width: 16px; height: 16px; }
+  .np-meta { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+  .np-title { font-size: var(--fs-12_5); font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .np-sub { font-size: var(--fs-11); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .deck-np-bar.np-live .np-sub { color: var(--tally-ink, var(--tally)); }
+  .np-controls { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; }
+  .np-btn, .np-pill { height: 28px; min-width: 28px; padding: 0 7px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg-inset); color: var(--text); font: inherit; font-size: var(--fs-12); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .np-btn:hover, .np-pill:hover { border-color: var(--focus); color: var(--focus-ink, var(--focus)); }
+  .np-play { min-width: 32px; background: color-mix(in srgb, var(--focus) 16%, var(--bg-inset)); border-color: color-mix(in srgb, var(--focus) 50%, var(--line)); }
+  .np-pill { font-size: var(--fs-11); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .np-pin.on { border-color: var(--focus); background: color-mix(in srgb, var(--focus) 16%, var(--bg-inset)); }
+  .np-btn.muted { opacity: .65; }
+  .np-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--line) 55%, transparent); pointer-events: none; }
+  .np-progress > i { display: block; height: 100%; background: var(--focus); transition: width .5s linear; }
+  .deck-np-bar.np-live .np-progress > i { background: var(--tally, #f85149); }

@@ -290,6 +290,23 @@
     return false;
   }
 
+  if (typeof chatBody !== 'undefined' && chatBody && !chatBody._emptyActsWired) {
+    chatBody._emptyActsWired = true;
+    chatBody.addEventListener('click', (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest('[data-chat-empty-act]') : null;
+      if (!btn) return;
+      const act = btn.getAttribute('data-chat-empty-act');
+      if (act === 'dgg') {
+        const dggBtn = document.getElementById('dggBtn');
+        if (dggBtn) dggBtn.click();
+        else if (typeof dggShowPanel === 'function') dggShowPanel(true);
+      } else if (act === 'load') {
+        const u = document.getElementById('urlInput');
+        if (u) { u.focus(); u.select(); }
+      }
+    });
+  }
+
   function refreshChats() {
     const chatableSlots = [];
     for (let i = 0; i < layoutCount; i++) if (chatable(slots[i])) chatableSlots.push(i);
@@ -302,7 +319,33 @@
       const lockedDgg = hasDggTab && typeof deckChatLockSlot === 'function' && deckChatLockSlot() === 'dgg';
       const keepDgg = hasDggTab && (lockedDgg || (typeof deckDggPanelActive === 'function' && deckDggPanelActive()));
       if (!keepDgg) {
-        chatBody.innerHTML = '<div class="chat-placeholder">Load a live Twitch, YouTube or Kick channel for chat — or a Twitch / Kick VOD for its chat replay.</div>';
+        chatBody.innerHTML =
+          '<div class="chat-placeholder">' +
+            '<div class="chat-empty-card">' +
+              '<strong>No active chat</strong>' +
+              '<p>Load a live Twitch, YouTube or Kick stream — or a Twitch / Kick VOD for chat replay.</p>' +
+              '<div class="chat-empty-acts">' +
+                '<button type="button" class="chat-empty-btn" data-chat-empty-act="dgg">Open DGG chat</button>' +
+                '<button type="button" class="chat-empty-btn" data-chat-empty-act="load">Load a stream</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+        if (!chatBody._emptyActsWired) {
+          chatBody._emptyActsWired = true;
+          chatBody.addEventListener('click', (ev) => {
+            const btn = ev.target && ev.target.closest ? ev.target.closest('[data-chat-empty-act]') : null;
+            if (!btn) return;
+            const act = btn.getAttribute('data-chat-empty-act');
+            if (act === 'dgg') {
+              const dggBtn = document.getElementById('dggBtn');
+              if (dggBtn) dggBtn.click();
+              else if (typeof dggShowPanel === 'function') dggShowPanel(true);
+            } else if (act === 'load') {
+              const u = document.getElementById('urlInput');
+              if (u) { u.focus(); u.select(); }
+            }
+          });
+        }
       }
       try { deckRefreshSendBar(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('05-pin-mini-live-refresh:276', e); }
       return;

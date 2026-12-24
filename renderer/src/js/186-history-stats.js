@@ -62,7 +62,8 @@
     d._deckInspectItems=[...g.streams.values()];d._deckInspectPath=g.path;
     if(g.ai&&g.path?.length){if(localStorage.getItem('deck_hist_ai_level')!=='format')d.dataset.groupPath=JSON.stringify(g.path);else d.dataset.groupFormat='true';}
     const summary=hsEl('summary','hist-bar-row'),name=hsEl('span','hb-label'),sub=hsEl('span','hs-channel-sub');
-    name.append(hsEl('strong','',g.name));
+    const cleanChanName = (g.plat === 'local' && typeof deckCleanLocalTitle === 'function') ? deckCleanLocalTitle(g.name) : g.name;
+    name.append(hsEl('strong','',cleanChanName));
     const childCount=g.streams.size;
     sub.textContent=(HS_PLAT[g.plat]||g.plat)+' · '+childCount+' '+(childCount===1?'stream / entry':'streams / entries')+' · '+g.days.size+' active '+(g.days.size===1?'day':'days')+(g.ai?' · AI category':g.known?'':' · channel not identified');name.append(sub);
     const share=m.total?g.ms/m.total*100:0,bar=hsEl('span','hb-track'),fill=hsEl('span','hb-fill');fill.style.width=share+'%';bar.append(fill);
@@ -82,6 +83,7 @@
       const row=hsEl('div','hs-stream');row.dataset.stream=s.key;row.dataset.groupKey=s.aiKey||s.key;row.dataset.dragUrl=s.url||'';row.draggable=!!s.url;
       row._deckInspectItem=s;
       const copy=hsEl('div','hs-stream-copy');let title=s.title||(s.url&&typeof deckFriendlyLabel==='function'?deckFriendlyLabel(s.url,''):'')||(s.url&&typeof deckWebsiteLabel==='function'?deckWebsiteLabel(s.url):'')||s.url||'Older entry';
+      if(s.plat==='local'&&typeof deckCleanLocalTitle==='function')title=deckCleanLocalTitle(title);
       if(s.broadcastAt)title+=' · '+deckDateTime(s.broadcastAt);
       else if(s.channelOnly)title=s.legacyMs===s.ms?'Older combined channel history':'Live channel viewing session';
       copy.append(hsEl('strong','',title));
@@ -188,7 +190,7 @@
     // pay for it on every timer tick.
     const reading=hsReaderPending?.pane===pane&&hsReaderPending.revision===hsReaderRevision?hsReaderPending:hsReaderCapture(pane);
     pane.replaceChildren();
-    const primary=hsEl('div','hs-metrics');primary.append(hsMetric(HS_ACCOUNTING[model.mode],hsTime(model.total),'Selected accounting mode; duplicate sources count once'),(model.ai?hsMetric('Categories',model.aiCategories,model.aiWaiting?model.aiWaiting+' items not sorted yet':'every item sorted'):hsMetric('Channels',model.knownChannels,model.unidentified?model.unidentified+' unidentified / local groups':'')),hsMetric('Streams / video entries',model.streams.length,model.distinctStreams+' individually identified'),hsMetric('Active days',model.activeDays,model.calendarDays+(model.calendarDays===1?' calendar day':' calendar days')+' in selection'),hsMetric('Selected time / active day',hsTime(model.avgActive),model.mode==='all'?'Includes overlapping streams':'Classified time only'),hsMetric('Busiest day · selected time',hsTime(model.busiestMs),model.busiestDay?deckDate(model.busiestDay):'No viewing yet'));pane.append(primary);
+    const primary=hsEl('div','hs-metrics');primary.append(hsMetric(HS_ACCOUNTING[model.mode],hsTime(model.total),'Selected accounting mode; duplicate sources count once'),(model.ai?hsMetric('Categories',model.aiCategories,model.aiWaiting?model.aiWaiting+' items not sorted yet':'every item sorted'):hsMetric('Channels',model.knownChannels,model.unidentified?'Named channels · '+model.unidentified+' local or unnamed groups':'Named channels')),hsMetric('Streams / video entries',model.streams.length,model.distinctStreams+' individually identified'),hsMetric('Active days',model.activeDays,model.calendarDays+(model.calendarDays===1?' calendar day':' calendar days')+' in selection'),hsMetric('Selected time / active day',hsTime(model.avgActive),model.mode==='all'?'Includes overlapping streams':'Classified time only'),hsMetric('Busiest day · selected time',hsTime(model.busiestMs),model.busiestDay?deckDate(model.busiestDay):'No viewing yet'));pane.append(primary);
     const accounting=hsEl('div','hs-metrics hs-accounting');accounting.append(hsMetric('All playing',hsTime(model.attention.allMs),'Different simultaneous sources add together'),hsMetric('Active-slot estimate',hsTime(model.attention.activeMs),'Playing active slot while Deck is visible and focused'),hsMetric('Audible-slot estimate',hsTime(model.attention.audibleMs),'Playing with Deck audio enabled; silence and system volume are unknown'),hsMetric('Unclassified older time',hsTime(model.attention.unclassifiedMs),'Excluded from active and audible estimates'));pane.append(accounting);
     pane.append(hsEl('p','hint','These are playback estimates, not measurements of attention. Active/audible classification starts with this update and samples both ends of each interval. Filters and exports use the selected mode.'));
     pane.append(hsEl('p','hs-time-explanation hint','Stream-hours add across players and can exceed 24 hours per day. Elapsed viewing counts overlap once; older history does not contain enough information to recover it.'));

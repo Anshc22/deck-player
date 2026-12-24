@@ -875,7 +875,7 @@
     const chatButton = document.getElementById('chatToggle');
     if (chatButton && !document.getElementById('xFeedToggle')) {
       const toggle = document.createElement('button'); toggle.type = 'button'; toggle.id = 'xFeedToggle';
-      toggle.className = 'pin-btn'; toggle.innerHTML = deckIcon('twitter') + ' Feed';
+      toggle.className = 'pin-btn has-ic'; toggle.innerHTML = deckIcon('twitter') + 'X Feed';
       toggle.setAttribute('aria-label', 'X feed');
       toggle.setAttribute('aria-controls','xFeedHost'); toggle.setAttribute('aria-pressed','false');
       toggle.addEventListener('click', () => XFD.on ? xfHide() : xfShow());
@@ -938,8 +938,8 @@
     const menu = document.getElementById('moreMenu');
     if (menu && !document.getElementById('xFeedToggle')) {
       const b = document.createElement('button'); b.type = 'button'; b.id = 'xFeedToggle';
-      b.className = 'pin-btn'; b.setAttribute('data-dm', '1');
-      b.innerHTML = deckIcon('twitter') + ' Feed';
+      b.className = 'pin-btn has-ic'; b.setAttribute('data-dm', '1');
+      b.innerHTML = deckIcon('twitter') + 'X Feed';
       b.setAttribute('aria-label', 'X feed');
       b.setAttribute('aria-controls', 'xFeedHost'); b.setAttribute('aria-pressed', String(!!XFD.on));
       b.addEventListener('click', () => XFD.on ? xfHide() : xfShow()); menu.appendChild(b);

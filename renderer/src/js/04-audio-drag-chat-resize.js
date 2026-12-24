@@ -715,7 +715,9 @@
         window.__deck25.adaptiveDrawer('chat');
         return;
       }
-      setChatVisible(!chatVisible);
+      const nextVis = !chatVisible;
+      setChatVisible(nextVis);
+      if (nextVis && typeof window.__deckChatExpand === 'function') window.__deckChatExpand();
     });
   }
   try { const m = localStorage.getItem('deck_chat_mode'); if (m === 'overlay' || m === 'side') chatMode = m; } catch (e) { if (typeof deckWarn === 'function') deckWarn('04-audio-drag-chat-resize:598', e); }

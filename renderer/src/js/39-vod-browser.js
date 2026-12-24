@@ -1092,7 +1092,26 @@
     const scope = deckVB.platform === 'all' ? vbPlatScope() : '';
     const add = (platform, channel, label, from) => {
       if (scope && platform !== scope) return;
-      if (!channel || picks.some(p => p.platform === platform && p.channel.toLowerCase() === String(channel).toLowerCase())) return;
+      const chKey = String(channel || '').trim().toLowerCase();
+      if (!chKey) return;
+      const normLbl = String(label || '').trim().toLowerCase().replace(/^@/, '');
+      const existingIdx = picks.findIndex(p => {
+        if (p.platform !== platform) return false;
+        if (p.channel.toLowerCase() === chKey) return true;
+        if (normLbl && String(p.label || '').trim().toLowerCase().replace(/^@/, '') === normLbl) return true;
+        return false;
+      });
+      if (existingIdx >= 0) {
+        // Prefer UC... channel ID over handle/legacy slug for YouTube duplicates,
+        // and prefer explicit favorite entries over history entries.
+        const prev = picks[existingIdx];
+        const prevIsUc = platform === 'youtube' && /^UC[\w-]{20,}$/.test(prev.channel);
+        const nextIsUc = platform === 'youtube' && /^UC[\w-]{20,}$/.test(String(channel));
+        if ((nextIsUc && !prevIsUc) || (from === 'favorite' && prev.from !== 'favorite')) {
+          picks[existingIdx] = { platform, channel: String(channel), label: label || prev.label, from };
+        }
+        return;
+      }
       picks.push({ platform, channel: String(channel), label, from });
     };
     try {
@@ -1843,6 +1862,10 @@
   async function deckVodBrowserOpenV3(opts) {
     try {
       vbBuild();
+      try {
+        const ae = document.activeElement;
+        if (ae && ae !== document.body && !deckVB.el.contains(ae) && typeof ae.blur === 'function') ae.blur();
+      } catch (_) {}
       deckVB.el.classList.add('open');
       deckVB.el.style.zIndex = '420';
       let ch = null;

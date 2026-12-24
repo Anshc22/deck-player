@@ -32,15 +32,26 @@
     for(const details of el.querySelectorAll('#deckVodFilters,#deckVodSearchFilters,#deckVodSearchScope')){const body=details.querySelector('.deck-controls-body');details.replaceWith(...body.children);}
     const search=el.querySelector('.vb-search'),filters=el.querySelector('.vb-filters');
     const channels=document.createElement('details');channels.className='vb-channel-picker';
-    channels.open=!!deckVB.channelsOpen;
+    channels.open=false;
     channels.addEventListener('toggle',()=>{deckVB.channelsOpen=channels.open;vbSavePrefs();});
     const summary=document.createElement('summary');summary.textContent='Channels';channels.append(summary);el.querySelector('.vb-picks').before(channels);channels.append(el.querySelector('.vb-picks'));
     search.after(filters);
     filters.querySelector('.vb-range option[value=all]').defaultSelected=true;
     const group=deckControlsGroup(filters,'deckVodFilters','Filters',[...filters.children].filter(node=>!node.matches('.vb-filter')&&!node.querySelector('.vb-sort')));
-    group.open=!!deckVB.filtersOpen;
+    group.open=false;
     group.addEventListener('toggle',()=>{deckVB.filtersOpen=group.open;vbSavePrefs();});
-    const reset=document.createElement('button');reset.type='button';reset.className='vb-unified-reset';reset.title='Reset all VOD filters';reset.setAttribute('aria-label',reset.title);reset.innerHTML=deckIcon('refresh');
+    const reset=document.createElement('button');reset.type='button';reset.className='vb-unified-reset';reset.dataset.keepActionLabel='';reset.title='Reset all VOD filters';reset.setAttribute('aria-label',reset.title);reset.textContent='Reset';
+    const updateSummaryLabels=()=>{
+      try {
+        const activeFilters=[deckVB.range&&deckVB.range!=='all', deckVB.durFilter&&deckVB.durFilter!=='all', Number(deckVB.viewsMin)>0, !!deckVB.favOnly, !!vbHideWatched(), !!deckVB.onlyNew, !!VB3.quick, !!VB3.mode].filter(Boolean).length;
+        const fSum=group.querySelector(':scope > summary');
+        if(fSum) fSum.textContent=activeFilters ? 'Filters ('+activeFilters+' active)' : 'Filters';
+        const selCount=vbSelList().length;
+        const totalChans=el.querySelectorAll('.vb-pick:not(.vb-pick-all)').length;
+        summary.textContent=selCount ? 'Channels ('+selCount+' selected'+(totalChans?' of '+totalChans:'')+')' : (totalChans ? 'Channels ('+totalChans+')' : 'Channels');
+      } catch(_) {}
+    };
+    el._vbUpdateSummaries=updateSummaryLabels;
     filters.append(reset);reset.addEventListener('click',()=>{Object.assign(deckVB,{range:'all',customFrom:'',customTo:'',sort:'date',durFilter:'all',viewsMin:0,favOnly:false,hideWatched:false,onlyNew:false,quick:false,q:''});VB3.quick=false;VB3.mode=false;VB3.sel.clear();el.querySelector('.vb-filter').value='';vbUnifiedSync();vbSavePrefs();vbRender();vbResApply();filters.dispatchEvent(new Event('change'));});
     // Existing listeners commit values first; this listener mirrors them to
     // search and applies the same restrictions to channel-result video lists.
@@ -60,5 +71,6 @@
   const vbUnifiedOriginalBuild=vbBuild;vbBuild=function(){const value=vbUnifiedOriginalBuild.apply(this,arguments);vbUnifiedBuild();return value;};
   const vbUnifiedApply=vbResApply;vbResApply=function(){vbUnifiedSync();const value=vbUnifiedApply.apply(this,arguments);vbFilterChannels();if(deckVB.searchState&&deckVB.el){const count=vbDisplayedVideos().length;deckVB.el.querySelector('.vb-shuffle').hidden=count<2;}return value;};
   const vbUnifiedShow=vbResShow;vbResShow=function(on){const value=vbUnifiedShow.apply(this,arguments);deckVB.el?.classList.toggle('vb-search-active',!!on);return value;};
-  const vbUnifiedRender=vbRender;vbRender=function(){const value=vbUnifiedRender.apply(this,arguments);if(deckVB.el)deckVB.el.dataset.vbPlatform=deckVB.platform;return value;};
+  const vbUnifiedRender=vbRender;vbRender=function(){const value=vbUnifiedRender.apply(this,arguments);if(deckVB.el){deckVB.el.dataset.vbPlatform=deckVB.platform;if(typeof deckVB.el._vbUpdateSummaries==='function')deckVB.el._vbUpdateSummaries();}return value;};
+  const vbUnifiedPicks=vbPicks;vbPicks=function(){const value=vbUnifiedPicks.apply(this,arguments);if(deckVB.el&&typeof deckVB.el._vbUpdateSummaries==='function')deckVB.el._vbUpdateSummaries();return value;};
   Object.assign(window.__deck25,{vbFilterRefresh:()=>{vbRender();vbResApply();}});

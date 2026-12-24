@@ -136,6 +136,7 @@
       }
       deckPinnedSave(pins);
       deckPinPaint();
+      deckPinClusterSeparators();
       return true;
     } catch (e) { return false; }
   }
@@ -186,6 +187,29 @@
       });
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('147-pin-actions:133', e); }
   }
+  const DECK_PIN_CLUSTER = {
+    queueToggleBtn: 'panels', playQueueOpenBtn: 'panels', relatedBtn: 'panels', chatToggle: 'panels',
+    xFeedToggle: 'panels', redditFeedToggle: 'panels', blueskyFeedToggle: 'panels',
+    layoutToggle: 'layout', focusToggle: 'layout', theaterBtn: 'layout', miniToggle: 'layout', pinToggle: 'layout', fullscreenSlotBtn: 'layout', pipBtn: 'layout',
+    mixerToggle: 'media', syncToggle: 'media', recordSlotBtn: 'media', screenshotBtn: 'media', vodBrowserBtn: 'media', torrentBrowserBtn: 'media', songIdBtn: 'media',
+    historyBtn: 'tools', historySearchBtn: 'tools', settingsBtn: 'tools', updateBtn: 'tools', memoryBtn: 'tools', netHealthBtn: 'tools'
+  };
+  function deckPinClusterSeparators() {
+    try {
+      const bar = document.getElementById('pinnedBar');
+      if (!bar) return;
+      const btns = Array.from(bar.querySelectorAll(':scope > button[data-pin-for]'));
+      let prevCluster = '';
+      btns.forEach((b) => {
+        const hidden = b.hidden || b.classList.contains('pin-ovf') || b.style.display === 'none';
+        if (hidden) { b.classList.remove('hdr-group-gap'); return; }
+        const cluster = DECK_PIN_CLUSTER[b.dataset.pinFor] || 'other';
+        const needGap = !!prevCluster && cluster !== prevCluster;
+        b.classList.toggle('hdr-group-gap', needGap);
+        prevCluster = cluster;
+      });
+    } catch (_) {}
+  }
   function deckPinApplyAll() {
     try {
       deckPinned().forEach((p) => {
@@ -195,6 +219,7 @@
         } catch (e) { if (typeof deckWarn === 'function') deckWarn('147-pin-actions:141', e); }
       });
       deckPinPaint();
+      deckPinClusterSeparators();
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('147-pin-actions:144', e); }
   }
   // ——— Mixer / pin-on-top / bandwidth pill live in the menu by default ———

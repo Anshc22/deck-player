@@ -357,6 +357,12 @@
   .chat-grid .vod-chat-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   .chat-stack iframe { position: relative; flex: 1 1 0; min-height: 140px; width: 100%; border: 0; border-radius: 6px; }
   .chat-placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; font-size: var(--fs-13); line-height: 1.5; color: var(--text-dim); }
+  .chat-empty-card { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 240px; }
+  .chat-empty-card strong { font-size: var(--fs-13); font-weight: 600; color: var(--text); }
+  .chat-empty-card p { margin: 0; font-size: var(--fs-12); line-height: 1.45; color: var(--text-dim); }
+  .chat-empty-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
+  .chat-empty-btn { padding: 5px 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg-raised); color: var(--text); font: inherit; font-size: var(--fs-12); cursor: pointer; }
+  .chat-empty-btn:hover { border-color: var(--focus); color: var(--focus-ink, var(--focus)); }
   .chat-readonly-banner {
     position: absolute; bottom: 0; left: 0; right: 0; z-index: 2;
     background: color-mix(in srgb, var(--bg-raised) 92%, transparent); border-top: 1px solid var(--line);

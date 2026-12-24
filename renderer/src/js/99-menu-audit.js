@@ -25,11 +25,11 @@
   // "More commands" section, which only shows while searching the menu —
   // still pinnable, still in Ctrl+K, just not in the way.
   const MENU_PLAN = [
-    ['Playback', ['syncToggle', 'syncSeekBtn', 'resumeAllBtn', 'sleepBtn', 'audioOnlyToggle', 'mixerToggle', 'dvrBtn', 'videoMarkerAddBtn', 'videoMarkersBtn', 'songIdBtn', 'lfPrivBtn', 'shareTsBtn']],
-    ['Library', ['queueToggleBtn', 'playQueueOpenBtn', 'playlistsBtn', 'wlAddBtn', 'relatedBtn', 'smartFillBlockBtn', 'historyBtn', 'historySearchBtn', 'tgBtn', 'hlBtn', 'ytPlImportBtn', 'lfOffBtn', 'msBtn', 'tnBtn', 'trSearchBtn']],
-    ['Chat & live', ['xFeedBtn', 'chatAllToggle', 'detachChatBtn', 'dggBtn', 'mnBtn', 'ewBtn', 'lgBtn', 'hlHiBtn', 'evBtn', 'smartLiveBtn', 'queueLiveBtn', 'vodBrowserBtn']],
-    ['View & windows', ['fullscreenSlotBtn', 'theaterBtn', 'slotTheaterBtn', 'miniToggle', 'pinToggle', 'gridResetBtn', 'gridHandlesBtn', 'wdBtn', 'wallBtn', 'controlBtn']],
-    ['Discover', ['homeFeedBtn', 'catBtn', 'podBtn', 'lyrBtn', 'cbBtn', 'cdBtn', 'kcBtn', 'esBtn', 'dggBsBtn', 'podMemBtn']],
+    ['Playback', ['syncToggle', 'syncSeekBtn', 'resumeAllBtn', 'sleepBtn', 'audioOnlyToggle', 'mixerToggle', 'nowPlayingBtn', 'dvrBtn', 'videoMarkerAddBtn', 'videoMarkersBtn', 'songIdBtn', 'lfPrivBtn', 'shareTsBtn']],
+    ['Library', ['queueToggleBtn', 'playQueueOpenBtn', 'tvLibraryBtn', 'playlistsBtn', 'wlAddBtn', 'relatedBtn', 'smartFillBlockBtn', 'historyBtn', 'historySearchBtn', 'tgBtn', 'hlBtn', 'ytPlImportBtn', 'lfOffBtn', 'msBtn', 'tnBtn', 'trSearchBtn']],
+    ['Chat & live', ['xFeedToggle', 'chatAllToggle', 'detachChatBtn', 'dggBtn', 'mnBtn', 'ewBtn', 'lgBtn', 'hlHiBtn', 'evBtn', 'smartLiveBtn', 'queueLiveBtn']],
+    ['View & windows', ['fullscreenSlotBtn', 'theaterBtn', 'slotTheaterBtn', 'miniToggle', 'pinToggle', 'switchDisplayBtn', 'gridResetBtn', 'gridHandlesBtn', 'wdBtn', 'wallBtn', 'controlBtn']],
+    ['Discover', ['vodBrowserBtn', 'torrentBrowserBtn', 'homeFeedBtn', 'catBtn', 'podBtn', 'lyrBtn', 'cbBtn', 'cdBtn', 'kcBtn', 'esBtn', 'dggBsBtn', 'podMemBtn']],
     ['AI', ['localTranscriptsBtn', 'aiMenuRecap', 'aiMenuChapters', 'aiMenuTranscript', 'aiMenuSearch']],
     ['Recording & capture', ['recordSlotBtn', 'recAudioBtn', 'mtRecBtn', 'recSchedBtn', 'recMarkerBtn', 'recMarkersBtn', 'clipBufferBtn', 'clipSaveBtn', 'screenshotBtn', 'comBtn', 'lfDlBtn']],
     ['Picture-in-picture', ['pipBtn', 'pipChatBtn', 'pipAllBtn', 'pipFollowBtn', 'pipCloseBtn']],
@@ -408,7 +408,7 @@
       };
       const btns = [
         mk('aiMenuRecap', 'AI recap', 'Summarize the active video with seekable moments', () => { try { aiRecap(activeSlot); } catch (e) { if (typeof deckWarn === 'function') deckWarn('99-menu-audit:224', e); } }),
-        mk('aiMenuTranscript', 'Transcript…', 'Fetch or paste the transcript, search within', () => { try { transcriptOpen(activeSlot); } catch (e) { if (typeof deckWarn === 'function') deckWarn('99-menu-audit:225', e); } }),
+        mk('aiMenuTranscript', 'Active transcript…', 'Fetch or paste the active slot transcript, search within', () => { try { transcriptOpen(activeSlot); } catch (e) { if (typeof deckWarn === 'function') deckWarn('99-menu-audit:225', e); } }),
         mk('aiMenuChapters', 'AI chapters…', 'Generate fresh topic chapters, replacing earlier AI chapters', () => { try { aiChapters(activeSlot); } catch (e) { if (typeof deckWarn === 'function') deckWarn('99-menu-audit:226', e); } }),
         mk('aiMenuSearch', 'AI smart search…', 'Describe what to watch; AI ranks your library', () => { try { aiSmartSearch(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('99-menu-audit:227', e); } }),
         mk('aiMenuSetup', 'AI setup…', 'Key, endpoint, model (Settings → AI)', () => { try { aiOpenSettings(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('99-menu-audit:228', e); } })

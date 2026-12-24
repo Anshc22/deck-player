@@ -430,16 +430,16 @@
     <div class="row">
       <label for="aiProvider">Provider <small class="set-hint" id="aiProviderHint"></small></label>
       <select id="aiProvider"></select>
-      <span class="set-actions"><button type="button" class="pin-btn" id="aiGetKey">Get a key</button></span>
+      <span class="set-actions"><button type="button" class="pin-btn" id="aiGetKey" data-keep-action-label="">Get a key</button></span>
     </div>
     <div class="row set-info">
       <label>Saved keys <small class="set-hint" id="aiCliStatus"></small></label>
       <span class="set-hint" id="aiSavedKeys">None yet</span>
-      <span class="set-actions"><button type="button" class="pin-btn" id="aiImportCli" title="Imports the API keys stored by the OpenCode CLI on this machine: OpenCode Go, OpenCode Zen, OpenRouter and any other provider it knows.">Import from OpenCode CLI</button></span>
+      <span class="set-actions"><button type="button" class="pin-btn" id="aiImportCli" data-keep-action-label="" title="Imports the API keys stored by the OpenCode CLI on this machine: OpenCode Go, OpenCode Zen, OpenRouter and any other provider it knows.">Import from CLI</button></span>
     </div>
-    <div class="row"><label for="aiKey">API key <small class="set-hint">For the provider above. Stored only on this machine.</small></label><input type="password" id="aiKey" placeholder="Paste key" autocomplete="off"><span class="set-actions"><button type="button" class="pin-btn" id="aiKeyShow" aria-pressed="false">Show</button><button type="button" class="pin-btn" id="aiKeyClear">Remove</button></span></div>
+    <div class="row"><label for="aiKey">API key <small class="set-hint">For the provider above. Stored only on this machine.</small></label><input type="password" id="aiKey" placeholder="Paste key" autocomplete="off"><span class="set-actions"><button type="button" class="pin-btn" id="aiKeyShow" data-keep-action-label="" aria-pressed="false">Show</button><button type="button" class="pin-btn" id="aiKeyClear" data-keep-action-label="">Remove</button></span></div>
     <div class="row"><label for="aiBase">Endpoint base URL</label><input type="text" id="aiBase" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false"></div>
-    <div class="row"><label for="aiModel">Model <small class="set-hint" id="aiTestStatus" role="status" aria-live="polite"></small></label><select id="aiModel"></select><span class="set-actions"><button type="button" class="pin-btn" id="aiModelsRefresh">Refresh models</button><button type="button" class="pin-btn" id="aiTest">Test</button></span></div>
+    <div class="row"><label for="aiModel">Model <small class="set-hint" id="aiTestStatus" role="status" aria-live="polite"></small></label><select id="aiModel"></select><span class="set-actions"><button type="button" class="pin-btn" id="aiModelsRefresh" data-keep-action-label="">Refresh</button><button type="button" class="pin-btn" id="aiTest" data-keep-action-label="">Test</button></span></div>
     <div class="row"><label for="aiReason">Reasoning effort <small class="set-hint" id="aiReasonHint">For reasoning models. Auto keeps the model default.</small></label><select id="aiReason"><option value="">Auto (model default)</option><option value="none">None</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option></select></div>
     <div class="row"><label for="setAiAutoChap">Auto-create AI chapters <small class="set-hint">When YouTube has none. Needs the key and model above.</small></label><input type="checkbox" id="setAiAutoChap"></div>
     <div class="row"><label for="setAiChapMinMode">Preferred AI chapter length <small class="set-hint" id="setAiChapMinHint">Topic shifts only keeps every topic as its own chapter. A share or a fixed length groups closely related topics into chapters about that long; a real topic change still starts a new one.</small></label><select id="setAiChapMinMode"><option value="topics">Topic shifts only</option><option value="percent">Share of the video</option><option value="minutes">Minutes</option></select><span class="set-actions"><label class="set-inline" id="setAiChapMinPctWrap" hidden><input type="number" id="setAiChapMinPct" min="1" max="50" step="1" value="15" aria-label="Preferred chapter length as a percent of the video"> %</label><label class="set-inline" id="setAiChapMinMinsWrap" hidden><input type="number" id="setAiChapMinMins" min="0.5" max="60" step="0.5" value="3" aria-label="Preferred chapter length in minutes"> min</label></span></div>
@@ -524,15 +524,15 @@
     <p class="hint">Beta includes pre-releases. The repo powers the update feed and changelog when the build isn't already pointed at one.</p>
     <div class="row set-info">
       <span class="hint">What changed, and what Deck logged.</span>
-      <span class="set-actions"><button type="button" class="pin-btn" id="changelogBtn">Changelog</button><button type="button" class="pin-btn" id="logViewerBtn">View logs</button></span>
+      <span class="set-actions"><button type="button" class="pin-btn" id="changelogBtn" data-keep-action-label="">Changelog</button><button type="button" class="pin-btn" id="logViewerBtn" data-keep-action-label="">View logs</button></span>
     </div>
-    <div class="row set-info"><span class="hint">Video players (hls.js / dash.js): auto-update weekly in the background.</span><span class="set-actions"><button type="button" class="pin-btn" id="playerCheckBtn">Check &amp; update…</button></span></div>
+    <div class="row set-info"><span class="hint">Video players (hls.js / dash.js): auto-update weekly in the background.</span><span class="set-actions"><button type="button" class="pin-btn" id="playerCheckBtn" data-keep-action-label="">Check &amp; update…</button></span></div>
     <div class="row"><label for="setPlayerAuto">Auto-update player versions <small class="set-hint">Weekly in the background — no manual downloads needed.</small></label><input type="checkbox" id="setPlayerAuto" checked></div>
 
     <div class="settings-section">Backups</div>
     <div class="row set-info">
       <span class="hint">Backups hold favorites, presets, Media library, notes, resume positions and shortcuts.</span>
-      <span class="set-actions"><button type="button" class="pin-btn" id="backupImportBtn">Import backup…</button><button type="button" class="pin-btn" id="backupExportBtn">Export backup (JSON)</button></span>
+      <span class="set-actions"><button type="button" class="pin-btn" id="backupImportBtn" data-keep-action-label="">Import backup…</button><button type="button" class="pin-btn" id="backupExportBtn" data-keep-action-label="">Export backup (JSON)</button></span>
       <input type="file" id="backupFileInput" accept="application/json,.json" style="display:none">
     </div>
     <div class="row"><label for="setBackupLite">Privacy-lite backups <small class="set-hint">Exports exclude watch history, resume progress, the media library and local file paths.</small></label><input type="checkbox" id="setBackupLite"></div>

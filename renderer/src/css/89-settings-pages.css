@@ -11,17 +11,20 @@
 #settingsModal .set-section-select { display: none; }
 #settingsModal.settings-pages .set-shell { width: min(1120px, 100%); }
 #settingsModal.settings-pages .set-nav { flex-basis: 268px; }
+#settingsModal.settings-pages .set-nav-group { font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint, var(--text-dim)); padding: 12px 10px 4px; margin-top: 2px; user-select: none; }
+#settingsModal.settings-pages .set-nav-title + .set-section-select + .set-nav-group { padding-top: 4px; margin-top: 0; }
 #settingsModal.settings-pages .settings-section:focus { outline-offset: 4px; }
 #settingsModal.settings-pages .set-shell:is([data-du-width=narrow],[data-du-width=tiny]) { flex-direction: column; }
 #settingsModal.settings-pages .set-shell:is([data-du-width=narrow],[data-du-width=tiny]) > .set-nav { display:flex; flex:0 0 auto; padding:12px; border-right:0; border-bottom:1px solid var(--line); }
 #settingsModal.settings-pages .set-shell:is([data-du-width=narrow],[data-du-width=tiny]) .set-nav-item,
+#settingsModal.settings-pages .set-shell:is([data-du-width=narrow],[data-du-width=tiny]) .set-nav-group,
 #settingsModal.settings-pages .set-shell:is([data-du-width=narrow],[data-du-width=tiny]) .set-nav-title { display:none; }
 #settingsModal.settings-pages .set-shell:is([data-du-width=narrow],[data-du-width=tiny]) .set-section-select { display:block; width:calc(100% - 38px); min-height:36px; }
 #settingsModal.settings-pages .set-shell:is([data-du-width=narrow],[data-du-width=tiny]) > .modal { height:auto; min-height:0; }
 @media(max-width: 760px) {
   #settingsModal.settings-pages .set-shell { flex-direction: column; }
   #settingsModal.settings-pages .set-shell > .set-nav { display: flex; flex: 0 0 auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 12px; }
-  #settingsModal.settings-pages .set-nav .set-nav-item, #settingsModal.settings-pages .set-nav-title { display: none; }
+  #settingsModal.settings-pages .set-nav .set-nav-item, #settingsModal.settings-pages .set-nav .set-nav-group, #settingsModal.settings-pages .set-nav-title { display: none; }
   #settingsModal.settings-pages .set-section-select { display: block; width: calc(100% - 38px); min-height: 36px; }
   #settingsModal.settings-pages .set-shell > .modal { height: auto; min-height: 0; }
   #settingsModal.settings-pages .set-shell > .modal > h2 { display: none; }

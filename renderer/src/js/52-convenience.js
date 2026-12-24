@@ -179,23 +179,50 @@
 
   // ——— Empty slots: inline URL bar + one-click actions ———
   emptyHtml = function(n) {
+    const isClean = (!Array.isArray(ytQueue) || !ytQueue.length) && (!Array.isArray(favorites) || !favorites.length);
+    const onboard = n === 0 && isClean
+      ? '<div class="dk-onboard" data-onboard="1">' +
+          '<button type="button" class="dk-onboard-btn" data-onboard-act="sync">' + deckIcon('sync') + '<span>Restore via Cloud Sync</span></button>' +
+          '<button type="button" class="dk-onboard-btn" data-onboard-act="accounts">' + deckIcon('user') + '<span>Sign in to accounts</span></button>' +
+          '<button type="button" class="dk-onboard-btn" data-onboard-act="folder">' + deckIcon('folder') + '<span>Add local folder</span></button>' +
+        '</div>'
+      : '';
     return '<div class="screen-empty dk-empty" data-slot="' + n + '"><p>Slot ' + (n + 1) + ' is empty</p>' +
       '<form class="dk-empty-url" data-slot="' + n + '" autocomplete="off">' +
         '<input type="text" class="dk-empty-input" placeholder="Paste YouTube/Twitch/Kick/web URL…" aria-label="Paste a video, channel or website link for Slot ' + (n + 1) + '" spellcheck="false">' +
         '<button type="submit" class="dk-empty-go" data-no-action-icon title="Open link in Slot ' + (n + 1) + '">Open</button>' +
       '</form>' +
       '<div class="dk-empty-acts">' +
-        '<button type="button" data-act="website" data-slot="' + n + '" title="Open integrated browser" data-tip="Open integrated browser">' + deckIcon('globe') + '<span>Open browser</span></button>' +
-        '<button type="button" data-act="paste" data-slot="' + n + '" title="Paste link from clipboard" data-tip="Paste link from clipboard">' + deckIcon('copy') + '<span>Paste link</span></button>' +
-        '<button type="button" data-act="recent" data-slot="' + n + '" title="Recent &amp; favorites" data-tip="Recent &amp; favorites">' + deckIcon('clock') + '<span>Recent &amp; favorites</span></button>' +
-        '<button type="button" data-act="live" data-slot="' + n + '" title="Browse live by category" data-tip="Browse live by category">' + deckIcon('live') + '<span>Browse live</span></button>' +
-        '<button type="button" data-act="find" data-slot="' + n + '" title="Find a channel" data-tip="Find a channel">' + deckIcon('search') + '<span>Find a channel</span></button>' +
-      '</div><p class="hint">…or drop a link, favorite or queue item here' + (() => {
+        '<button type="button" data-act="website" data-slot="' + n + '" data-keep-action-label="" title="Open integrated browser" data-tip="Open integrated browser">' + deckIcon('globe') + '<span>Web</span></button>' +
+        '<button type="button" data-act="paste" data-slot="' + n + '" data-keep-action-label="" title="Paste link from clipboard" data-tip="Paste link from clipboard">' + deckIcon('copy') + '<span>Paste</span></button>' +
+        '<button type="button" data-act="recent" data-slot="' + n + '" data-keep-action-label="" title="Recent &amp; favorites" data-tip="Recent &amp; favorites">' + deckIcon('clock') + '<span>Recent</span></button>' +
+        '<button type="button" data-act="live" data-slot="' + n + '" data-keep-action-label="" title="Browse live by category" data-tip="Browse live by category">' + deckIcon('live') + '<span>Live</span></button>' +
+        '<button type="button" data-act="find" data-slot="' + n + '" data-keep-action-label="" title="Find a channel" data-tip="Find a channel">' + deckIcon('search') + '<span>Channels</span></button>' +
+      '</div>' + onboard + '<p class="hint">…or drop a link, favorite or queue item here' + (() => {
         const scId = 'focus-slot-' + (n + 1);
         const k = typeof deckShortcutKey === 'function' ? deckShortcutKey(scId) : (n < 9 ? ('Alt+' + (n + 1)) : '');
         return '<span class="se-key" data-sc-wrap="' + scId + '"' + (k ? '' : ' hidden') + '>Focus slot <kbd data-sc-kbd="' + scId + '">' + (k ? k.replace(/\+/g, ' ') : '') + '</kbd></span>';
       })() + '</p></div>';
   };
+  if (playersEl && !playersEl._dkOnboardBound) {
+    playersEl._dkOnboardBound = true;
+    playersEl.addEventListener('click', (e) => {
+      const b = e.target && e.target.closest ? e.target.closest('[data-onboard-act]') : null;
+      if (!b) return;
+      e.preventDefault(); e.stopPropagation();
+      const act = b.getAttribute('data-onboard-act');
+      if (act === 'sync' || act === 'accounts') {
+        document.getElementById('settingsBtn')?.click();
+        setTimeout(() => {
+          const target = act === 'sync' ? /Backups/i : /Accounts/i;
+          const nav = [...document.querySelectorAll('#settingsModal .set-nav-item')].find(el => target.test(el.textContent || ''));
+          if (nav) nav.click();
+        }, 120);
+      } else if (act === 'folder') {
+        document.getElementById('localFolderBtn')?.click() || document.getElementById('settingsBtn')?.click();
+      }
+    }, true);
+  }
   if (playersEl && !playersEl._dkEmptyUrlBound) {
     playersEl._dkEmptyUrlBound = true;
     playersEl.addEventListener('submit', (e) => {

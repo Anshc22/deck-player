@@ -243,7 +243,7 @@
       const ni = current ? ytQueue.indexOf(current) : -1;
       ytQueueIndex = ni >= 0 ? ni : (ytQueue.length ? Math.max(0, Math.min(ytQueueIndex - removedBefore, ytQueue.length - 1)) : -1);
       saveQueue(); renderQueue();
-      errorLine.textContent = 'Removed ' + n + ' watched video' + (n === 1 ? '' : 's') + ' from the Media queue.';
+      errorLine.textContent = 'Removed ' + n + ' watched video' + (n === 1 ? '' : 's') + ' from the Media library.';
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('74-pack4:204', e); }
     finally { qAutoSweep._busy = false; }
     return n;

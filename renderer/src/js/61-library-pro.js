@@ -174,7 +174,41 @@
     bd.querySelector('#tgClose').addEventListener('click', () => { bd.remove(); tagPaint(); });
     return bd;
   }
-  try { const ls = document.getElementById('librarySearch'); if (ls) { ls.placeholder = 'Search… try #music  -#vod  live:live  dur:>1h'; ls.addEventListener('input', () => setTimeout(tagPaint, 0)); } } catch (e) { if (typeof deckWarn === 'function') deckWarn('61-library-pro:177', e); }
+  try {
+    const ls = document.getElementById('librarySearch');
+    if (ls) {
+      ls.placeholder = 'Search favorites, playlists, watch later…';
+      ls.addEventListener('input', () => { setTimeout(tagPaint, 0); libQuickChipSync(); });
+    }
+    const qChips = document.getElementById('libQuickChips');
+    function libQuickChipSync() {
+      if (!qChips || !ls) return;
+      const cur = String(ls.value || '').trim().toLowerCase();
+      qChips.querySelectorAll('[data-lib-chip]').forEach((b) => {
+        const tok = String(b.getAttribute('data-lib-chip') || '').toLowerCase();
+        const on = !!tok && cur.split(/\s+/).includes(tok);
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+    }
+    if (qChips && ls && !qChips._wired) {
+      qChips._wired = true;
+      qChips.addEventListener('click', (e) => {
+        const b = e.target && e.target.closest ? e.target.closest('[data-lib-chip]') : null;
+        if (!b) return;
+        const tok = String(b.getAttribute('data-lib-chip') || '').trim();
+        if (!tok) return;
+        const parts = String(ls.value || '').trim().split(/\s+/).filter(Boolean);
+        const idx = parts.findIndex(p => p.toLowerCase() === tok.toLowerCase());
+        if (idx >= 0) parts.splice(idx, 1);
+        else parts.push(tok);
+        ls.value = parts.join(' ');
+        ls.dispatchEvent(new Event('input', { bubbles: true }));
+        libQuickChipSync();
+      });
+      libQuickChipSync();
+    }
+  } catch (e) { if (typeof deckWarn === 'function') deckWarn('61-library-pro:177', e); }
   setTimeout(tagPaint, 500);
 
   // ═══ Library health ═══

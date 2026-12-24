@@ -6,8 +6,8 @@
     if (!libraryEl) return;
     libraryEl.classList.toggle('collapsed', libraryCollapsed);
     if (libraryToggle) {
-      libraryToggle.textContent = libraryCollapsed ? 'Show library' : 'Hide library';
-      libraryToggle.title = libraryCollapsed ? 'Show the library panel' : 'Hide the library panel';
+      libraryToggle.textContent = libraryCollapsed ? 'Show drawer' : 'Hide drawer';
+      libraryToggle.title = libraryCollapsed ? 'Show the saved collections drawer' : 'Hide the saved collections drawer';
       libraryToggle.setAttribute('aria-expanded', String(!libraryCollapsed));
     }
   }
@@ -18,6 +18,11 @@
       applyLibraryCollapse();
       if (window.deck && window.deck.setSettings) window.deck.setSettings({ libraryCollapsed });
       appSettings.libraryCollapsed = libraryCollapsed;
+      if (!libraryCollapsed && libraryEl && typeof libraryEl.scrollIntoView === 'function') {
+        requestAnimationFrame(() => {
+          try { libraryEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+        });
+      }
     });
   }
 

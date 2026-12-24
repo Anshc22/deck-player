@@ -168,15 +168,16 @@
   html.theme-day .chip .new-uploads, html.theme-paper .chip .new-uploads, html.theme-day .fav-new-count, html.theme-paper .fav-new-count { color: #0b5f8a; }
 
   /* ——— Media card tooltip (videos / channels) ——— */
-  .deck-float-tip.media-tip { width: 300px; padding: 8px 10px 9px; text-align: left; line-height: 1.35; white-space: normal; }
-  .media-tip .mt-thumb { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; margin-bottom: 7px; background: #000; }
+  .deck-float-tip.media-tip { width: 300px; max-height: min(460px, calc(100vh - 24px)) !important; padding: 8px 10px 9px; text-align: left; line-height: 1.35; white-space: normal; }
+  .media-tip .mt-thumb { display: block; width: 100%; max-height: 180px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; margin-bottom: 7px; background: #000; }
+  .media-tip .ryd-wrap.mt-thumbwrap:not(:has(img)) { display: none; }
   .media-tip .mt-title { font-weight: 600; font-size: var(--fs-13); color: var(--text); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .media-tip .mt-chan { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: var(--fs-12_5); color: var(--text); }
   .media-tip .mt-chan span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .media-tip .mt-chan em { font-style: normal; margin-left: auto; font-size: var(--fs-11); color: var(--text-dim); }
   .media-tip .mt-chan-big { font-size: var(--fs-13); font-weight: 600; margin-top: 0; }
-  .media-tip .mt-av { width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; object-fit: cover; }
-  .media-tip .mt-chan-big .mt-av { width: 26px; height: 26px; }
+  .media-tip .mt-av, .media-tip .mt-chan img, .media-tip .mt-chan .avatar { width: 18px !important; height: 18px !important; max-width: 18px; max-height: 18px; border-radius: 50%; flex-shrink: 0; object-fit: cover; }
+  .media-tip .mt-chan-big .mt-av, .media-tip .mt-chan-big img, .media-tip .mt-chan-big .avatar { width: 26px !important; height: 26px !important; max-width: 26px; max-height: 26px; }
   .media-tip .mt-line { margin-top: 4px; font-size: var(--fs-12); color: var(--text-dim); }
   .media-tip .mt-live { color: var(--tally-ink, var(--tally)); }
   .media-tip .mt-new { color: #7cc4ff; }

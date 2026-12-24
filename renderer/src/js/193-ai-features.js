@@ -498,7 +498,8 @@
   function deckAiDigestReference(ref,platform){
     const el=hsEl('span','hs-digest-ref'),icon=hsEl('span','hs-digest-icon');
     try{icon.innerHTML=platform?deckPlatSvg(platform):ref.url?deckAvatarTag(ref.url,20):deckPlatSvg(ref.plat);} catch (_e) { deckDebugCatch('193-ai-features', _e); }
-    icon.setAttribute('aria-hidden','true');el.append(icon,document.createTextNode(platform?(HS_PLAT[platform]||platform):ref.name));return el;
+    const refLabel = platform ? (HS_PLAT[platform]||platform) : (ref.plat === 'local' && typeof deckCleanLocalTitle === 'function' ? deckCleanLocalTitle(ref.name) : ref.name);
+    icon.setAttribute('aria-hidden','true');el.append(icon,document.createTextNode(refLabel));return el;
   }
   function deckAiDigestRich(text,refs){
     const fragment=document.createDocumentFragment(),known=[...(refs?.channels||[]).map(ref=>({name:ref.name,ref})),...Object.entries(HS_PLAT).map(([platform,name])=>({name,platform}))].filter(x=>x.name?.length>=3).sort((a,b)=>b.name.length-a.name.length);
@@ -525,7 +526,7 @@
           // Same topic rules as the lists: chosen depth, no placeholder or episode levels, removed groupings skipped.
           const tree=hsAiTree(valid,g=>{const raw=g.path?.length?g.path.slice():[g.title];if(raw.at(-1)!==g.title)raw.push(g.title);const path=hsTopicClean(raw);return path.length?path:[g.title];});
           const paint=(node,parent)=>{const ids=new Set(node.items.flatMap(g=>g.streamIds||[])),detail=hsEl('details','hs-digest-group');detail.dataset.digest=JSON.stringify(node.path);detail.open=HSTAT.digestOpen.has(detail.dataset.digest);detail.addEventListener('toggle',()=>{if(!detail.isConnected)return;if(detail.open)HSTAT.digestOpen.add(detail.dataset.digest);else HSTAT.digestOpen.delete(detail.dataset.digest);});detail.append(hsEl('summary','',node.label+' · '+ids.size));
-            const direct=new Set(node.direct.flatMap(g=>g.streamIds||[]));for(const id of direct){const row=refs.streams.find(s=>s.id===id);if(!row)continue;const item=hsEl('div','hs-digest-recording'),title=hsEl('span','',row.title);if(row.url)item.append(hsChannelMedia({url:row.url,plat:row.plat,streams:new Map()}));item.append(title,hsEl('small','',hsTime(row.ms)));if(row.url)item.append(hsPlayButton(row.url));detail.append(item);}node.children.forEach(child=>paint(child,detail));parent.append(detail);};
+            const direct=new Set(node.direct.flatMap(g=>g.streamIds||[]));for(const id of direct){const row=refs.streams.find(s=>s.id===id);if(!row)continue;const cleanRecTitle=(row.plat==='local'&&typeof deckCleanLocalTitle==='function')?deckCleanLocalTitle(row.title):row.title;const item=hsEl('div','hs-digest-recording'),title=hsEl('span','',cleanRecTitle);if(row.url)item.append(hsChannelMedia({url:row.url,plat:row.plat,streams:new Map()}));item.append(title,hsEl('small','',hsTime(row.ms)));if(row.url)item.append(hsPlayButton(row.url));detail.append(item);}node.children.forEach(child=>paint(child,detail));parent.append(detail);};
           tree.children.forEach(node=>paint(node,groups));sec.append(groups);
         }
       }else{

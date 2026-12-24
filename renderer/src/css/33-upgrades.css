@@ -59,8 +59,9 @@
   .chat-panel:has(> .chat-body > .chat-placeholder:only-child) > .chat-filter-row,
   .chat-panel:has(> .chat-body > .chat-placeholder:only-child) > .chat-rate-graph { display: none !important; }
 
-  /* ——— Toasts never sit on a dialog's Save / Cancel (bottom-right): bottom-left while one is open ——— */
-  body.dk-modal-open #deckToasts { right: auto !important; left: 16px; }
+  /* ——— Toasts stay bottom-right and lift above modal footers (never cover Settings nav or Save) ——— */
+  body.dk-modal-open #deckToasts,
+  body:has(.modal-backdrop.open, #settingsModal.open) #deckToasts { right: 16px !important; left: auto !important; bottom: 76px !important; }
 
   /* ——— Quality badge follows video chrome visibility (hides on cursor idle) ——— */
   .screen-frame:is(.chrome-visible, .fs-pinned) > .slot-codec { opacity: 1; }

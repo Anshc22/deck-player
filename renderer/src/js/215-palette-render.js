@@ -23,12 +23,23 @@
   }
   function deckPaletteCommit(raw, previous, oldScroll = 0) {
     const query = String(raw || ''), parsed = /^https?:|^slot:|^=/i.test(query.trim()) ? { scope: 'all', q: query } : gsParse(query), seen = new Set();
-    paletteItems = paletteItems.filter(it => {
-      if (!it || typeof it.run !== 'function' || !it.label) return false;
-      if (parsed.scope !== 'all' && gsSec(it) !== parsed.scope) return false;
-      const key = palIdentity(it); if (seen.has(key)) return false; seen.add(key); return true;
-    }).slice(0, DECK_PAL_MAX);
-    if (!query.trim() && typeof deckActionsSortAz === 'function' && deckActionsSortAz()) {
+    const validAll = [];
+    const tabCounts = { all: 0 };
+    const seenAll = new Set();
+    paletteItems.forEach(it => {
+      if (!it || typeof it.run !== 'function' || !it.label) return;
+      const key = palIdentity(it); if (seenAll.has(key)) return; seenAll.add(key);
+      const sec = gsSec(it);
+      tabCounts.all++;
+      (tabCounts[sec] ||= []).push(it);
+      if (parsed.scope === 'all' || sec === parsed.scope) validAll.push(it);
+    });
+    paletteItems = validAll.slice(0, DECK_PAL_MAX);
+    const wantsSlash = /^\s*\//.test(query);
+    if (!wantsSlash) {
+      // Keep raw /slash URL commands below regular actions unless the user types "/".
+      const isSlash = (it) => /^\s*\//.test(String((it && it.label) || ''));
+      const sortAz = !query.trim() && typeof deckActionsSortAz === 'function' && deckActionsSortAz();
       const azKey = (it) => String((it && it.label) || '').replace(/^[^A-Za-z0-9]+/, '').trim();
       const buckets = new Map();
       paletteItems.forEach((it) => {
@@ -38,8 +49,14 @@
       });
       const sorted = [];
       buckets.forEach((arr) => {
-        arr.sort((a, b) => azKey(a).localeCompare(azKey(b), undefined, { sensitivity: 'base' }));
-        arr.forEach((it) => sorted.push(it));
+        const regular = arr.filter(it => !isSlash(it));
+        const slashes = arr.filter(isSlash);
+        if (sortAz) {
+          regular.sort((a, b) => azKey(a).localeCompare(azKey(b), undefined, { sensitivity: 'base' }));
+          slashes.sort((a, b) => azKey(a).localeCompare(azKey(b), undefined, { sensitivity: 'base' }));
+        }
+        regular.forEach(it => sorted.push(it));
+        slashes.forEach(it => sorted.push(it));
       });
       paletteItems = sorted;
     }
@@ -90,7 +107,7 @@
     }
     deckPalRowIcons(fragment);
     paletteList.replaceChildren(fragment);
-    gsChips(sections, parsed.scope);
+    gsChips(tabCounts, parsed.scope);
     paletteInput.setAttribute('aria-expanded', 'true');
     paletteList.setAttribute('aria-busy', 'false');
     if (paletteItems.length) deckPalSetActive(paletteIndex, true); else paletteInput.removeAttribute('aria-activedescendant');

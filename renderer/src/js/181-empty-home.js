@@ -19,7 +19,9 @@
   function homeName(url, label) {
     let n = String(label || '').trim();
     if (!n || /^https?:/i.test(n)) { try { if (typeof deckFriendlyLabel === 'function') n = deckFriendlyLabel(url, label || url); } catch (e) { if (typeof deckWarn === 'function') deckWarn('181-empty-home:14', e); } }
-    return String(n || url).replace(/^(LIVE|YouTube|Twitch|Kick)\s*·\s*/i, '').replace(/^(YouTube|Twitch|Kick)\s*·\s*/i, '');
+    let out = String(n || url).replace(/^(LIVE|YouTube|Twitch|Kick)\s*·\s*/i, '').replace(/^(YouTube|Twitch|Kick)\s*·\s*/i, '');
+    try { if (typeof deckCleanLocalTitle === 'function') out = deckCleanLocalTitle(out); } catch (_) {}
+    return out;
   }
   function homeThumb(url) {
     try { const t = deckLiveThumb(url); if (t) return t; } catch (e) { if (typeof deckWarn === 'function') deckWarn('181-empty-home:18', e); }
@@ -419,28 +421,33 @@
     if (key === 'next') return homeUpNextMore();
     return Promise.resolve(0);
   }
-  function homeCard(it) {
+  function homeCard(it, idx) {
     const plat = (() => { try { return deckPlatOf(it.url); } catch (e) { return ''; } })();
     const sub = it.live
       ? (it.viewers != null ? deckCompactViewers(it.viewers) + ' watching' : 'Live now') + (it.game ? ' · ' + it.game : '')
       : it.pct != null ? it.pct + '% · ' + fmtTime(it.left) + ' left' : '';
     const hasImg = !!(it.thumb || it.avatar);
+    const loadMode = idx < 6 ? 'eager' : 'lazy';
+    const factsHtml = !it.live ? deckVideoFactsHtml(it.url, it.dur) : '';
+    const titleTrim = String(it.title || '').trim();
+    const dupChan = !it.live && titleTrim && factsHtml && factsHtml.toLowerCase().includes(titleTrim.toLowerCase());
+    const showTitle = titleTrim && !dupChan;
     return '<button type="button" class="dk-home-card" data-url="' + escHtml(it.url) + '" data-tip-url="' + escHtml(it.url) + '" data-drag-url="' + escHtml(it.url) + '" draggable="true">' +
-      '<span class="dk-home-th' + (hasImg ? '' : ' thumb-ready') + '">' + (it.thumb ? '<img alt="" loading="lazy" decoding="async" src="' + escHtml(it.thumb) + '">' : (it.avatar ? '<img class="av" alt="" loading="lazy" decoding="async" src="' + escHtml(it.avatar) + '">' : (deckPlatSvg(plat) || deckIcon('play')))) +
+      '<span class="dk-home-th' + (hasImg ? '' : ' thumb-ready') + '">' + (it.thumb ? '<img alt="" loading="' + loadMode + '" decoding="async" src="' + escHtml(it.thumb) + '">' : (it.avatar ? '<img class="av" alt="" loading="' + loadMode + '" decoding="async" src="' + escHtml(it.avatar) + '">' : (deckPlatSvg(plat) || deckIcon('play')))) +
         (it.live ? '<span class="dk-home-live">LIVE</span>' : '') +
         (it.pct != null ? '<span class="dk-home-bar"><i style="width:' + Math.max(3, Math.min(100, it.pct)) + '%"></i></span>' : '') +
       '</span>' +
       '<span class="dk-home-txt"><b data-truncate>' + escHtml(it.name) + '</b>' +
-        (it.title ? '<em class="t" data-truncate>' + escHtml(it.title) + '</em>' : '') +
-        '<em class="s" data-truncate>' + (plat ? deckPlatSvg(plat) : '') + escHtml(sub) + '</em>' +
-        (!it.live ? deckVideoFactsHtml(it.url,it.dur) : '') + '</span></button>';
+        (showTitle ? '<em class="t" data-truncate>' + escHtml(titleTrim) + '</em>' : '') +
+        (sub || plat ? '<em class="s" data-truncate>' + (plat ? deckPlatSvg(plat) : '') + escHtml(sub) + '</em>' : '') +
+        factsHtml + '</span></button>';
   }
   function homeSection(key, cls, icon, title, note, items) {
     if (!items.length) return '';
     return '<section class="dk-home-sec ' + cls + '" data-home-sec="' + key + '" data-home-title="' + escHtml(title) + '"><h4>' + deckIcon(icon) + '<span>' + title + '</span>' + (note ? '<em>' + note + '</em>' : '') + '</h4>' +
       '<div class="dk-home-rowwrap">' +
         '<button type="button" class="dk-home-arrow prev" data-home-nav="-1" aria-label="Earlier ' + title + '" title="Show earlier ' + title + '" hidden>' + deckIcon('back') + '</button>' +
-        '<div class="dk-home-row">' + items.map(homeCard).join('') + '</div>' +
+        '<div class="dk-home-row">' + items.map((it, idx) => homeCard(it, idx)).join('') + '</div>' +
         '<button type="button" class="dk-home-arrow next" data-home-nav="1" aria-label="More ' + title + '" title="Show more ' + title + '" hidden>' + deckIcon('forward') + '</button>' +
       '</div></section>';
   }
@@ -623,6 +630,9 @@
   function homeTarget() {
     if (!homeOn()) return -1;
     const n = typeof layoutCount === 'number' ? layoutCount : 1;
+    // Keep multi-slot layouts clean and balanced: only mount the full Home
+    // discovery feed when viewing a single slot.
+    if (n > 1) return -1;
     if (activeSlot < n && !slots[activeSlot]) return activeSlot;
     for (let i = 0; i < n; i++) if (!slots[i]) return i;
     return -1;
@@ -647,7 +657,14 @@
     }
     sync(el,keep);el.parentElement.scrollTop=top;if(focused?.isConnected&&document.activeElement!==focused)focused.focus({preventScroll:true});
   }
+  function homeSyncSingleEmpty() {
+    try {
+      const n = typeof layoutCount === 'number' ? layoutCount : 1;
+      document.body.classList.toggle('dk-single-empty', n === 1 && !(Array.isArray(slots) && slots[0]));
+    } catch (_) {}
+  }
   function homePaint() {
+    homeSyncSingleEmpty();
     if(!DeckPanelRuntime.owns('players'))return;
     if(deckAppHidden||document.hidden)return;
     try {
@@ -745,6 +762,7 @@
   // Painting measures the slot (forced layout): wait for an idle moment so it
   // never lands inside startup or a burst of slot changes.
   function homeSoon() {
+    homeSyncSingleEmpty();
     if (typeof deckBootDone !== 'undefined' && !deckBootDone) return;
     clearTimeout(homeT);
     if(deckAppHidden||document.hidden)return;

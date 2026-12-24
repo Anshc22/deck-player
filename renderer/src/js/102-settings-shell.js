@@ -146,20 +146,55 @@
       }
     }
     let cachedNavBtns = [];
+    const SET_NAV_GROUPS = [
+      ['Core', ['General', 'Appearance', 'Layout & behavior', 'Keyboard shortcuts', 'Animations']],
+      ['Playback & Media', ['Playback', 'Audio', 'Video filters', 'Library', 'Live & channels', 'Screenshots & recordings']],
+      ['Community & Feeds', ['Chat', 'Accounts', 'Integrations', 'Ads']],
+      ['AI & Automation', ['AI', 'Automation', 'Notifications']],
+      ['Data & System', ['Backups', 'Date & time', 'Reliability', 'Updates & diagnostics']]
+    ];
     function buildNav() {
       const raw = sections();
       const sortAz = typeof deckActionsSortAz === 'function' && deckActionsSortAz();
-      const all = sortAz ? raw.slice().sort((a, b) => nameOf(a).localeCompare(nameOf(b), undefined, { sensitivity: 'base' })) : raw;
-      if (!all.includes(pinned)) pinned = all[0] || null;
+      let orderedEntries = [];
+      if (sortAz) {
+        orderedEntries = raw.slice()
+          .sort((a, b) => nameOf(a).localeCompare(nameOf(b), undefined, { sensitivity: 'base' }))
+          .map(sec => ({ sec, group: '' }));
+      } else {
+        const byName = new Map(raw.map(sec => [nameOf(sec).toLowerCase(), sec]));
+        const used = new Set();
+        SET_NAV_GROUPS.forEach(([groupName, names]) => {
+          names.forEach(n => {
+            const sec = byName.get(n.toLowerCase());
+            if (sec && !used.has(sec)) { used.add(sec); orderedEntries.push({ sec, group: groupName }); }
+          });
+        });
+        raw.forEach(sec => {
+          if (!used.has(sec)) orderedEntries.push({ sec, group: 'Data & System' });
+        });
+      }
+      const all = orderedEntries.map(e => e.sec);
+      if (!pinned || !all.includes(pinned)) pinned = all[0] || null;
       const existing = cachedNavBtns.length ? cachedNavBtns : Array.from(nav.querySelectorAll('.set-nav-item'));
-      if (existing.length === all.length &&
+      const sig = (sortAz ? 'az:' : 'grp:') + all.map(nameOf).join('|');
+      if (nav._navSig === sig && existing.length === all.length &&
           all.every((sec, i) => existing[i]._sec === sec)) { cachedNavBtns = existing; spy(); return; }
+      nav._navSig = sig;
       const navFrag = document.createDocumentFragment();
       const optFrag = document.createDocumentFragment();
       const title = document.createElement('div'); title.className = 'set-nav-title'; title.textContent = 'Settings';
       navFrag.append(title, sectionSelect);
       const nextBtns = [];
-      all.forEach((sec, index) => {
+      let lastGroup = '';
+      orderedEntries.forEach(({ sec, group }, index) => {
+        if (group && group !== lastGroup) {
+          const gh = document.createElement('div');
+          gh.className = 'set-nav-group';
+          gh.textContent = group;
+          navFrag.append(gh);
+          lastGroup = group;
+        }
         const b = document.createElement('button');
         b.type = 'button'; b.className = 'set-nav-item';
         const ic = sec.querySelector('.dk-ic');
@@ -240,12 +275,12 @@
     // Utility actions are icon-only; the title/aria-label keeps the meaning
     // available to hover and screen readers. Text-heavy primary actions stay.
     const SETTINGS_ICON_BUTTONS = {
-      aiGetKey: { icon: 'link', label: 'Get a key' },
-      aiImportCli: { icon: 'download', label: 'Import from OpenCode CLI' },
-      aiKeyShow: { icon: 'eye', label: 'Show API key' },
-      aiKeyClear: { icon: 'trash', label: 'Remove API key' },
-      aiModelsRefresh: { icon: 'refresh', label: 'Refresh models' },
-      aiTest: { icon: 'check', label: 'Test this model' },
+      aiGetKey: { icon: 'link', label: 'Get a key', text: true },
+      aiImportCli: { icon: 'download', label: 'Import from CLI', text: true },
+      aiKeyShow: { icon: 'eye', label: 'Show', text: true },
+      aiKeyClear: { icon: 'trash', label: 'Remove', text: true },
+      aiModelsRefresh: { icon: 'refresh', label: 'Refresh', text: true },
+      aiTest: { icon: 'check', label: 'Test', text: true },
       notificationTestBtn: { icon: 'bell', label: 'Test notifications', text: true },
       settingsResetAll: { icon: 'undo', label: 'Reset all settings', text: true },
       cheatBtn: { icon: 'keyboard', label: 'Keyboard cheat sheet' },

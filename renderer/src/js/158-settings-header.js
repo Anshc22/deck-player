@@ -270,7 +270,7 @@
       const btn = document.getElementById('setxRecentBtn');
       if (!btn) return;
       const L = setxLoad().filter(c => !c.undone);
-      btn.querySelector('span').textContent = L.length ? 'Recent (' + Math.min(99, L.length) + ')' : 'Recent';
+      btn.querySelector('span').textContent = L.length ? 'Changes (' + Math.min(99, L.length) + ')' : 'Changes';
       btn.disabled = !setxLoad().length;
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('158-settings-header:263', e); }
   }
@@ -380,7 +380,7 @@
       rb.id = 'setxRecentBtn';
       rb.className = 'setx-recent-btn';
       rb.title = 'Recently changed settings, with Undo';
-      rb.innerHTML = deckIcon('history') + '<span>Recent</span>';
+      rb.innerHTML = deckIcon('history') + '<span>Changes</span>';
       rb.addEventListener('click', (e) => { e.stopPropagation(); setxRecentPop(); });
       const sbAz = document.createElement('button');
       sbAz.type = 'button';

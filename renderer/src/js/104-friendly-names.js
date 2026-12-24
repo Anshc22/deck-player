@@ -4,6 +4,28 @@
   // label (slot popup, menus, slot picker, chat tabs) showed the id. Those
   // labels are replaced with the video title / channel name, or a plain
   // "YouTube channel" until the name is known.
+  // Clean scene/release local media filenames into readable titles (e.g.
+  // "The Killing 2011 Season 1 Complete 720p Bluray x264 [i_c]" -> "The Killing · Season 1").
+  function deckCleanLocalTitle(raw) {
+    let s = String(raw || '').trim();
+    if (!s || /^https?:\/\//i.test(s)) return s;
+    const looksRelease = /\b(?:bluray|blu-ray|bdrip|brrip|webrip|web-dl|hdtv|dvdrip|remux|x264|x265|h\.?264|h\.?265|hevc|av1|ac3|dts|ddp?\d(?:\.\d)?|10bit|repack|proper|s\d{1,2}\s*e\d{1,3}|season\s*\d{1,2}\s+complete)\b|\.(?:mkv|mp4|avi|mov|m4v|webm|ts)$/i.test(s);
+    if (!looksRelease) return s;
+    s = s.replace(/\.(?:mkv|mp4|avi|mov|m4v|webm|ts)$/i, '');
+    s = s.replace(/\[[^\]]*\]/g, ' ').replace(/\((?:19|20)\d{2}\)/g, ' ');
+    let epTag = '';
+    const epM = s.match(/\bS(\d{1,2})\s*E(\d{1,3})\b/i);
+    const seaM = !epM && s.match(/\bSeason\s*(\d{1,2})\b/i);
+    if (epM) epTag = 'S' + epM[1].padStart(2, '0') + 'E' + epM[2].padStart(2, '0');
+    else if (seaM) epTag = 'Season ' + Number(seaM[1]);
+    let head = s;
+    if (epM) head = s.slice(0, epM.index);
+    else if (seaM) head = s.slice(0, seaM.index);
+    else head = s.replace(/\b(?:2160p|1080p|720p|480p|4k|uhd|hdr10?|bluray|blu-ray|bdrip|brrip|webrip|web-dl|hdtv|dvdrip|remux|x264|x265|h\.?264|h\.?265|hevc|av1|complete|repack|proper).*$/i, '');
+    head = head.replace(/[._]+/g, ' ').replace(/\b(?:19|20)\d{2}\b\s*$/g, '').replace(/[-–—:\s]+$/g, '').replace(/\s{2,}/g, ' ').trim();
+    if (!head) return String(raw || '').trim();
+    return epTag ? (head + ' · ' + epTag) : head;
+  }
   function deckRawName(l, kind) {
     let r = String(l || '').trim();
     for (let k = 0; k < 3; k++) r = r.replace(/^(LIVE|YouTube|Twitch|Kick|Upcoming)\s*·\s*/i, '').trim();

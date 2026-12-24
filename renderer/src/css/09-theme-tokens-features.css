@@ -112,7 +112,7 @@
   .pal-flash { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 6px; transition: outline-color 1.5s ease; }
 
   /* ——— VOD browser panel ——— */
-  .vb-panel { display: none; position: fixed; top: 64px; right: 18px; width: min(860px, calc(100vw - 36px)); height: min(84vh, 900px); z-index: 420;
+  .vb-panel { display: none; position: fixed; top: 56px; left: max(18px, calc((100vw - min(980px, calc(100vw - 36px))) / 2)); right: auto; width: min(980px, calc(100vw - 36px)); height: min(84vh, 900px); z-index: 420;
     flex-direction: column; background: var(--bg-raised); color: var(--text); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,0.5); overflow: hidden; resize: both; min-width: 420px; min-height: 360px; }
   .vb-panel.open { display: flex; }
   .vb-panel.vb-tear { outline: 2px dashed var(--focus); outline-offset: -2px; }

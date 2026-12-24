@@ -55,13 +55,18 @@
   </div>
   <div class="library" id="library">
     <div class="library-head">
-      <span class="lib-title">LIBRARY</span>
-      <button type="button" class="library-toggle" id="libraryToggle" title="Hide the library panel">Hide library</button>
-      <button type="button" class="library-toggle" id="presetsBtn" title="Layout presets">Presets</button>
-      <button type="button" class="library-toggle" id="syncAllBtn" title="Import Twitch follows and YouTube subscriptions, then refresh live badges">Sync library</button>
+      <span class="lib-title">SAVED &amp; COLLECTIONS</span>
+      <button type="button" class="library-toggle" id="libraryToggle" data-keep-action-label="" title="Hide the saved collections drawer">Hide drawer</button>
+      <button type="button" class="library-toggle" id="presetsBtn" data-keep-action-label="" title="Layout presets">Presets</button>
+      <button type="button" class="library-toggle" id="syncAllBtn" data-keep-action-label="" title="Import Twitch follows and YouTube subscriptions, then refresh live badges">Sync follows</button>
       <div class="library-search">
         <svg class="dk-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3-3"/></svg>
-        <input type="search" id="librarySearch" aria-label="Search library" placeholder="Search… try live:live game:chess" title="Filter syntax: live:live · game:chess · dur:>10m · date:2026-09" autocomplete="off">
+        <input type="search" id="librarySearch" aria-label="Search saved collections" placeholder="Search favorites, playlists, watch later…" title="Filter syntax: live:live · #tag · dur:>10m · date:2026-09" autocomplete="off">
+      </div>
+      <div class="lib-quick-chips" id="libQuickChips" role="group" aria-label="Quick filters">
+        <button type="button" class="lib-qchip" data-lib-chip="live:live" data-no-action-icon="" title="Show live channels only">Live</button>
+        <button type="button" class="lib-qchip" data-lib-chip="#vod" data-no-action-icon="" title="Filter by #vod tag">VOD</button>
+        <button type="button" class="lib-qchip" data-lib-chip="dur:>10m" data-no-action-icon="" title="Longer than 10 minutes">&gt;10m</button>
       </div>
     </div>
     <div class="library-body" id="libraryBody">

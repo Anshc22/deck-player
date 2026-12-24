@@ -102,7 +102,7 @@
     function sweep() {
       sweepPending=false;
       for (const [id,L] of Object.entries(LGRP.lists)) { if(!DeckPanelRuntime.owns(id))continue;const box=L.container(); if(box) attach(id,box); }
-      for (const [id,sel] of [['favorites','#favChips'],['recent','#chips'],['history','#histSearchModal .hs-list'],['vod','#vodBrowser .vb-grid'],['clips','#cbGrid'],['kickclips','#kcGrid'],['discovery','#catGrid'],['live-search','#nlGrid'],['search','#nlList'],['playlist','.pl-items']]) { if(['favorites','recent'].includes(id)&&!DeckPanelRuntime.owns(id))continue;const box=document.querySelector(sel); if(box) attach(id,box); }
+      for (const [id,sel] of [['favorites','#favChips'],['recent','#chips'],['history','#histSearchModal .hs-list'],['clips','#cbGrid'],['kickclips','#kcGrid'],['discovery','#catGrid'],['live-search','#nlGrid'],['search','#nlList'],['playlist','.pl-items']]) { if(['favorites','recent'].includes(id)&&!DeckPanelRuntime.owns(id))continue;const box=document.querySelector(sel); if(box) attach(id,box); }
       for (const [id,s] of states) if(!s.box.isConnected){s.bar.remove();states.delete(id);}
       pinButtons();
     }

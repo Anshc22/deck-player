@@ -4161,7 +4161,8 @@ ipcMain.handle('fetch-json', async (_evt, url, extraHeaders) => {
       'https://www.googleapis.com/',
       'https://sponsor.ajay.app/api/',
       'https://returnyoutubedislikeapi.com/',
-      'https://api.opensubtitles.com/'
+      'https://api.opensubtitles.com/',
+      'https://api.tvmaze.com/'
     ];
     if (!allowed.some(a => url.startsWith(a))) return { ok: false, error: 'host not allowed' };
     // No Client-ID: public Twitch reads come from the web GraphQL instead.

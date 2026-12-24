@@ -1059,7 +1059,8 @@
       }
       if (pendingTip === el) return;
       clearTimeout(showTimer);
-      const delay = Math.max(0, Math.min(2000, Number(tipPreference('deck_tooltip_delay', '0')) || 0));
+      const userDelay = Math.max(0, Math.min(2000, Number(tipPreference('deck_tooltip_delay', '0')) || 0));
+      const delay = el.matches?.('.dk-home-card') ? Math.max(450, userDelay) : userDelay;
       if (!delay || cur === el) { pendingTip = null; showNow(el); return; }
       pendingTip = el;
       showTimer = setTimeout(() => { if (pendingTip === el && el.isConnected) { pendingTip = null; showNow(el); } }, delay);

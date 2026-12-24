@@ -237,7 +237,7 @@
     }
     const cur = scope || DC.scope;
     if (!bar.children.length) [['all', 'All']].concat(GS_SECS).forEach(([key, name]) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.s = key; b.append(document.createTextNode(name), document.createElement('em')); bar.appendChild(b); });
-    Array.from(bar.children).forEach(b => { const key = b.dataset.s, count = secs?.[key]?.length || 0, active = cur === key; b.classList.toggle('on', active); b.setAttribute('aria-pressed', String(active)); const em = b.querySelector('em'); em.hidden = !count; if (em.textContent !== String(count)) em.textContent = String(count); });
+    Array.from(bar.children).forEach(b => { const key = b.dataset.s, rawCnt = key === 'all' ? (typeof secs?.all === 'number' ? secs.all : Object.values(secs || {}).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)) : (secs?.[key]?.length || 0), active = cur === key; b.classList.toggle('on', active); b.setAttribute('aria-pressed', String(active)); const em = b.querySelector('em'); em.hidden = !rawCnt; if (em.textContent !== String(rawCnt)) em.textContent = String(rawCnt); });
   }
   if (paletteInput) {
     paletteInput.addEventListener('keydown', (e) => {

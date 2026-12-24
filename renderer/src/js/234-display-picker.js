@@ -53,7 +53,7 @@
     await refresh(); return bd;
   }
   {
-    const button = document.createElement('button'); button.type='button'; button.id='switchDisplayBtn'; button.innerHTML=deckIcon('displaySwap')+'Switch display…';
+    const button = document.createElement('button'); button.type='button'; button.id='switchDisplayBtn'; button.className='has-ic'; button.innerHTML=deckIcon('displaySwap')+'Switch display…';
     button.addEventListener('click',()=>deckDisplayPicker());
     const menu = deckMenuSection('View & slots') || document.getElementById('moreMenu');
     // Control decks and video walls remove the main navigation. The picker
