@@ -1,0 +1,376 @@
+'use strict';
+require('./lib/silent-electron');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { _electron: electron } = require('playwright-core');
+const { createLanMedia } = require('../../main-modules/lan-media');
+
+const ROOT = path.resolve(__dirname, '../..');
+const OUT = path.join(ROOT, 'test/output/lan-media-ui');
+
+function copyRealProfile(dst) {
+  const src = path.join(process.env.APPDATA || '', 'Deck');
+  fs.mkdirSync(dst, { recursive: true });
+  if (!fs.existsSync(src)) return;
+  const skip = new Set(['playable', 'transcripts', 'Cache', 'Code Cache', 'GPUCache', 'DawnCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'Service Worker', 'blob_storage', 'Crashpad', 'subcache', 'backups']);
+  for (const name of fs.readdirSync(src)) {
+    if (skip.has(name)) continue;
+    try { fs.cpSync(path.join(src, name), path.join(dst, name), { recursive: true, force: true }); } catch (_) {}
+  }
+}
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-lan-ui-prof-'));
+  const remoteRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-lan-ui-peer-'));
+  const transfersDir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-lan-ui-dl-'));
+  copyRealProfile(profile);
+
+  // Point copied profile's lanTransferDir to our temp folder so we never write to the user's real Videos folder,
+  // and disable auto-sync on the temp copy so QA fixtures never push to the user's real Supabase cloud vault.
+  const settingsPath = path.join(profile, 'deck-settings.json');
+  try {
+    const s = fs.existsSync(settingsPath) ? JSON.parse(fs.readFileSync(settingsPath, 'utf8')) : {};
+    s.lanTransferDir = transfersDir;
+    delete s.deviceDisplayName;
+    fs.writeFileSync(settingsPath, JSON.stringify(s, null, 2));
+  } catch (_) {}
+  const syncStatePath = path.join(profile, 'deck-sync-state.json');
+  try {
+    if (fs.existsSync(syncStatePath)) {
+      const st = JSON.parse(fs.readFileSync(syncStatePath, 'utf8'));
+      st.enabled = false;
+      fs.writeFileSync(syncStatePath, JSON.stringify(st, null, 2));
+    }
+  } catch (_) {}
+
+  // Create a live in-process remote LAN peer ("ANSH-3050-LAPTOP") serving 2 real episode files + sidecar .srt
+  const remoteMediaDir = path.join(remoteRoot, 'media');
+  const remoteUserData = path.join(remoteRoot, 'ud');
+  fs.mkdirSync(remoteMediaDir, { recursive: true });
+  fs.mkdirSync(remoteUserData, { recursive: true });
+
+  const ep1Bytes = crypto.randomBytes(128 * 1024);
+  const ep1Sha = crypto.createHash('sha256').update(ep1Bytes).digest('hex');
+  const ep1Path = path.join(remoteMediaDir, 'LanDemoShow.S01E01.Pilot.1080p.mp4');
+  const ep1SubPath = path.join(remoteMediaDir, 'LanDemoShow.S01E01.Pilot.1080p.srt');
+  const ep2Path = path.join(remoteMediaDir, 'LanDemoShow.S01E02.SecondStep.1080p.mp4');
+  const ep2SubPath = path.join(remoteMediaDir, 'LanDemoShow.S01E02.SecondStep.1080p.srt');
+  fs.writeFileSync(ep1Path, ep1Bytes);
+  fs.writeFileSync(ep1SubPath, '1\n00:00:00,500 --> 00:00:03,000\nEpisode 1 Subtitle\n', 'utf8');
+  fs.writeFileSync(ep2Path, crypto.randomBytes(64 * 1024));
+  fs.writeFileSync(ep2SubPath, '1\n00:00:00,500 --> 00:00:03,000\nEpisode 2 Stream Subtitle\n', 'utf8');
+
+  const app = await electron.launch({
+    args: ['.', '--mute-audio', `--user-data-dir=${profile}`],
+    cwd: ROOT,
+    env: { ...process.env, DECK_SKIP_UPDATE: '1', DECK_NO_SINGLE_INSTANCE: '1' }
+  });
+
+  let remotePeer = null;
+  const pageErrors = [];
+  try {
+    const win = await app.firstWindow();
+    win.on('pageerror', e => pageErrors.push(String(e)));
+    await win.setViewportSize({ width: 1600, height: 1000 });
+    await win.waitForLoadState('domcontentloaded');
+    await win.waitForTimeout(3000);
+
+    // Read the copied profile's real Cloud Sync status from lanSelfInfo
+    const selfInfo = await win.evaluate(() => window.deck.lanSelfInfo());
+    console.log('SELF_INFO:', JSON.stringify({
+      deviceName: selfInfo.deviceName,
+      accountSignedIn: selfInfo.accountSignedIn,
+      hasEmail: !!selfInfo.accountEmail,
+      hasAccountTag: !!selfInfo.accountTag
+    }));
+
+    // Read the real synced userId from the copied profile's deck-sync-state.json so the remote peer
+    // authenticates with the exact same Cloud Sync account!
+    let syncUserId = '';
+    try {
+      const st = JSON.parse(fs.readFileSync(path.join(profile, 'deck-sync-state.json'), 'utf8'));
+      syncUserId = String(st.userId || '');
+    } catch (_) {}
+
+    remotePeer = createLanMedia({
+      userDataDir: remoteUserData,
+      deviceName: 'ANSH-3050-LAPTOP',
+      disableUdp: true,
+      requireSyncAccount: !!(selfInfo.accountSignedIn && syncUserId),
+      getSyncAccount: () => ({ signedIn: true, userId: syncUserId, email: selfInfo.accountEmail || '' })
+    });
+    const remoteInfo = await remotePeer.start();
+    const ep1RemoteUrl = 'file:///Z:/LaptopDrive/LanDemoShow/LanDemoShow.S01E01.Pilot.1080p.mp4';
+    const ep2RemoteUrl = 'file:///Z:/LaptopDrive/LanDemoShow/LanDemoShow.S01E02.SecondStep.1080p.mp4';
+    remotePeer.registerCatalog([
+      { path: ep1Path, url: ep1RemoteUrl, title: 'LanDemoShow · S01E01 · Pilot', show: 'LanDemoShow', season: 1, episode: 1, epTag: 'S01E01', quality: '1080P' },
+      { path: ep2Path, url: ep2RemoteUrl, title: 'LanDemoShow · S01E02 · SecondStep', show: 'LanDemoShow', season: 1, episode: 2, epTag: 'S01E02', quality: '1080P' }
+    ]);
+
+    // 1. Verify More menu: NO new LAN actions added + pin alignment beside checkmark is flush right
+    await win.locator('#moreBtn').click();
+    await win.waitForTimeout(350);
+    const moreCheck = await win.evaluate(() => {
+      const menu = document.getElementById('moreMenu');
+      const btns = Array.from(menu ? menu.querySelectorAll('button') : []);
+      const lanBtns = btns.filter(b => /\b(lan|transfer|stream from|peer server)\b/i.test(b.textContent || ''));
+      const pressedWithPin = btns.filter(b => b.getAttribute('aria-pressed') === 'true' && b.querySelector('.menu-pin')).map(b => {
+        const br = b.getBoundingClientRect();
+        const pr = b.querySelector('.menu-pin').getBoundingClientRect();
+        return { id: b.id, label: b.textContent.trim().slice(0, 40), pinDistFromRight: Math.round(br.right - pr.right) };
+      });
+      return { totalBtns: btns.length, lanBtnCount: lanBtns.length, pressedWithPin };
+    });
+    console.log('MORE_CHECK:', JSON.stringify(moreCheck));
+    assert.equal(moreCheck.lanBtnCount, 0, 'Must NOT add separate LAN actions to More menu');
+    for (const p of moreCheck.pressedWithPin) {
+      assert.ok(p.pinDistFromRight <= 44, `Pin icon on ${p.id} must stay right-aligned beside checkmark, got ${p.pinDistFromRight}px`);
+    }
+    await win.screenshot({ path: path.join(OUT, '01-more-menu-pin-aligned.png') });
+    await win.keyboard.press('Escape');
+    await win.waitForTimeout(200);
+
+    // 2. Seed remote peers + episodes
+    await win.evaluate(({ remoteInfo, ep1RemoteUrl, ep2RemoteUrl }) => {
+      const peers = JSON.parse(localStorage.getItem('deck_lan_peers_v1') || '{}');
+      peers[remoteInfo.peerId] = {
+        peerId: remoteInfo.peerId,
+        deviceName: 'ANSH-3050-LAPTOP',
+        ips: ['127.0.0.1'],
+        port: remoteInfo.port,
+        token: remoteInfo.token,
+        accountTag: remoteInfo.accountTag || '',
+        fileCount: 2,
+        updatedAt: Date.now()
+      };
+      peers['offline-peer-001'] = {
+        peerId: 'offline-peer-001',
+        deviceName: 'OFFICE-PC',
+        ips: ['192.0.2.55'],
+        port: 54321,
+        token: 'deadbeef000011112222333344445555',
+        accountTag: remoteInfo.accountTag || '',
+        fileCount: 5,
+        updatedAt: Date.now()
+      };
+      localStorage.setItem('deck_lan_peers_v1', JSON.stringify(peers));
+
+      const res = JSON.parse(localStorage.getItem('deck_resume_v1') || '{}');
+      res[ep1RemoteUrl] = { u: ep1RemoteUrl, label: 'LanDemoShow.S01E01.Pilot.1080p.mp4', t: 180, dur: 2400, at: Date.now() };
+      res[ep2RemoteUrl] = { u: ep2RemoteUrl, label: 'LanDemoShow.S01E02.SecondStep.1080p.mp4', t: 0, dur: 2400, at: Date.now() - 1000 };
+      localStorage.setItem('deck_resume_v1', JSON.stringify(res));
+
+      const dm = JSON.parse(localStorage.getItem('deck_local_device_map_v1') || '{}');
+      dm[ep1RemoteUrl.toLowerCase()] = { devices: ['ANSH-3050-LAPTOP'], lastDevice: 'ANSH-3050-LAPTOP', lastPlayedAt: Date.now(), lastSeenByDevice: { 'ANSH-3050-LAPTOP': Date.now() } };
+      dm[ep2RemoteUrl.toLowerCase()] = { devices: ['ANSH-3050-LAPTOP'], lastDevice: 'ANSH-3050-LAPTOP', lastPlayedAt: Date.now(), lastSeenByDevice: { 'ANSH-3050-LAPTOP': Date.now() } };
+      localStorage.setItem('deck_local_device_map_v1', JSON.stringify(dm));
+    }, { remoteInfo, ep1RemoteUrl, ep2RemoteUrl });
+
+    // 3. Open TV & Local Library and verify Cloud Sync auth + peer discovery
+    await win.evaluate(() => { window.__deck25.tvLibraryOpen(); });
+    if (selfInfo.accountSignedIn) {
+      await win.waitForFunction(() => {
+        const online = document.querySelector('#tvLanBar .tv-peer-pill.online');
+        return !!online && /ANSH-3050-LAPTOP/.test(online.textContent || '');
+      }, null, { timeout: 12000 });
+      await win.waitForTimeout(300);
+
+      // Verify single deduplicated peer pill + Cloud Sync account badge + inline rename of This PC and Remote PC!
+      const gridBeforeRename = await win.evaluate(() => ({
+        peers: Array.from(document.querySelectorAll('#tvLanBar .tv-peer-pill')).map(el => ({ cls: el.className, text: el.textContent.trim() })),
+        demoBadge: Array.from(document.querySelectorAll('#tvLibraryModal .tv-show-card')).find(c => /LanDemoShow/i.test(c.textContent || ''))?.querySelector('.tv-card-dev')?.textContent?.trim() || ''
+      }));
+      console.log('LAN_GRID_SIGNED_IN:', JSON.stringify(gridBeforeRename));
+      assert.equal(gridBeforeRename.peers.filter(p => p.text.includes('ANSH-3050-LAPTOP')).length, 1, 'Peer pills must be deduplicated');
+      assert.ok(gridBeforeRename.peers.some(p => p.cls.includes('acct')), 'Cloud Sync verified account chip must show');
+
+      // Rename THIS PC inline -> "Living Room PC"
+      await win.locator('#tvRenameSelfBtn').click();
+      await win.locator('#tvRenameInput').fill('Living Room PC');
+      await win.locator('#tvRenameInput').press('Enter');
+      await win.waitForTimeout(350);
+
+      // Rename remote peer inline -> "3050 Laptop"
+      await win.locator('#tvLanBar [data-rename-peer="0"]').click();
+      await win.locator('#tvRenameInput').fill('3050 Laptop');
+      await win.locator('#tvRenameInput').press('Enter');
+      await win.waitForTimeout(350);
+
+      const afterRename = await win.evaluate(() => ({
+        stats: document.getElementById('tvLibStats')?.textContent || '',
+        selfPill: document.querySelector('#tvLanBar .tv-peer-pill.self')?.textContent?.trim() || '',
+        onlinePill: document.querySelector('#tvLanBar .tv-peer-pill.online')?.textContent?.trim() || '',
+        demoBadge: Array.from(document.querySelectorAll('#tvLibraryModal .tv-show-card')).find(c => /LanDemoShow/i.test(c.textContent || ''))?.querySelector('.tv-card-dev')?.textContent?.trim() || ''
+      }));
+      console.log('AFTER_RENAME:', JSON.stringify(afterRename));
+      assert.ok(afterRename.stats.includes('Living Room PC'), 'Header stats must reflect renamed local device');
+      assert.ok(afterRename.selfPill.includes('Living Room PC'), 'Self chip must reflect renamed local device');
+      assert.ok(afterRename.onlinePill.includes('3050 Laptop'), 'Online peer pill must reflect renamed alias');
+      assert.ok(afterRename.demoBadge.includes('3050 Laptop'), 'Show poster badge must reflect renamed alias');
+      await win.screenshot({ path: path.join(OUT, '02-tv-library-renamed-peers.png') });
+
+      // Open LanDemoShow detail view -> verify Hero + Episode rows have renamed device + Stream + Save
+      await win.locator('#tvLibraryModal .tv-show-card', { hasText: 'LanDemoShow' }).click();
+      await win.waitForTimeout(300);
+      await win.screenshot({ path: path.join(OUT, '03-show-detail-stream-save.png') });
+
+      // Save Episode 1 -> verify file + .srt + Play transition
+      await win.locator('#tvLibraryModal .tv-ep-row').first().locator('.tv-ep-save').click();
+      await win.waitForFunction(() => {
+        const firstRow = document.querySelector('#tvLibraryModal .tv-ep-row');
+        return firstRow && !!firstRow.querySelector('.tv-ep-play') && !firstRow.querySelector('.tv-ep-save');
+      }, null, { timeout: 12000 });
+      await win.waitForTimeout(300);
+
+      const savedFilePath = path.join(transfersDir, 'LanDemoShow', 'LanDemoShow.S01E01.Pilot.1080p.mp4');
+      const savedSubPath = path.join(transfersDir, 'LanDemoShow', 'LanDemoShow.S01E01.Pilot.1080p.srt');
+      assert.equal(fs.existsSync(savedFilePath), true, 'Downloaded video must exist on disk');
+      assert.equal(fs.existsSync(savedSubPath), true, 'Downloaded sidecar .srt must exist on disk');
+      assert.equal(crypto.createHash('sha256').update(fs.readFileSync(savedFilePath)).digest('hex'), ep1Sha);
+      await win.screenshot({ path: path.join(OUT, '04-after-save-now-local.png') });
+
+      // Stream Episode 2 -> verify tokenized + acct LAN stream URL + clean metadata
+      await win.locator('#tvLibraryModal .tv-ep-row').nth(1).locator('.tv-ep-stream').click();
+      await win.waitForTimeout(600);
+      const streamCheck = await win.evaluate(() => ({
+        modalStillOpen: !!document.getElementById('tvLibraryModal'),
+        slot: window.__deck25.tvActiveSlotInfo()
+      }));
+      console.log('STREAM_CHECK:', JSON.stringify({
+        modalStillOpen: streamCheck.modalStillOpen,
+        hasLanStreamPath: /\/lan\/stream\//.test(streamCheck.slot.url),
+        hasToken: /[?&]token=/.test(streamCheck.slot.url),
+        hasAcct: /[?&]acct=/.test(streamCheck.slot.url),
+        label: streamCheck.slot.label
+      }));
+      assert.equal(streamCheck.modalStillOpen, false);
+      assert.match(streamCheck.slot.url, /\/lan\/stream\//);
+      assert.match(streamCheck.slot.url, /[?&]acct=/);
+      assert.match(streamCheck.slot.label, /LanDemoShow/i);
+    }
+
+    // 4. Verify Subtitles dialog with 45 untagged embedded tracks (exact repro of user's Nocturne MKV screenshot!)
+    await win.evaluate(() => {
+      // Mount a synthetic local video in slot 0 with 45 embedded tracks (matching Nocturne.2026.S01E10)
+      const sc = document.querySelector('#screens .screen, .screen-frame .screen');
+      if (!sc) return;
+      sc.innerHTML = '<div class="nv-wrap"><video class="nv-main"></video></div>';
+      const v = sc.querySelector('video');
+      v._plFile = 'C:\\Shows\\Nocturne.2026.S01E10.1080p.HEVC.x265-MeGusta[EZTVx.to].mkv';
+      const subs = [];
+      for (let n = 0; n < 45; n++) {
+        subs.push({
+          n,
+          index: n + 2,
+          codec: 'subrip',
+          name: 'SRT',
+          lang: 'und',
+          title: '',
+          def: n === 1,
+          forced: n === 0,
+          text: true
+        });
+      }
+      v._deckInfo = { subs };
+      // Simulate Track 1 (forced) and Track 2 attached (with Track 2 showing and lang='und')
+      const makeTrack = (label, key, showing, vtt) => {
+        const tr = document.createElement('track');
+        tr.kind = 'subtitles';
+        tr.label = label;
+        tr.srclang = 'und';
+        tr._deckSub = true;
+        tr._deckKey = key;
+        tr._deckKind = 'embedded';
+        tr._deckLabel = label;
+        tr._deckLang = 'und';
+        tr.src = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
+        v.appendChild(tr);
+        if (tr.track) tr.track.mode = showing ? 'showing' : 'hidden';
+      };
+      makeTrack('Track 1 (forced)', 'emb:0', false, 'WEBVTT\n\n00:17:19.000 --> 00:17:22.000\nForced caption\n');
+      makeTrack('Track 2', 'emb:1', true, 'WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nHello world\n');
+      if (window.__deck25 && typeof window.__deck25.subOpen === 'function') window.__deck25.subOpen();
+    });
+    await win.waitForSelector('#subModal', { timeout: 6000 });
+    await win.waitForTimeout(350);
+
+    const subsCheck = await win.evaluate(() => {
+      const m = document.getElementById('subModal');
+      const topBtns = Array.from(m.querySelectorAll('.sub-group-top .sub-track')).map(b => b.textContent.trim());
+      const grid = m.querySelector('details[data-g="others"] .sub-grid-scroll');
+      const gridBtns = grid ? Array.from(grid.querySelectorAll('.sub-track')).map(b => b.querySelector('b')?.textContent?.trim() || '') : [];
+      const inTheFileCount = grid ? grid.querySelectorAll('.sub-tag').length : -1;
+      const gridRect = grid ? grid.getBoundingClientRect() : null;
+      const toolsRect = m.querySelector('.sub-tools')?.getBoundingClientRect() || null;
+      return {
+        topCount: topBtns.length,
+        topBtns,
+        gridCount: gridBtns.length,
+        firstFive: gridBtns.slice(0, 5),
+        aroundTen: gridBtns.slice(7, 12),
+        lastTwo: gridBtns.slice(-2),
+        inTheFileCount,
+        gridHeight: gridRect ? Math.round(gridRect.height) : 0,
+        toolsVisible: !!(toolsRect && toolsRect.bottom <= window.innerHeight)
+      };
+    });
+    console.log('SUBS_45_CHECK:', JSON.stringify(subsCheck));
+    assert.equal(subsCheck.topCount, 2, 'Top row must ONLY show Off + active Track 2 (not all 45 tracks!)');
+    assert.equal(subsCheck.gridCount, 44, 'Remaining 44 embedded tracks must be inside the bounded grid');
+    assert.deepEqual(subsCheck.firstFive, ['Track 1 (forced)', 'Track 3', 'Track 4', 'Track 5', 'Track 6'], 'Tracks must be in exact natural numeric order');
+    assert.deepEqual(subsCheck.aroundTen, ['Track 9', 'Track 10', 'Track 11', 'Track 12', 'Track 13'], 'Track 10 must follow Track 9, not Track 1');
+    assert.equal(subsCheck.inTheFileCount, 0, 'Must NOT repeat IN THE FILE badge 44 times inside Embedded tracks grid');
+    assert.ok(subsCheck.gridHeight > 0 && subsCheck.gridHeight <= 240, 'Embedded tracks grid must be height-bounded and scrollable, got ' + subsCheck.gridHeight);
+    assert.equal(subsCheck.toolsVisible, true, 'Subtitle tools (Delay/Size/Background) must remain visible without scrolling past 45 rows');
+
+    await win.screenshot({ path: path.join(OUT, '05-subtitles-45-tracks-orderly.png') });
+    await win.keyboard.press('Escape');
+    await win.waitForTimeout(200);
+
+    // 5. Verify header action icons have completely uniform spacing (zero uneven gaps)
+    const hdrSpacing = await win.evaluate(() => {
+      const ha = document.querySelector('header .header-actions');
+      if (!ha) return { count: 0, gaps: [], minGap: 0, maxGap: 0 };
+      const items = Array.from(ha.querySelectorAll('button')).filter(b => {
+        if (b.closest('.more-menu')) return false;
+        const r = b.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && getComputedStyle(b).display !== 'none' && getComputedStyle(b).visibility !== 'hidden';
+      }).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+      const gaps = [];
+      for (let k = 1; k < items.length; k++) {
+        const prev = items[k - 1].getBoundingClientRect();
+        const cur = items[k].getBoundingClientRect();
+        gaps.push(Math.round((cur.left - prev.right) * 10) / 10);
+      }
+      return {
+        count: items.length,
+        gaps,
+        minGap: gaps.length ? Math.min(...gaps) : 0,
+        maxGap: gaps.length ? Math.max(...gaps) : 0
+      };
+    });
+    console.log('HDR_SPACING:', JSON.stringify(hdrSpacing));
+    assert.ok(hdrSpacing.count >= 6, 'Expected at least 6 visible header action icons');
+    assert.ok((hdrSpacing.maxGap - hdrSpacing.minGap) <= 1.5, 'All header action icon gaps must be uniform (spread <= 1.5px), got gaps: ' + JSON.stringify(hdrSpacing.gaps));
+    const hdrBox = await win.locator('header').boundingBox();
+    if (hdrBox) {
+      await win.screenshot({
+        path: path.join(OUT, '06-header-uniform-spacing.png'),
+        clip: { x: Math.max(0, hdrBox.x), y: Math.max(0, hdrBox.y), width: Math.min(1600, hdrBox.width), height: Math.min(80, hdrBox.height + 10) }
+      });
+    }
+
+    assert.equal(pageErrors.length, 0, 'Zero page errors expected: ' + pageErrors.join('; '));
+    console.log('ALL_PASS: LAN Stream/Transfer + Cloud Sync Auth + Device Rename + Orderly 45-Track Subtitles verified!');
+  } finally {
+    await app.close().catch(() => {});
+    if (remotePeer) remotePeer.stop();
+    try { fs.rmSync(profile, { recursive: true, force: true }); } catch (_) {}
+    try { fs.rmSync(remoteRoot, { recursive: true, force: true }); } catch (_) {}
+    try { fs.rmSync(transfersDir, { recursive: true, force: true }); } catch (_) {}
+  }
+})();

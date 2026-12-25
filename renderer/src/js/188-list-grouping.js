@@ -124,11 +124,39 @@
   // profile, which cost frames when something else was scrolling. One list per
   // animation frame keeps the same result without the stall.
   let lgApplyQueue = [], lgApplyFrame = 0;
+  function lgIsVisible(id, box) {
+    if (!box || !box.isConnected) return false;
+    if (id === 'upnext') {
+      const rel = document.getElementById('relatedPanel');
+      if (rel && (rel.style.display === 'none' || rel.offsetParent === null)) return false;
+    }
+    if (id === 'watchlater' || id === 'continue') {
+      const lib = document.getElementById('library');
+      if (lib && lib.classList.contains('collapsed') && !document.body.classList.contains('popout')) return false;
+    }
+    return true;
+  }
+  function lgOverlayOpen() {
+    const ids = ['vodBrowser', 'settingsModal', 'histModal', 'fxModal', 'tvLibraryModal', 'palette'];
+    for (let i = 0; i < ids.length; i++) {
+      const m = document.getElementById(ids[i]);
+      if (m && m.classList.contains('open')) return true;
+    }
+    return false;
+  }
   function lgApplyStep() {
     lgApplyFrame = 0;
     if(lgPaused())return;
     const id = lgApplyQueue.shift();
-    if (id) { try { lgApply(id); } catch (e) { if (typeof deckWarn === 'function') deckWarn('188-list-grouping:apply-chunk', e); } }
+    if (id) {
+      const L = LGRP.lists[id];
+      const box = L?.container?.();
+      if (lgIsVisible(id, box) && !(id === 'queue' && lgOverlayOpen())) {
+        try { lgApply(id); } catch (e) { if (typeof deckWarn === 'function') deckWarn('188-list-grouping:apply-chunk', e); }
+      } else {
+        lgDirty.add(id);
+      }
+    }
     if (lgApplyQueue.length) lgApplyFrame = requestAnimationFrame(lgApplyStep);
   }
   function lgApplyAllSoon(event) {
@@ -137,10 +165,19 @@
     if(!lgDirty.size||lgSoonT||lgPaused())return;
     lgSoonT = setTimeout(() => {
       lgSoonT=0;
-      lgApplyQueue = [...new Set([...lgApplyQueue,...lgDirty])];lgDirty.clear();
-      if (!lgApplyQueue.length) return;
+      const ready = [];
+      for (const id of Array.from(lgDirty)) {
+        const L = LGRP.lists[id];
+        const box = L?.container?.();
+        if (lgIsVisible(id, box) && !(id === 'queue' && lgOverlayOpen())) {
+          lgDirty.delete(id);
+          ready.push(id);
+        }
+      }
+      if (!ready.length) return;
+      lgApplyQueue = [...new Set([...lgApplyQueue, ...ready])];
       if (!lgApplyFrame) lgApplyFrame = requestAnimationFrame(lgApplyStep);
-    }, 60);
+    }, 250);
   }
 
   // Compare grouping inputs and the layout we own before touching the DOM.
@@ -168,9 +205,10 @@
     return cache.layout.length===kids.length&&cache.layout.every(([el,value],i)=>kids[i]===el&&lgLayoutValue(el)===value);
   }
   function lgAcceptLayout(box) {
+    const kids = DeckWindowedList.children(box);
     for(const L of Object.values(LGRP.lists)){
       const cache=L.groupCache;
-      if(cache?.box===box&&cache.layout.length===box.children.length&&cache.layout.every(([el],i)=>box.children[i]===el))cache.layout=cache.layout.map(([el])=>[el,lgLayoutValue(el)]);
+      if(cache?.box===box&&cache.layout.length===kids.length&&cache.layout.every(([el],i)=>kids[i]===el))cache.layout=cache.layout.map(([el])=>[el,lgLayoutValue(el)]);
     }
   }
   function lgMaintain({L,ids,mode,items},options) {
@@ -397,7 +435,7 @@
       lgPaintControls(id, lgMode(id));
       if(typeof duLibraryGroupControls==='function')duLibraryGroupControls();
       if(focusKey&&!focusHead.isConnected&&document.activeElement===document.body)box.querySelector(':scope > .lg-head[data-lg-key="'+CSS.escape(focusKey)+'"]')?.focus({preventScroll:true});
-      L.groupCache=complete?{box,signature:input.signature,items:items.map(x=>x.el),on:box.classList.contains('lg-on'),reel:box.classList.contains('lg-reel'),layout:Array.from(box.children,el=>[el,lgLayoutValue(el)])}:null;
+      L.groupCache=complete?{box,signature:input.signature,items:items.map(x=>x.el),on:box.classList.contains('lg-on'),reel:box.classList.contains('lg-reel'),layout:DeckWindowedList.children(box).map(el=>[el,lgLayoutValue(el)])}:null;
     }
   }
   let lgTextContext;
@@ -517,8 +555,8 @@
     return L;
   }
   const lgCancelRecovery=deckEvery(5000,()=>{
-    if(window.__deckReady!==true)return;
-    for(const [id,L] of Object.entries(LGRP.lists))if(lgOwned(id)&&L.arm())lgApply(id,{recovery:true});
+    if(window.__deckReady!==true||lgOverlayOpen())return;
+    for(const [id,L] of Object.entries(LGRP.lists))if(lgOwned(id)&&L.arm()&&lgIsVisible(id,L.container?.()))lgApply(id,{recovery:true});
   },{when:()=>!document.hidden});
   document.addEventListener('visibilitychange',()=>{if(!lgPaused())lgApplyAllSoon();});
   window.addEventListener('pagehide',()=>{lgCancelRecovery();clearTimeout(lgSoonT);clearTimeout(LGRP.aiTimer);cancelAnimationFrame(lgApplyFrame);Object.values(LGRP.lists).forEach(L=>L.observer?.disconnect());},{once:true});

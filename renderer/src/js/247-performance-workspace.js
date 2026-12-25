@@ -21,11 +21,19 @@
   function perfRestore(scope){if(scope)DeckWindowedList.restoreWithin(scope);}
   // Outer wrappers restore the logical collection for existing decorators and
   // drag/group handlers, then window it after those handlers have settled.
-  function perfListWrap(fn,name,getScope){return function(){const scope=getScope();perfRestore(scope);try{return perfMeasure(name,()=>fn.apply(this,arguments));}finally{perfScanSoon();}};}
-  renderFavorites=perfListWrap(renderFavorites,'Library rendering',()=>favChips);
-  renderWL=perfListWrap(renderWL,'Watch later rendering',()=>document.getElementById('wlList'));
-  renderContinue=perfListWrap(renderContinue,'Continue rendering',()=>document.getElementById('continueList'));
-  deckHook('renderQueue','247-windowed-queue',(next,args)=>{perfRestore(queueList);try{return perfMeasure('Queue rendering',()=>next(args));}finally{perfScanSoon();}},{order:-2000000});
+  function perfListWrap(fn,name,getScope,gateName){
+    const runFull = function(){const scope=getScope();perfRestore(scope);try{return perfMeasure(name,()=>fn.apply(this,arguments));}finally{perfScanSoon();}};
+    return function(){
+      if(gateName && typeof window.__rkPreCheck==='function' && window.__rkPreCheck(gateName, () => runFull.call(this))) return;
+      return runFull.apply(this, arguments);
+    };
+  }
+  renderFavorites=perfListWrap(renderFavorites,'Library rendering',()=>favChips,'favorites');
+  renderWL=perfListWrap(renderWL,'Watch later rendering',()=>document.getElementById('wlList'),'wl');
+  renderContinue=perfListWrap(renderContinue,'Continue rendering',()=>document.getElementById('continueList'),'continue');
+  deckHook('renderQueue','247-windowed-queue',(next,args)=>{
+    perfRestore(queueList);try{return perfMeasure('Queue rendering',()=>next(args));}finally{perfScanSoon();}
+  },{order:-2000000});
   const perfGroupApply=lgApply;
   lgApply=function(id,options){const L=LGRP.lists[id],box=L?.container();if(!box)return;const input=lgInput(id);if(input&&lgCurrent(input)){lgMaintain(input,options);return false;}perfRestore(box);try{return perfMeasure('List grouping',()=>perfGroupApply.call(this,id,options));}finally{perfScanSoon();}};
   // Native expanding details and preview dialogs can change row height.

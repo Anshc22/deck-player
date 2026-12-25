@@ -163,7 +163,7 @@ async function probeSubStreams(videoPath) {
     const r = await execFile('ffprobe', [
       '-v', 'error',
       '-select_streams', 's',
-      '-show_entries', 'stream=index,codec_name:stream_tags=language,title',
+      '-show_entries', 'stream=index,codec_name:stream_tags=language,language_ietf,title',
       '-of', 'json',
       videoPath
     ], { timeout: 30000, maxBuffer: 2 * 1024 * 1024, windowsHide: true });
@@ -181,7 +181,7 @@ async function probeSubStreams(videoPath) {
   streams = streams.map((s, n) => ({
     mapIndex: n,
     codec: String((s && s.codec_name) || ''),
-    lang: String((s && s.tags && (s.tags.language || s.tags.Language)) || ''),
+    lang: String((s && s.tags && (s.tags.language || s.tags.Language || s.tags.language_ietf || s.tags.LANGUAGE_IETF)) || ''),
     title: String((s && s.tags && (s.tags.title || s.tags.Title)) || '')
   }));
   return { ok: true, streams };

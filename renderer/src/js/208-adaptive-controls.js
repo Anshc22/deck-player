@@ -225,6 +225,7 @@
   }
   function duResetButton(label, run) {
     const b = duButton('', label, run);
+    b.setAttribute('data-no-action-icon', '');
     b.innerHTML = typeof deckIcon === 'function' ? deckIcon('undo') : '\u21ba';
     b.classList.add('du-setting-reset'); b.dataset.iconOnly='1';
     return b;

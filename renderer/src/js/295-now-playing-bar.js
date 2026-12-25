@@ -130,17 +130,25 @@
     });
 
     let lastOverlayState = false;
+    let lastHidden = true;
+    let lastPlayTxt = '', lastPlayTitle = '', lastSpdTxt = '', lastMuteTxt = '', lastMuted = false, lastPinOn = false, lastPct = '', lastLive = false;
+    function setBarHidden(h) {
+      if (lastHidden !== h) {
+        lastHidden = h;
+        bar.hidden = h;
+      }
+    }
     function paint() {
       try {
         if (document.fullscreenElement || document.body.classList.contains('mini-mode') || document.body.classList.contains('theater')) {
-          bar.hidden = true;
+          setBarHidden(true);
           return;
         }
         const n = typeof layoutCount === 'number' ? layoutCount : 1;
         const loaded = [];
         for (let i = 0; i < n; i++) if (slots[i] && slots[i].url) loaded.push(i);
         if (!loaded.length) {
-          bar.hidden = true;
+          setBarHidden(true);
           return;
         }
         const overlay = anyOverlayOpen();
@@ -150,13 +158,13 @@
         }
         const shouldShow = alwaysOn || (overlay && !dismissedForOverlay);
         if (!shouldShow) {
-          bar.hidden = true;
+          setBarHidden(true);
           return;
         }
 
         const ai = loaded.includes(activeSlot) ? activeSlot : loaded[0];
         const s = slots[ai];
-        bar.hidden = false;
+        setBarHidden(false);
 
         // Slot switcher pills (when 2+ slots loaded)
         if (loaded.length > 1) {
@@ -174,8 +182,8 @@
               slotsEl.appendChild(b);
             });
           }
-          slotsEl.hidden = false;
-        } else {
+          if (slotsEl.hidden) slotsEl.hidden = false;
+        } else if (!slotsEl.hidden) {
           slotsEl.hidden = true;
         }
 
@@ -204,22 +212,30 @@
         }
 
         const isPaused = pos ? !!pos.paused : !!pausedGlobal;
-        playBtn.textContent = isPaused ? '▶' : '⏸';
-        playBtn.title = isPaused ? 'Play active slot' : 'Pause active slot';
+        const nextPlayTxt = isPaused ? '▶' : '⏸';
+        const nextPlayTitle = isPaused ? 'Play active slot' : 'Pause active slot';
+        if (lastPlayTxt !== nextPlayTxt) { lastPlayTxt = nextPlayTxt; playBtn.textContent = nextPlayTxt; }
+        if (lastPlayTitle !== nextPlayTitle) { lastPlayTitle = nextPlayTitle; playBtn.title = nextPlayTitle; }
 
         const spd = typeof slotSpeed === 'function' ? slotSpeed(ai) : (Number(s.speed) || 1);
-        speedBtn.textContent = (Math.round(spd * 100) / 100) + '×';
+        const nextSpdTxt = (Math.round(spd * 100) / 100) + '×';
+        if (lastSpdTxt !== nextSpdTxt) { lastSpdTxt = nextSpdTxt; speedBtn.textContent = nextSpdTxt; }
 
         const isMuted = !!(s.muted || (typeof audioState !== 'undefined' && audioState[ai] && audioState[ai].muted));
-        muteBtn.textContent = isMuted ? '🔇' : '🔊';
-        muteBtn.classList.toggle('muted', isMuted);
+        const nextMuteTxt = isMuted ? '🔇' : '🔊';
+        if (lastMuteTxt !== nextMuteTxt) { lastMuteTxt = nextMuteTxt; muteBtn.textContent = nextMuteTxt; }
+        if (lastMuted !== isMuted) { lastMuted = isMuted; muteBtn.classList.toggle('muted', isMuted); }
 
-        pinBtn.classList.toggle('on', alwaysOn);
-        pinBtn.setAttribute('aria-pressed', String(alwaysOn));
+        if (lastPinOn !== alwaysOn) {
+          lastPinOn = alwaysOn;
+          pinBtn.classList.toggle('on', alwaysOn);
+          pinBtn.setAttribute('aria-pressed', String(alwaysOn));
+        }
 
         const pct = isLive ? 100 : (pos && pos.dur > 0 ? Math.max(0, Math.min(100, (pos.t / pos.dur) * 100)) : 0);
-        progFill.style.width = pct.toFixed(1) + '%';
-        bar.classList.toggle('np-live', !!isLive);
+        const nextPct = pct.toFixed(1) + '%';
+        if (lastPct !== nextPct) { lastPct = nextPct; progFill.style.width = nextPct; }
+        if (lastLive !== !!isLive) { lastLive = !!isLive; bar.classList.toggle('np-live', !!isLive); }
       } catch (_) {}
     }
 
@@ -247,9 +263,8 @@
       }
     } catch (_) {}
 
-    if (typeof deckEvery === 'function') deckEvery(750, paint);
-    else setInterval(paint, 750);
-    document.addEventListener('click', () => setTimeout(paint, 60), true);
+    if (typeof deckEvery === 'function') deckEvery(1000, paint);
+    else setInterval(paint, 1000);
     window.addEventListener('deck-media-info', () => paint());
 
     try {

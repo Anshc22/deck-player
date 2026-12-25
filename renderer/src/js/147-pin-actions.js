@@ -198,16 +198,7 @@
     try {
       const bar = document.getElementById('pinnedBar');
       if (!bar) return;
-      const btns = Array.from(bar.querySelectorAll(':scope > button[data-pin-for]'));
-      let prevCluster = '';
-      btns.forEach((b) => {
-        const hidden = b.hidden || b.classList.contains('pin-ovf') || b.style.display === 'none';
-        if (hidden) { b.classList.remove('hdr-group-gap'); return; }
-        const cluster = DECK_PIN_CLUSTER[b.dataset.pinFor] || 'other';
-        const needGap = !!prevCluster && cluster !== prevCluster;
-        b.classList.toggle('hdr-group-gap', needGap);
-        prevCluster = cluster;
-      });
+      bar.querySelectorAll(':scope > button.hdr-group-gap').forEach(b => b.classList.remove('hdr-group-gap'));
     } catch (_) {}
   }
   function deckPinApplyAll() {

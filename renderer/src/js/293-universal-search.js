@@ -11,6 +11,9 @@
 
     const US_CACHE = {
       vodRaw: '', vodItems: [],
+      histAt: 0, histItems: [],
+      markersRaw: '', markersEntries: [],
+      trLsRaw: '', trLsDocs: [],
       trDocs: null, trDocsAt: 0, trLoading: false
     };
 
@@ -73,10 +76,53 @@
             const ck = usCanon(v.url);
             if (seen.has(ck)) continue;
             seen.add(ck);
-            out.push(v);
+            out.push({
+              v,
+              hayLow: [v.title, v.chName, v.plat, v.ago, v.url].join(' ').toLowerCase(),
+              titleLow: String(v.title || '').toLowerCase()
+            });
           }
         });
         US_CACHE.vodItems = out;
+        return out;
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function usIndexTranscriptDoc(doc) {
+      const segs = Array.isArray(doc && doc.segments) ? doc.segments : [];
+      const parts = [];
+      for (let i = 0; i < segs.length; i++) {
+        const txt = segs[i] && segs[i].text;
+        if (txt) parts.push(String(txt));
+      }
+      return {
+        url: doc.url,
+        canon: usCanon(doc.url),
+        label: doc.label || doc.url,
+        segments: segs,
+        fullLow: parts.join('\n').toLowerCase()
+      };
+    }
+
+    function usCachedLsTranscripts() {
+      try {
+        const raw = localStorage.getItem('deck_transcript_v1') || '';
+        if (raw === US_CACHE.trLsRaw) return US_CACHE.trLsDocs;
+        US_CACHE.trLsRaw = raw;
+        const parsed = raw ? (JSON.parse(raw) || {}) : {};
+        const out = [];
+        Object.entries(parsed).forEach(([vid, obj]) => {
+          if (!obj || !Array.isArray(obj.segments) || !obj.segments.length) return;
+          const url = 'https://www.youtube.com/watch?v=' + vid;
+          out.push(usIndexTranscriptDoc({
+            url,
+            label: obj.label || (typeof deckVinfoGet === 'function' && deckVinfoGet(url)?.title) || url,
+            segments: obj.segments
+          }));
+        });
+        US_CACHE.trLsDocs = out;
         return out;
       } catch (_) {
         return [];
@@ -90,9 +136,10 @@
       US_CACHE.trLoading = true;
       window.DeckHistoryIntelligence.documents()
         .then((docs) => {
-          US_CACHE.trDocs = Array.isArray(docs) ? docs : [];
+          const arr = Array.isArray(docs) ? docs : [];
+          US_CACHE.trDocs = arr.map(usIndexTranscriptDoc);
           US_CACHE.trDocsAt = Date.now();
-          if (palette && palette.classList.contains('open') && paletteInput && paletteInput.value === querySnapshot && typeof deckPaletteRefreshSoon === 'function') {
+          if (arr.length > 0 && palette && palette.classList.contains('open') && paletteInput && paletteInput.value === querySnapshot && typeof deckPaletteRefreshSoon === 'function') {
             deckPaletteRefreshSoon(querySnapshot);
           }
         })
@@ -172,15 +219,18 @@
         }
       }
 
-      // 2. Cached VODs (instant, zero-network)
+      // 2. Cached VODs (instant, zero-network, pre-lowercased index)
       if (scope === 'all' || scope === 'vods' || scope === 'videos') {
         const vods = usCachedVods();
+        const first = terms[0] || '';
         let added = 0;
         for (let i = 0; i < vods.length && added < 14; i++) {
-          const v = vods[i];
-          const hay = [v.title, v.chName, v.plat, v.ago, v.url].join(' ');
-          const sc = usMatchScore(hay, terms, v.title);
-          if (!sc) continue;
+          const entry = vods[i];
+          let ok = true;
+          for (let t = 0; t < terms.length; t++) { if (!entry.hayLow.includes(terms[t])) { ok = false; break; } }
+          if (!ok) continue;
+          const v = entry.v;
+          const sc = entry.titleLow === first ? 100 : (entry.titleLow.startsWith(first) ? 80 : (entry.titleLow.includes(first) ? 55 : 30));
           added++;
           const durTxt = v.dur && typeof fmtTime === 'function' ? fmtTime(v.dur) : '';
           pushHit({
@@ -228,17 +278,35 @@
           }
         } catch (_) {}
 
-        // 4. Watch History entries
+        // 4. Watch History entries (cached fast scan; clean title only on matches)
         try {
-          const histItems = typeof deckHistItems === 'function' ? deckHistItems() : [];
+          const nowTs = Date.now();
+          if (!US_CACHE.histItems.length || (nowTs - US_CACHE.histAt) > 10000) {
+            const rawHist = typeof deckHistItems === 'function' ? deckHistItems() : [];
+            US_CACHE.histAt = nowTs;
+            US_CACHE.histItems = rawHist.slice(0, 600).map((h) => {
+              if (!h || !h.url) return null;
+              const rawT = String(h.title || h.label || '');
+              return {
+                h,
+                rawT,
+                hayLow: [rawT, h.channel || '', h.plat || '', h.url, 'history'].join(' ').toLowerCase(),
+                titleLow: rawT.toLowerCase()
+              };
+            }).filter(Boolean);
+          }
           let added = 0;
-          for (let i = 0; i < histItems.length && added < 10; i++) {
-            const h = histItems[i];
-            if (!h || !h.url) continue;
-            const clean = usCleanTitle(h.title || h.label, h.url);
-            const hay = [clean, h.title, h.channel, h.plat, h.url, 'history'].join(' ');
-            const sc = usMatchScore(hay, terms, clean);
-            if (!sc) continue;
+          for (let i = 0; i < US_CACHE.histItems.length && added < 10; i++) {
+            const entry = US_CACHE.histItems[i];
+            let matched = true;
+            for (let t = 0; t < terms.length; t++) {
+              if (!entry.hayLow.includes(terms[t])) { matched = false; break; }
+            }
+            if (!matched) continue;
+            const h = entry.h;
+            const clean = usCleanTitle(entry.rawT, h.url);
+            const first = terms[0] || '';
+            const sc = entry.titleLow === first ? 100 : (entry.titleLow.startsWith(first) ? 80 : (entry.titleLow.includes(first) ? 55 : 30));
             added++;
             pushHit({
               label: clean,
@@ -253,10 +321,15 @@
 
         // 5. Saved Video Markers (with timestamp jump!)
         try {
-          const markersMap = JSON.parse(localStorage.getItem('deck_video_markers_v1') || '{}') || {};
+          const mRaw = localStorage.getItem('deck_video_markers_v1') || '';
+          if (mRaw !== US_CACHE.markersRaw) {
+            US_CACHE.markersRaw = mRaw;
+            const parsed = mRaw ? (JSON.parse(mRaw) || {}) : {};
+            US_CACHE.markersEntries = Object.entries(parsed);
+          }
           let added = 0;
-          Object.entries(markersMap).forEach(([mKey, list]) => {
-            if (!Array.isArray(list)) return;
+          US_CACHE.markersEntries.forEach(([mKey, list]) => {
+            if (added >= 10 || !Array.isArray(list)) return;
             const url = usResolveMarkerUrl(mKey);
             const vi = url && typeof deckVinfoGet === 'function' ? (deckVinfoGet(url) || {}) : {};
             const vidTitle = usCleanTitle(vi.title || '', url);
@@ -280,28 +353,34 @@
           });
         } catch (_) {}
 
-        // 6. Saved Transcripts (sync caption cache + cached IndexedDB docs, jump-to-timestamp!)
-        try {
+        // 6. Saved Transcripts (cached full-text index, jump-to-timestamp; require 3+ chars)
+        if (qq.length >= 3) try {
           usWarmTranscriptDocs(paletteInput ? paletteInput.value : qq);
+          const seenCanons = new Set();
           const docPool = [];
           if (Array.isArray(US_CACHE.trDocs)) {
-            US_CACHE.trDocs.forEach(d => docPool.push(d));
+            for (let i = 0; i < US_CACHE.trDocs.length; i++) {
+              const d = US_CACHE.trDocs[i];
+              seenCanons.add(d.canon);
+              docPool.push(d);
+            }
           }
-          // Also include localStorage YouTube caption cache for instant zero-async results
-          try {
-            const rawTr = JSON.parse(localStorage.getItem('deck_transcript_v1') || '{}') || {};
-            Object.entries(rawTr).forEach(([vid, obj]) => {
-              if (!obj || !Array.isArray(obj.segments) || !obj.segments.length) return;
-              const url = 'https://www.youtube.com/watch?v=' + vid;
-              if (docPool.some(d => usCanon(d.url) === usCanon(url))) return;
-              docPool.push({ url, label: obj.label || (typeof deckVinfoGet === 'function' && deckVinfoGet(url)?.title) || url, segments: obj.segments });
-            });
-          } catch (_) {}
+          const lsDocs = usCachedLsTranscripts();
+          for (let i = 0; i < lsDocs.length; i++) {
+            const d = lsDocs[i];
+            if (!seenCanons.has(d.canon)) { seenCanons.add(d.canon); docPool.push(d); }
+          }
 
           let trAdded = 0;
           for (let dIdx = 0; dIdx < docPool.length && trAdded < 8; dIdx++) {
             const doc = docPool[dIdx];
-            const segs = Array.isArray(doc && doc.segments) ? doc.segments : [];
+            // Fast O(1) document reject before scanning individual segments
+            let docHit = true;
+            for (let t = 0; t < terms.length; t++) {
+              if (!doc.fullLow.includes(terms[t])) { docHit = false; break; }
+            }
+            if (!docHit) continue;
+            const segs = doc.segments;
             for (let sIdx = 0; sIdx < segs.length; sIdx++) {
               const seg = segs[sIdx];
               const txt = String((seg && seg.text) || '');
@@ -333,33 +412,38 @@
 
     const prevBuildPalette = buildPaletteItems;
     buildPaletteItems = function(raw) {
-      const res = prevBuildPalette.apply(this, arguments);
+      const qStr = String(raw || '').trim();
+      const parsed = (qStr.length >= 2 && !/^https?:|^slot:|^=|^\//i.test(qStr) && typeof gsParse === 'function')
+        ? gsParse(qStr)
+        : { scope: 'all', q: qStr };
+      const qq = String(parsed.q || '').trim();
+      const willAugment = qStr.length >= 2 && qq.length >= 2 && !/^https?:|^slot:|^=|^\//i.test(qStr) && parsed.scope !== 'commands' && parsed.scope !== 'settings';
+      const wasCollecting = typeof deckPaletteCollecting !== 'undefined' ? deckPaletteCollecting : false;
+      const interceptCommit = willAugment && !wasCollecting && typeof deckPaletteCommit === 'function';
+      if (interceptCommit) deckPaletteCollecting = true;
+      let res;
       try {
-        const qStr = String(raw || '').trim();
-        if (qStr.length < 2 || /^https?:|^slot:|^=|^\//i.test(qStr)) return res;
-        const parsed = typeof gsParse === 'function' ? gsParse(qStr) : { scope: 'all', q: qStr };
-        const qq = String(parsed.q || '').trim();
-        if (qq.length < 2 || parsed.scope === 'commands' || parsed.scope === 'settings') return res;
-
-        const extra = usCollect(qq, parsed.scope);
-        if (!extra.length) return res;
-
-        const existingKeys = new Set(paletteItems.map(it => (it.url ? usCanon(it.url) : '') + '|' + String(it.label || '').toLowerCase()));
-        const toAdd = extra.filter(it => {
-          const k = (it.url ? usCanon(it.url) : '') + '|' + String(it.label || '').toLowerCase();
-          if (existingKeys.has(k)) return false;
-          existingKeys.add(k);
-          return true;
-        });
-        if (!toAdd.length) return res;
-
-        // Place universal search matches cleanly alongside existing items and re-commit when not inside nested collection
-        paletteItems = toAdd.concat(paletteItems);
-        if (typeof deckPaletteCollecting !== 'undefined' && !deckPaletteCollecting && typeof deckPaletteCommit === 'function') {
-          deckPaletteCommit(raw, null, 0);
+        res = prevBuildPalette.apply(this, arguments);
+        if (willAugment) {
+          const extra = usCollect(qq, parsed.scope);
+          if (extra.length) {
+            const existingKeys = new Set(paletteItems.map(it => (it.url ? usCanon(it.url) : '') + '|' + String(it.label || '').toLowerCase()));
+            const toAdd = extra.filter(it => {
+              const k = (it.url ? usCanon(it.url) : '') + '|' + String(it.label || '').toLowerCase();
+              if (existingKeys.has(k)) return false;
+              existingKeys.add(k);
+              return true;
+            });
+            if (toAdd.length) paletteItems = toAdd.concat(paletteItems);
+          }
         }
       } catch (e) {
         if (typeof deckWarn === 'function') deckWarn('293-universal-search', e);
+      } finally {
+        if (interceptCommit) {
+          deckPaletteCollecting = false;
+          try { deckPaletteCommit(raw, null, 0); } catch (e) { if (typeof deckWarn === 'function') deckWarn('293-universal-search:commit', e); }
+        }
       }
       return res;
     };

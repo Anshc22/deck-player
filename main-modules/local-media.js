@@ -5,6 +5,7 @@
 // (login + download + optional .srt saved next to the video).
 'use strict';
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const child_process = require('child_process');
@@ -695,6 +696,36 @@ function register(ipcMain, electron, opts) {
   ipcMain.handle('local-exists', async (_e, target) => {
     try { const file = resolve(target); return { ok: true, exists: !!(file && fs.existsSync(file)), path: file || null }; } catch (e) { return { ok: false }; }
   });
+  const getDeviceName = (opts && typeof opts.getDeviceName === 'function')
+    ? opts.getDeviceName
+    : () => os.hostname() || 'This PC';
+  ipcMain.handle('local-exists-batch', async (_e, targets) => {
+    try {
+      const list = Array.isArray(targets) ? targets.slice(0, 600) : [];
+      const results = {};
+      for (let i = 0; i < list.length; i++) {
+        const raw = String(list[i] || '');
+        if (!raw) continue;
+        const file = resolve(raw);
+        results[raw] = !!(file && fs.existsSync(file));
+      }
+      return {
+        ok: true,
+        results,
+        deviceName: String(getDeviceName() || '').trim() || os.hostname() || 'This PC',
+        platform: process.platform,
+        arch: process.arch
+      };
+    } catch (e) {
+      return { ok: false, results: {}, deviceName: String(getDeviceName() || '').trim() || os.hostname() || 'This PC' };
+    }
+  });
+  ipcMain.handle('device-info', async () => ({
+    ok: true,
+    deviceName: String(getDeviceName() || '').trim() || os.hostname() || 'This PC',
+    platform: process.platform,
+    arch: process.arch
+  }));
   ipcMain.handle('subs-os-download', async (_e, p) => {
     try {
       p = Object.assign({}, p || {});

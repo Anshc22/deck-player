@@ -31,6 +31,8 @@ const PER_DEVICE_SETTINGS_KEYS = new Set([
   'minimizeToTray',
   'mediaSaveDir',
   'mediaAskLastDir',
+  'lanTransferDir',
+  'deviceDisplayName',
   'localFolders',
   'watchedFolders',
   'restApiToken'
@@ -1141,6 +1143,7 @@ function create(deps) {
     syncInflight = (async () => {
       const pushed = [];
       const pulled = {};
+      const pulledMeta = {};
       const unchanged = [];
       let subsSecretsOut = null;
       try {
@@ -1217,6 +1220,7 @@ function create(deps) {
               if (typeof setYtCookies === 'function') await setYtCookies(fetched.data);
             } else {
               pulled[bucket] = fetched.data;
+              pulledMeta[bucket] = { remoteRevision: fetched.revision, remoteHash: fetched.hash, remoteUpdatedAt: fetched.updatedAt };
             }
             state.buckets[bucket] = { revision: fetched.revision, hash: fetched.hash, updatedAt: fetched.updatedAt };
             delete state.dirty[bucket];
@@ -1314,7 +1318,7 @@ function create(deps) {
         state.offline = false;
         saveState();
         emitStatus();
-        return { ok: true, pushed, pulled, unchanged, subsSecrets: subsSecretsOut, status: publicStatus() };
+        return { ok: true, pushed, pulled, pulledMeta, unchanged, subsSecrets: subsSecretsOut, status: publicStatus() };
       } catch (e) {
         // Mark locally changed buckets dirty so they push once back online
         if (p.rendererBuckets) {

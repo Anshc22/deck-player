@@ -93,7 +93,7 @@
     try {
       const g = (k, dflt) => { try { const s = localStorage.getItem(k); return s ? JSON.parse(s) : dflt; } catch (e) { return dflt; } };
       try {
-        if(!scope||scope==='queue'){const v = DeckLibraryData.queue(g('deck_yt_queue_v1', null));ytQueue = v.items; ytQueueIndex = v.index;}
+        if(!scope||scope==='queue'){const rawQ = g('deck_yt_queue_v1', null); const v = DeckLibraryData.queue(rawQ);ytQueue = v.items; ytQueueIndex = v.index; if (typeof deckQueueSyncStamp === 'function') deckQueueSyncStamp(rawQ);}
       } catch (e) { if (typeof deckWarn === 'function') deckWarn('52-panel-windows:110', e); }
       try { if(!scope||scope==='favorites')favorites = DeckLibraryData.items(g('deck_favorites_v1', null)); } catch (e) { if (typeof deckWarn === 'function') deckWarn('52-panel-windows:111', e); }
       try { if(!scope||scope==='recent')recent = DeckLibraryData.items(g('deck_recent_v1', null)); } catch (e) { if (typeof deckWarn === 'function') deckWarn('52-panel-windows:recent', e); }

@@ -98,8 +98,8 @@ async function probe(file) {
       bitrate: +s.bit_rate || null, ok: SAFE_AUDIO.has(s.codec_name) || (s.codec_name === 'pcm_s16le' && /^wav(?:,|$)/.test(String(fmt.format_name || '')))
     }));
     const subs = streams.filter(s => s.codec_type === 'subtitle').map((s, n) => ({
-      n, index: s.index, codec: s.codec_name || '', name: codecName(s.codec_name), lang: tag(s, 'language'), title: tag(s, 'title'),
-      def: !!(s.disposition && s.disposition.default), forced: !!(s.disposition && s.disposition.forced), text: TEXT_SUBS.has(s.codec_name)
+      n, index: s.index, codec: s.codec_name || '', name: codecName(s.codec_name), lang: tag(s, 'language') || tag(s, 'language_ietf'), title: tag(s, 'title'),
+      def: !!(s.disposition && s.disposition.default), forced: !!(s.disposition && s.disposition.forced), sdh: !!(s.disposition && s.disposition.hearing_impaired), text: TEXT_SUBS.has(s.codec_name)
     }));
     const chapters = (j.chapters || []).map(c => ({ t: +c.start_time || 0, end: +c.end_time || 0, title: tag(c, 'title') })).filter(c => isFinite(c.t));
     const video = v0 ? {

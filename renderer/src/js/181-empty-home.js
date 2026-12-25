@@ -667,6 +667,7 @@
     homeSyncSingleEmpty();
     if(!DeckPanelRuntime.owns('players'))return;
     if(deckAppHidden||document.hidden)return;
+    if (document.querySelector('#vodBrowser.open, #settingsModal.open, #fxModal.open, #tvLibraryModal.open')) return;
     try {
       const t = homeTarget();
       document.querySelectorAll('.dk-home').forEach(el => { const box = el.closest('.dk-empty'); if (!box || +box.dataset.slot !== t) { el.remove(); if (box) box.classList.remove('has-home'); } });

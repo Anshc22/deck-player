@@ -28,6 +28,7 @@
 
   /* Toggles: one label, the state shows as pressed (99 tgPaint) */
   .more-menu button[aria-pressed="true"]::after { content: '✓'; margin-left: auto; padding-left: 10px; color: var(--focus-ink, var(--focus)); font-weight: 700; }
+  .more-menu button:has(.menu-pin)[aria-pressed="true"]::after { margin-left: 0; padding-left: 4px; }
   .more-menu button:disabled, .more-menu button.menu-na { opacity: .42; cursor: default; }
   .more-menu button:disabled:hover { background: transparent; color: var(--text-dim); }
   .more-menu button:disabled .dk-ic, .more-menu button:disabled:hover .dk-ic { color: var(--text-dim); }

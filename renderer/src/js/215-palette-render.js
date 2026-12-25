@@ -121,11 +121,13 @@
     if (!palette?.classList.contains('open')) return;
     clearTimeout(PAL_RENDER.timer); PAL_RENDER.timer = 0; PAL_RENDER.pending = false;
     const started = performance.now(), previous = palIdentity(paletteItems[paletteIndex]), scroll = paletteList.scrollTop;
+    const outerCollecting = !!deckPaletteCollecting;
     deckPaletteCollecting = true;
     let result;
     try { result = palCollectItems.call(this, raw); }
-    finally { deckPaletteCollecting = false; }
-    deckPaletteCommit(raw, previous, scroll); PAL_RENDER.lastMs = performance.now() - started;
+    finally { deckPaletteCollecting = outerCollecting; }
+    if (!outerCollecting) deckPaletteCommit(raw, previous, scroll);
+    PAL_RENDER.lastMs = performance.now() - started;
     return result;
   };
   deckPaletteRefreshSoon = function(q) {

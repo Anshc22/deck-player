@@ -77,9 +77,10 @@
   .more-menu button, .more-menu button.pin-btn { display: flex; align-items: center; gap: 9px; width: 100%; margin: 0; border: 0; background: transparent; padding: 7px 10px; justify-content: flex-start; text-align: left; }
   .more-menu button > .dk-ic { margin: 0; flex-shrink: 0; }
   .more-menu .menu-section button:not(.has-ic):not(:has(> .dk-ic))::before { content: ''; flex: 0 0 1.15em; height: 1px; }
-  /* Top bar visual cluster dividers between Panels, Layout/Media, and Tools/Settings. */
-  #pinnedBar > button.hdr-group-gap { position: relative; margin-left: 10px; }
-  #pinnedBar > button.hdr-group-gap::before { content: ''; position: absolute; left: -6px; top: 50%; transform: translateY(-50%); width: 1px; height: 16px; background: var(--line); pointer-events: none; }
+  /* Keep uniform spacing between all top-bar header action icons (no uneven cluster margins). */
+  header .header-actions { gap: 6px; }
+  header .header-actions > .pin-btn, #pinnedBar > button, #pinnedBar > button.hdr-group-gap, header .header-actions > .more-wrap { margin-left: 0; margin-right: 0; }
+  #pinnedBar > button.hdr-group-gap::before { display: none; }
   /* Bottom Saved & Collections quick-filter chips. */
   .lib-quick-chips { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
   .lib-qchip { padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-inset); color: var(--text-dim); font: inherit; font-size: var(--fs-11); cursor: pointer; white-space: nowrap; }

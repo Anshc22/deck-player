@@ -58,9 +58,122 @@
       if (p.left > 0 && el.scrollLeft !== p.left) el.scrollLeft = p.left;
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:54', e); }
   }
-  function deckKeepIfSame(orig, getEl, getItems) {
+  // Visibility + burst-coalescing guard for heavy list renders:
+  // 1. Skip rebuilding hidden panels (#relatedPanel when display:none, #library
+  //    reels when .collapsed) — mark dirty and flush once when opened.
+  // 2. Coalesce rapid non-structural background bursts (metadata/thumb/live
+  //    refreshes) on #queueList & defer them while a fullscreen overlay is open.
+  //    Structural mutations (add/remove/reorder/index change) still run immediately.
+  const __rkDeferred = new Map();
+  let __rkWatchWired = false;
+  let __rkLastInteract = 0;
+  const __rkMarkInteract = () => { __rkLastInteract = Date.now(); };
+  try {
+    document.addEventListener('wheel', __rkMarkInteract, { passive: true, capture: true });
+    document.addEventListener('scroll', __rkMarkInteract, { passive: true, capture: true });
+    document.addEventListener('pointerdown', __rkMarkInteract, { passive: true, capture: true });
+    document.addEventListener('keydown', __rkMarkInteract, { passive: true, capture: true });
+  } catch (_) {}
+  function __rkOverlayOpen() {
+    const ids = ['vodBrowser', 'settingsModal', 'histModal', 'fxModal', 'tvLibraryModal', 'palette'];
+    for (let i = 0; i < ids.length; i++) {
+      const m = document.getElementById(ids[i]);
+      if (m && m.classList.contains('open')) return true;
+    }
+    return false;
+  }
+  function __rkIsHidden(el) {
+    if (!el || !el.isConnected) return false;
+    if (el.id === 'relatedList') {
+      const rel = document.getElementById('relatedPanel');
+      if (rel && (rel.style.display === 'none' || rel.offsetParent === null)) return true;
+    }
+    if (el.id === 'favChips' || el.id === 'wlList' || el.id === 'continueList' || el.id === 'chips') {
+      const lib = document.getElementById('library');
+      if (lib && lib.classList.contains('collapsed') && !document.body.classList.contains('popout')) return true;
+    }
+    return false;
+  }
+  let __rkBypass = false;
+  function __rkFlushVisible() {
+    for (const [el, entry] of Array.from(__rkDeferred.entries())) {
+      if (!entry.dirty) continue;
+      if (__rkIsHidden(el)) continue;
+      if (entry.deferOnOverlay && __rkOverlayOpen()) continue;
+      entry.dirty = false;
+      if (entry.timer) { clearTimeout(entry.timer); entry.timer = 0; }
+      __rkBypass = true;
+      try { entry.run(); } catch (_) {}
+      finally { __rkBypass = false; }
+    }
+  }
+  function __rkWireWatchers() {
+    if (__rkWatchWired || typeof MutationObserver !== 'function') return;
+    __rkWatchWired = true;
+    const obs = new MutationObserver(() => {
+      if (__rkDeferred.size) requestAnimationFrame(__rkFlushVisible);
+    });
+    for (const id of ['relatedPanel', 'library', 'vodBrowser', 'settingsModal', 'histModal', 'fxModal', 'tvLibraryModal', 'palette']) {
+      const node = document.getElementById(id);
+      if (node) obs.observe(node, { attributes: true, attributeFilter: ['class', 'style'] });
+    }
+    if (document.body) {
+      obs.observe(document.body, { childList: true });
+    }
+  }
+  // Expose outer pre-check so 247-performance-workspace.js never calls
+  // perfRestore(scope) (un-windowing + re-windowing 94+ nodes) when a render
+  // is going to be skipped or deferred anyway!
+  const __rkGateRegistry = new Map();
+  function __rkRegisterGate(name, fn) { __rkGateRegistry.set(name, fn); }
+  window.__rkPreCheck = function(name, triggerFn) {
+    const fn = __rkGateRegistry.get(name);
+    return fn ? fn(triggerFn) : false;
+  };
+  function deckKeepIfSame(orig, getEl, getItems, opts) {
     if (typeof orig !== 'function') return orig;
     const pend = new WeakMap();
+    const coalesceMs = (opts && opts.coalesceMs) || 0;
+    const deferOnOverlay = !!(opts && opts.deferOnOverlay);
+    const gateName = (opts && opts.gateName) || '';
+    let lastRunAt = 0;
+    let lastSig = '';
+    let lastDataSig = '';
+    const itemsSig = (items) => {
+      if (!Array.isArray(items)) return '';
+      let s = String(items.length) + ':' + (typeof ytQueueIndex === 'number' ? ytQueueIndex : '');
+      for (let i = 0; i < items.length; i++) s += '|' + (items[i] && items[i].url ? items[i].url : '');
+      return s;
+    };
+    const dataSig = (el, items) => {
+      try {
+        if (el && el.id === 'continueList' && typeof loadResumeMap === 'function') {
+          const m = loadResumeMap() || {};
+          const keys = Object.keys(m);
+          let s = 'c:' + keys.length;
+          for (let i = 0; i < keys.length; i++) {
+            const r = m[keys[i]];
+            if (r) s += '|' + keys[i] + ':' + Math.round(r.t || 0) + '/' + Math.round(r.dur || 0);
+          }
+          return s;
+        }
+        if (!Array.isArray(items)) return '';
+        let s = String(items.length) + ':' + (el && el.id === 'queueList' && typeof ytQueueIndex === 'number' ? ytQueueIndex : '');
+        const hasLive = typeof liveStatus === 'object' && liveStatus;
+        const hasVinfo = typeof deckVinfoGet === 'function';
+        const hasWatch = typeof deckWatchInfo === 'function';
+        for (let i = 0; i < items.length; i++) {
+          const it = items[i];
+          if (!it) continue;
+          const u = it.url || '';
+          const lv = hasLive && u ? (liveStatus[u] || '') : '';
+          const vi = hasVinfo && u ? deckVinfoGet(u) : null;
+          const wi = hasWatch && u ? deckWatchInfo(u) : null;
+          s += '|' + u + '\x1f' + (it.label || it.title || '') + '\x1f' + lv + '\x1f' + (vi && vi.thumb ? '1' : '0') + (wi && wi.done ? 'D' : '') + (it.done ? 'd' : '');
+        }
+        return s;
+      } catch (_) { return ''; }
+    };
     // final=false: right after the render (same task — nothing has seen the
     // old nodes detached yet, so hover/tooltips/focus never notice). Only an
     // identical result is restored there; async decorations are settled by
@@ -120,10 +233,15 @@
       } catch (e) { pend.delete(el); }
       return true;
     };
-    const wrapped = function() {
+    const runNow = function(self, args) {
       const el = getEl();
+      let items = null;
+      try { items = getItems ? getItems() : null; } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:111', e); }
+      lastSig = itemsSig(items);
+      lastDataSig = dataSig(el, items);
+      lastRunAt = Date.now();
       if (!el || (typeof deckBootDone !== 'undefined' && !deckBootDone) || !el.childNodes.length) {
-        return orig.apply(this, arguments);
+        return orig.apply(self, args);
       }
       let outer = el && !pend.has(el);
       // A second synchronous render (add then remove, remove then Undo) must
@@ -131,24 +249,89 @@
       // graft stale rows back into the newer list.
       if (el && !outer) { pend.delete(el); outer = true; }
       if (outer) {
-        let items = null;
-        try { items = getItems ? getItems() : null; } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:111', e); }
         const ae = document.activeElement;
         pend.set(el, { nodes: Array.from(el.childNodes), html: norm(el.innerHTML), top: el.scrollTop, left: el.scrollLeft,
           items: items ? items.slice() : null, focus: ae && el.contains(ae) ? ae : null });
       }
-      const r = orig.apply(this, arguments);
+      const prevBypass = __rkBypass;
+      __rkBypass = true;
+      let r;
+      try { r = orig.apply(self, args); }
+      finally { __rkBypass = prevBypass; }
       if (outer && !settle(el, false)) requestAnimationFrame(() => settle(el, true));
       return r;
     };
+    const shouldDeferOrSkip = (replayFn) => {
+      if (__rkBypass) return false;
+      const el = getEl();
+      if (!el || typeof deckBootDone === 'undefined' || !deckBootDone) return false;
+      __rkWireWatchers();
+      if (__rkIsHidden(el)) {
+        let entry = __rkDeferred.get(el);
+        if (!entry) { entry = { dirty: false, timer: 0, deferOnOverlay, run: replayFn }; __rkDeferred.set(el, entry); }
+        else entry.run = replayFn;
+        entry.dirty = true;
+        return true;
+      }
+      if ((deferOnOverlay || coalesceMs > 0) && el.childNodes.length) {
+        let curItems = null;
+        try { curItems = getItems ? getItems() : null; } catch (_) {}
+        const dSig = dataSig(el, curItems);
+        if (dSig && lastDataSig && dSig === lastDataSig) {
+          return true;
+        }
+        const sig = itemsSig(curItems);
+        const sameStruct = !!lastSig && sig === lastSig;
+        if (sameStruct && deferOnOverlay && __rkOverlayOpen()) {
+          let entry = __rkDeferred.get(el);
+          if (!entry) { entry = { dirty: false, timer: 0, deferOnOverlay, run: replayFn }; __rkDeferred.set(el, entry); }
+          else entry.run = replayFn;
+          entry.dirty = true;
+          return true;
+        }
+        if (sameStruct && coalesceMs > 0) {
+          let entry = __rkDeferred.get(el);
+          if (!entry) { entry = { dirty: false, timer: 0, deferOnOverlay, run: replayFn }; __rkDeferred.set(el, entry); }
+          else entry.run = replayFn;
+          entry.dirty = true;
+          const scheduleBg = (waitMs) => {
+            if (entry.timer) return;
+            entry.timer = setTimeout(() => {
+              entry.timer = 0;
+              if (!entry.dirty || __rkIsHidden(el) || (deferOnOverlay && __rkOverlayOpen())) return;
+              const sinceInteract = Date.now() - __rkLastInteract;
+              if (sinceInteract < 1200) { scheduleBg(1200 - sinceInteract + 150); return; }
+              const exec = () => {
+                if (!entry.dirty || __rkIsHidden(el) || (deferOnOverlay && __rkOverlayOpen())) return;
+                if (Date.now() - __rkLastInteract < 900) { scheduleBg(1000); return; }
+                entry.dirty = false;
+                __rkBypass = true;
+                try { entry.run(); } catch (_) {}
+                finally { __rkBypass = false; }
+              };
+              if (typeof requestIdleCallback === 'function') requestIdleCallback(exec, { timeout: 2500 });
+              else exec();
+            }, waitMs);
+          };
+          scheduleBg(Math.max(400, coalesceMs - (Date.now() - lastRunAt)));
+          return true;
+        }
+      }
+      return false;
+    };
+    const wrapped = function() {
+      if (shouldDeferOrSkip(() => runNow(this, []))) return;
+      return runNow(this, arguments);
+    };
+    if (gateName) __rkRegisterGate(gateName, (triggerFn) => shouldDeferOrSkip(triggerFn || (() => runNow(null, []))));
     return wrapped;
   }
-  try { renderFavorites = deckKeepIfSame(renderFavorites, () => favChips, () => favorites); } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:122', e); }
-  try { renderQueue = deckKeepIfSame(renderQueue, () => document.getElementById('queueList'), () => ytQueue); } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:123', e); }
-  try { renderChips = deckKeepIfSame(renderChips, () => chips, () => recent); } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:124', e); }
-  try { renderWL = deckKeepIfSame(renderWL, () => document.getElementById('wlList'), () => watchLater); } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:125', e); }
-  try { renderContinue = deckKeepIfSame(renderContinue, () => document.getElementById('continueList'), null); } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:126', e); }
-  try { renderRelated = deckKeepIfSame(renderRelated, () => document.getElementById('relatedList'), () => deckRelItems); } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:127', e); }
+  try { renderFavorites = deckKeepIfSame(renderFavorites, () => favChips, () => favorites, { gateName: 'favorites', coalesceMs: 2000, deferOnOverlay: true }); } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:122', e); }
+  try { renderQueue = deckKeepIfSame(renderQueue, () => document.getElementById('queueList'), () => ytQueue, { gateName: 'queue', coalesceMs: 2000, deferOnOverlay: true }); } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:123', e); }
+  try { renderChips = deckKeepIfSame(renderChips, () => chips, () => recent, { gateName: 'chips', coalesceMs: 2000, deferOnOverlay: true }); } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:124', e); }
+  try { renderWL = deckKeepIfSame(renderWL, () => document.getElementById('wlList'), () => watchLater, { gateName: 'wl', coalesceMs: 2000, deferOnOverlay: true }); } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:125', e); }
+  try { renderContinue = deckKeepIfSame(renderContinue, () => document.getElementById('continueList'), null, { gateName: 'continue', coalesceMs: 2000, deferOnOverlay: true }); } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:126', e); }
+  try { renderRelated = deckKeepIfSame(renderRelated, () => document.getElementById('relatedList'), () => deckRelItems, { gateName: 'related', coalesceMs: 2000, deferOnOverlay: true }); } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:127', e); }
   // vbRender already guards .vb-grid with grid._vbRenderKey so identical pages
   // keep mounted cards intact; wrapping it here serialized .vb-grid.innerHTML 3x
   // per page flip and ran graft/keepPictures on every page navigation.

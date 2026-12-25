@@ -479,7 +479,7 @@
     const host = deckEl('shortcutList');
     if (!host) return;
     const modal = document.getElementById('settingsModal');
-    if (!force && modal && !modal.classList.contains('open') && !host.childElementCount) {
+    if (!force && modal && !modal.classList.contains('open')) {
       DECK_SC._listDirty = true;
       return;
     }
@@ -984,13 +984,21 @@
       });
     }
     try {
+      const scheduleScRender = () => {
+        if (!DECK_SC._listDirty) return;
+        if (DECK_SC._scTimer) return;
+        DECK_SC._scTimer = setTimeout(() => {
+          DECK_SC._scTimer = 0;
+          if (DECK_SC._listDirty) deckRenderShortcutList(true);
+        }, 40);
+      };
       if (typeof settingsBtn !== 'undefined' && settingsBtn) {
-        settingsBtn.addEventListener('click', () => { if (DECK_SC._listDirty) deckRenderShortcutList(true); });
+        settingsBtn.addEventListener('click', scheduleScRender);
       }
       const sm = document.getElementById('settingsModal');
       if (sm && typeof MutationObserver === 'function') {
         new MutationObserver(() => {
-          if (DECK_SC._listDirty && sm.classList.contains('open')) deckRenderShortcutList(true);
+          if (DECK_SC._listDirty && sm.classList.contains('open')) scheduleScRender();
         }).observe(sm, { attributes: true, attributeFilter: ['class'] });
       }
     } catch (_e) { deckDebugCatch('17-shortcuts-changelog-logs', _e); }

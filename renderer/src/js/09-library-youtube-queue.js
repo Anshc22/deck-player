@@ -778,11 +778,42 @@
   function deckAiQueueForgetAll() { deckAiQueueMemorySave([]); return true; }
   let ytQueue = [];
   let ytQueueIndex = 0;
+  let ytQueueUpdatedAt = 0;
+  let ytQueueOnlineSig = '';
+  function deckQueueIsLocalItem(it) {
+    if (!it) return false;
+    if (it.blobUrl || it.localPath || it.filePath) return true;
+    if (typeof it.kind === 'string' && /^local/i.test(it.kind)) return true;
+    const u = String(it.url || '').trim();
+    return /^(file|blob|local):/i.test(u) || /^[A-Za-z]:[\\/]/.test(u) || /^\\\\/.test(u) || /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/__media\//i.test(u);
+  }
+  function deckQueueOnlineSig(list) {
+    if (!Array.isArray(list)) return '';
+    const parts = [];
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (!it || deckQueueIsLocalItem(it)) continue;
+      let k = String(it.url || '').trim();
+      try { if (k && typeof deckCanonUrl === 'function') k = deckCanonUrl(k) || k; } catch (_) {}
+      if (k) parts.push(k);
+    }
+    return parts.join('\n');
+  }
+  function deckQueueSyncStamp(parsedObj) {
+    try {
+      const obj = parsedObj || (() => { const s = localStorage.getItem(QUEUE_KEY); return s ? JSON.parse(s) : null; })();
+      if (obj && typeof obj === 'object' && Number(obj.updatedAt) > 0) ytQueueUpdatedAt = Number(obj.updatedAt);
+      ytQueueOnlineSig = deckQueueOnlineSig(ytQueue);
+    } catch (_) {}
+  }
   try {
     const s = localStorage.getItem(QUEUE_KEY);
     if (s) {
-      const v = DeckLibraryData.queue(JSON.parse(s));
+      const parsed = JSON.parse(s);
+      const v = DeckLibraryData.queue(parsed);
       ytQueue = v.items; ytQueueIndex = v.index;
+      if (parsed && typeof parsed === 'object' && Number(parsed.updatedAt) > 0) ytQueueUpdatedAt = Number(parsed.updatedAt);
+      ytQueueOnlineSig = deckQueueOnlineSig(ytQueue);
     }
   } catch(e){ if (typeof deckWarn === 'function') deckWarn('09-library-youtube-queue:531', e); }
   const queuePanel = document.getElementById('queuePanel');
@@ -790,7 +821,26 @@
   function deckQueueRows(){return DeckWindowedList.children(queueList).filter(row=>row.matches('.queue-item'));}
   const queueMotionKeys = DeckListMotion.identities();
   const queueAutoplay = document.getElementById('queueAutoplay');
-  function saveQueue() { try { const raw=JSON.stringify({ items: ytQueue, index: ytQueueIndex, updatedAt: Date.now() });localStorage.setItem(QUEUE_KEY,raw);deckCollectionChanged('queue',raw); } catch(e){ if (typeof deckWarn === 'function') deckWarn('09-library-youtube-queue:535', e); } }
+  function saveQueue() {
+    try {
+      const now = Date.now();
+      for (let i = 0; i < ytQueue.length; i++) {
+        if (ytQueue[i] && typeof ytQueue[i] === 'object' && !ytQueue[i].addedAt) ytQueue[i].addedAt = now;
+      }
+      const nextSig = deckQueueOnlineSig(ytQueue);
+      // Only bump updatedAt when online Library items actually changed (add/remove/reorder).
+      // Local-file edits, playback pointer (ytQueueIndex) changes, or background title/meta
+      // refreshes must NEVER stamp a newer updatedAt onto an unchanged online list, or an idle
+      // second device would push stale items with a newer timestamp and revert other devices.
+      if (nextSig !== ytQueueOnlineSig || !ytQueueUpdatedAt) {
+        ytQueueOnlineSig = nextSig;
+        ytQueueUpdatedAt = now;
+      }
+      const raw = JSON.stringify({ items: ytQueue, index: ytQueueIndex, updatedAt: ytQueueUpdatedAt });
+      localStorage.setItem(QUEUE_KEY, raw);
+      deckCollectionChanged('queue', raw);
+    } catch(e){ if (typeof deckWarn === 'function') deckWarn('09-library-youtube-queue:535', e); }
+  }
   try { saveQueue = deckHookable('saveQueue', saveQueue); } catch (e) { if (typeof deckWarn === 'function') deckWarn('09-library-youtube-queue:536', e); }   // hooks: 01a
   // Queue meta line: thumbnail is inline; here views + likes/dislikes.
   // Cache-first paint, then one session-deduped fetch per video fills gaps

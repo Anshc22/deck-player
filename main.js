@@ -2940,9 +2940,40 @@ function deckLocalPath(target, altPath) {
 }
 mediaRelinks = require('./main-modules/media-relinks').register({ipcMain,app,dialog:require('electron').dialog,BrowserWindow,isUIURL:uiOrigin.isUIURL,transcripts:()=>transcriptionRuntime});
 require('./main-modules/audio-alignment').register({ipcMain,isUIURL:uiOrigin.isUIURL,resolve:t=>deckLocalPath(t,t)});
+const getDeckDeviceName = () => {
+  try {
+    const s = loadSettings() || {};
+    if (s.deviceDisplayName && String(s.deviceDisplayName).trim()) return String(s.deviceDisplayName).trim();
+  } catch (_) {}
+  try { return require('os').hostname() || 'This PC'; } catch (_) { return 'This PC'; }
+};
 require('./main-modules/local-media').register(ipcMain, require('electron'), {
   resolve: (t) => deckLocalPath(t, t),
-  getWin: () => mainWindow
+  getWin: () => mainWindow,
+  getDeviceName: getDeckDeviceName
+});
+require('./main-modules/lan-media').register(ipcMain, require('electron'), {
+  resolve: (t) => deckLocalPath(t, t),
+  getWin: () => mainWindow,
+  getSyncAccount: () => {
+    try {
+      const st = cloudSync && typeof cloudSync.publicStatus === 'function' ? cloudSync.publicStatus() : null;
+      return {
+        signedIn: !!(st && st.signedIn && st.userId),
+        userId: String((st && st.userId) || ''),
+        email: String((st && st.email) || '')
+      };
+    } catch (_) {
+      return { signedIn: false, userId: '', email: '' };
+    }
+  },
+  loadSettings: () => ({ ...DEFAULT_SETTINGS, ...loadSettings() }),
+  patchSettings: (patch) => {
+    try {
+      settings = { ...DEFAULT_SETTINGS, ...loadSettings(), ...(patch || {}) };
+      saveSettings(settings);
+    } catch (_) {}
+  }
 });
 transcriptionRuntime = require('./main-modules/transcription').register(ipcMain, require('electron'), {
   resolve: (t) => deckLocalPath(t, t),

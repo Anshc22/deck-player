@@ -392,6 +392,66 @@ function startMockSupabaseServer() {
         ['https://www.youtube.com/watch?v=vidRemote444', 'https://www.youtube.com/watch?v=vidNewest555'],
         'server library bucket must be pushed with the newer local state so all other devices converge'
       );
+
+      // Regression guard: local-only actions (changing ytQueueIndex / adding a local disk file / title enrichment)
+      // must NOT bump library updatedAt or change the cloud bucket hash, and an older remote Case A snapshot
+      // must NEVER revert a newer local Library edit.
+      const beforeNonEdit = await page.evaluate(() => {
+        const beforeObj = JSON.parse(localStorage.getItem('deck_yt_queue_v1') || '{}');
+        const beforeCollect = window.__deck25.cloudSync.collect().rendererBuckets.library.deck_yt_queue_v1;
+        return { updatedAt: beforeObj.updatedAt, beforeCollect };
+      });
+      await page.evaluate(() => {
+        // Trigger a local-only index change + local disk file save via real saveQueue() if accessible,
+        // and verify stripped cloud payload ignores index and local files.
+        const q = JSON.parse(localStorage.getItem('deck_yt_queue_v1') || '{}');
+        q.index = 1;
+        q.items.push({ url: 'file:///C:/Videos/another-local.mkv', label: 'Another Local', kind: 'local-video' });
+        localStorage.setItem('deck_yt_queue_v1', JSON.stringify(q));
+      });
+      const afterNonEditCollect = await page.evaluate(() => window.__deck25.cloudSync.collect().rendererBuckets.library.deck_yt_queue_v1);
+      assert.equal(
+        afterNonEditCollect,
+        beforeNonEdit.beforeCollect,
+        'local-only index changes and local disk files must produce the exact same cloud library payload (zero spurious pushes)'
+      );
+
+      // Simulate an older remote library row (Case A / stale remote timestamp) arriving when local has a newer updatedAt:
+      // local newer state must survive and push back to server instead of reverting!
+      const libRow3 = mock.itemsByUser.get('ui-user').get('library');
+      const olderPastSync = {
+        deck_yt_queue_v1: JSON.stringify({
+          items: [{ url: 'https://www.youtube.com/watch?v=vidPastRevert999', label: 'Past Sync Revert', kind: 'youtube', addedAt: now - 90000 }],
+          index: 0,
+          updatedAt: now - 90000
+        })
+      };
+      const encOlder = sb.encryptPayload(olderPastSync, keyBuf);
+      mock.itemsByUser.get('ui-user').set('library', {
+        user_id: 'ui-user',
+        bucket: 'library',
+        revision: (libRow3.revision || 1) + 1,
+        content_hash: crypto.createHash('sha256').update(JSON.stringify(olderPastSync)).digest('hex'),
+        ciphertext: encOlder.ciphertext,
+        byte_size: encOlder.byteSize,
+        updated_by: 'stale-other-laptop',
+        updated_at: new Date(now - 90000).toISOString()
+      });
+      await page.evaluate(() => window.__deck25.cloudSync.syncNow({ force: false }));
+      const afterStalePull = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('deck_yt_queue_v1') || '{"items":[]}').items.filter(x => !String(x.url).startsWith('file:')).map(x => x.url)
+      );
+      assert.deepEqual(
+        afterStalePull,
+        ['https://www.youtube.com/watch?v=vidRemote444', 'https://www.youtube.com/watch?v=vidNewest555'],
+        'older remote library snapshot must NEVER revert a newer local library state on Case A pull'
+      );
+      const serverAfterStale = sb.decryptPayload(mock.itemsByUser.get('ui-user').get('library').ciphertext, keyBuf);
+      assert.deepEqual(
+        JSON.parse(serverAfterStale.deck_yt_queue_v1).items.map(x => x.url),
+        ['https://www.youtube.com/watch?v=vidRemote444', 'https://www.youtube.com/watch?v=vidNewest555'],
+        'cloud server must immediately converge back to the newer local library state after blocking a stale Case A revert'
+      );
     });
 
     await check('Default speed settings and playback prefs sync live into Settings DOM without clobbering', async () => {

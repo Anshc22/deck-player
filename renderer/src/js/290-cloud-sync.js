@@ -6,7 +6,7 @@
   // website cookies, local media files) stay local by design.
   const CS_PER_DEVICE_SETTINGS = new Set([
     'uiScale', 'startWithWindows', 'openAtLogin', 'startMinimized', 'minimizeToTray',
-    'mediaSaveDir', 'mediaAskLastDir', 'localFolders', 'watchedFolders', 'restApiToken'
+    'mediaSaveDir', 'mediaAskLastDir', 'lanTransferDir', 'deviceDisplayName', 'localFolders', 'watchedFolders', 'restApiToken'
   ]);
   const CS_SECRET_SETTINGS = new Set([
     'twitchClientSecret', 'youtubeApiKey', 'youtubeClientSecret',
@@ -55,6 +55,7 @@
     if (/^(file|blob|local):/i.test(s)) return true;
     if (/^[A-Za-z]:[\\/]/.test(s) || /^\\\\/.test(s)) return true;
     if (/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/__media\//i.test(s) || /^\/__media\//i.test(s)) return true;
+    if (/^https?:\/\/[^/]+\/lan\/(?:stream|sub)\//i.test(s)) return true;
     return false;
   }
 
@@ -76,8 +77,15 @@
       const parsed = JSON.parse(raw);
       if ((key === 'deck_yt_queue_v1' || key === 'deck_play_queue_v1') && parsed && typeof parsed === 'object' && Array.isArray(parsed.items)) {
         const items = parsed.items.filter(it => !csIsLocalMediaItem(it));
-        const maxIdx = items.length ? items.length - 1 : (key === 'deck_play_queue_v1' ? -1 : 0);
-        const idx = typeof parsed.index === 'number' ? Math.min(parsed.index, maxIdx) : (key === 'deck_play_queue_v1' ? -1 : 0);
+        if (key === 'deck_yt_queue_v1') {
+          // Strip per-device playback pointer (index) so clicking Play on another PC
+          // never changes the cloud hash or triggers a spurious Library push/conflict.
+          const out = { items, index: 0 };
+          if (Number(parsed.updatedAt) > 0) out.updatedAt = Number(parsed.updatedAt);
+          return JSON.stringify(out);
+        }
+        const maxIdx = items.length ? items.length - 1 : -1;
+        const idx = typeof parsed.index === 'number' ? Math.min(parsed.index, maxIdx) : -1;
         return JSON.stringify(Object.assign({}, parsed, { items, index: idx }));
       }
       if (Array.isArray(parsed)) {
@@ -121,7 +129,11 @@
       if ((key === 'deck_yt_queue_v1' || key === 'deck_play_queue_v1') && inc && typeof inc === 'object' && Array.isArray(inc.items)) {
         const clean = inc.items.filter(it => !csIsLocalMediaItem(it));
         const localOnly = (cur && Array.isArray(cur.items)) ? cur.items.filter(csIsLocalMediaItem) : [];
-        return JSON.stringify(Object.assign({}, inc, { items: appendUnique(clean, localOnly) }));
+        const mergedItems = appendUnique(clean, localOnly);
+        const keepIdx = (key === 'deck_yt_queue_v1' && cur && typeof cur.index === 'number')
+          ? Math.max(0, Math.min(cur.index, Math.max(0, mergedItems.length - 1)))
+          : inc.index;
+        return JSON.stringify(Object.assign({}, inc, { items: mergedItems, index: keepIdx }));
       }
       if (Array.isArray(inc)) {
         const clean = inc.filter(it => !csIsLocalMediaItem(it));
@@ -167,7 +179,7 @@
     if (key === 'deck_play_queue_v1' || key === 'deck_cs_del_queue_v1') return 'queue';
     if (key === 'deck_favorites_v1' || key === 'deck_cs_del_favorites_v1' || /^deck_(fav_|groups)/i.test(key)) return 'favorites';
     if (key === 'deck_watchlater_v1' || key === 'deck_cs_del_watchlater_v1' || key === 'deck_playlists_v1' || key === 'deck_recent_v1') return 'playlists';
-    if (key === 'deck_watched_v1' || key === 'deck_viewed_channels_v1' || /(^|_)hist/i.test(key)) return 'history';
+    if (key === 'deck_watched_v1' || key === 'deck_viewed_channels_v1' || key === 'deck_local_device_map_v1' || key === 'deck_lan_peers_v1' || key === 'deck_device_aliases_v1' || /(^|_)hist/i.test(key)) return 'history';
     if (key === 'deck_resume_v1' || key === 'deck_series_pos_v1' || key === 'deck_speed_mem_v1' || key === 'deck_speed_defaults_v1' || key === 'deck_watched_pct' || key === 'deck_finish_overrides_v1') return 'resume';
     if (key === 'deck_layout_presets_v1' || key === 'deck_resident_workspaces_v2' || key === 'deck_crash_layout_v1' || key === 'deck_global_hotkeys' || /^deck_(shortcut|pin|theme|custom_theme)/i.test(key)) return 'layouts';
     return 'ai_meta';
@@ -333,15 +345,13 @@
         const localTs = Number(l.updatedAt) || 0;
         const remoteMetaTs = (opts && opts.remoteUpdatedAt) ? (Date.parse(opts.remoteUpdatedAt) || 0) : 0;
         const remoteTs = Number(r.updatedAt) || remoteMetaTs;
-        const winner = remoteTs >= localTs ? r : l;
-        const items = winner.items.slice();
-        const maxIdx = items.length ? items.length - 1 : 0;
-        const rawIdx = typeof winner.index === 'number' ? winner.index : 0;
-        return JSON.stringify(Object.assign({}, winner, {
+        const winner = localTs > remoteTs ? l : (remoteTs > localTs ? r : r);
+        const items = winner.items.filter(it => !csIsLocalMediaItem(it));
+        return JSON.stringify({
           items,
-          index: Math.max(0, Math.min(rawIdx, maxIdx)),
+          index: 0,
           updatedAt: Math.max(localTs, remoteTs) || Date.now()
-        }));
+        });
       }
       const delMap = (tombstones && typeof tombstones === 'object') ? tombstones : null;
       const isDeleted = (item) => {
@@ -408,6 +418,51 @@
         }
         return JSON.stringify(out);
       }
+      if (key === 'deck_device_aliases_v1' && l && r && typeof l === 'object' && typeof r === 'object' && !Array.isArray(l) && !Array.isArray(r)) {
+        const out = Object.assign({}, l);
+        for (const [k, rv] of Object.entries(r)) {
+          const lv = out[k];
+          if (!lv || typeof lv !== 'object') { out[k] = rv; continue; }
+          if (!rv || typeof rv !== 'object') continue;
+          out[k] = (Number(rv.updatedAt) || 0) >= (Number(lv.updatedAt) || 0) ? rv : lv;
+        }
+        return JSON.stringify(out);
+      }
+      if (key === 'deck_lan_peers_v1' && l && r && typeof l === 'object' && typeof r === 'object' && !Array.isArray(l) && !Array.isArray(r)) {
+        const now = Date.now();
+        const maxAge = 30 * 24 * 3600 * 1000;
+        const out = {};
+        const ids = new Set([...Object.keys(l), ...Object.keys(r)]);
+        for (const pid of ids) {
+          const lv = (l[pid] && typeof l[pid] === 'object') ? l[pid] : null;
+          const rv = (r[pid] && typeof r[pid] === 'object') ? r[pid] : null;
+          const pick = (!lv) ? rv : (!rv) ? lv : ((Number(rv.updatedAt) || 0) >= (Number(lv.updatedAt) || 0) ? rv : lv);
+          if (!pick) continue;
+          const ts = Number(pick.updatedAt) || 0;
+          if (ts > 0 && (now - ts) > maxAge) continue;
+          out[pid] = pick;
+        }
+        return JSON.stringify(out);
+      }
+      if (key === 'deck_local_device_map_v1' && l && r && typeof l === 'object' && typeof r === 'object' && !Array.isArray(l) && !Array.isArray(r)) {
+        const out = Object.assign({}, l);
+        for (const [k, rv] of Object.entries(r)) {
+          const lv = out[k];
+          if (!lv || typeof lv !== 'object') { out[k] = rv; continue; }
+          if (!rv || typeof rv !== 'object') continue;
+          const devs = Array.from(new Set([...(Array.isArray(lv.devices) ? lv.devices : []), ...(Array.isArray(rv.devices) ? rv.devices : [])].filter(Boolean)));
+          const lt = Number(lv.lastPlayedAt) || 0;
+          const rt = Number(rv.lastPlayedAt) || 0;
+          const seenMap = Object.assign({}, lv.lastSeenByDevice || {}, rv.lastSeenByDevice || {});
+          out[k] = {
+            devices: devs,
+            lastDevice: rt >= lt ? (rv.lastDevice || lv.lastDevice || '') : (lv.lastDevice || rv.lastDevice || ''),
+            lastPlayedAt: Math.max(lt, rt),
+            lastSeenByDevice: seenMap
+          };
+        }
+        return JSON.stringify(out);
+      }
       if (CS_TS_MAP_KEYS.has(key) && l && r && typeof l === 'object' && typeof r === 'object' && !Array.isArray(l) && !Array.isArray(r)) {
         const out = Object.assign({}, l);
         for (const [k, rv] of Object.entries(r)) {
@@ -449,8 +504,9 @@
     return remoteRaw;
   }
 
-  async function csApplyPulled(res) {
+  async function csApplyPulled(res, preSyncRaw) {
     const pulled = (res && res.pulled) || {};
+    const pulledMeta = (res && res.pulledMeta) || {};
     const mergedToPush = {};
     let localChanged = false;
     let settingsChanged = false;
@@ -458,6 +514,7 @@
     for (const [bucket, val] of Object.entries(pulled)) {
       const isConflict = !!(val && typeof val === 'object' && val.__conflict === true);
       const remoteData = isConflict ? val.remote : val;
+      const meta = isConflict ? val : (pulledMeta[bucket] || {});
       if (!remoteData || typeof remoteData !== 'object') continue;
 
       if (bucket === 'settings') {
@@ -509,13 +566,51 @@
         }
         mergedToPush[bucket] = { data: mergedBucket, remoteRevision: val.remoteRevision, remoteHash: val.remoteHash };
       } else {
+        // Guard against two silent revert races on Case A pulls:
+        // 1. User edited localStorage while the sync HTTP call was in flight (curNow !== preSyncRaw[k]).
+        // 2. Local deck_yt_queue_v1 has a strictly newer updatedAt than the pulled remote snapshot.
+        let needMergePush = false;
+        const caseAMerged = {};
+        const curBucketNow = csCollectRendererState().rendererBuckets[bucket] || {};
         for (const [k, v] of Object.entries(remoteData)) {
           if (!k.startsWith('deck_') || CS_SKIP_LOCAL_KEYS.has(k) || typeof v !== 'string') continue;
-          const nextLocal = csPreserveLocalItems(k, localStorage.getItem(k), v);
-          if (localStorage.getItem(k) !== nextLocal) {
+          const curNow = localStorage.getItem(k);
+          const preRaw = preSyncRaw && Object.prototype.hasOwnProperty.call(preSyncRaw, k) ? preSyncRaw[k] : curNow;
+          let inFlightEdit = curNow !== preRaw;
+          let localNewerQueue = false;
+          if (k === 'deck_yt_queue_v1' && curNow) {
+            try {
+              const lObj = JSON.parse(curNow);
+              const rObj = JSON.parse(v);
+              const lTs = Number(lObj && lObj.updatedAt) || 0;
+              const rTs = Number(rObj && rObj.updatedAt) || (meta.remoteUpdatedAt ? (Date.parse(meta.remoteUpdatedAt) || 0) : 0);
+              if (lTs > rTs) localNewerQueue = true;
+            } catch (_) {}
+          }
+          const alwaysUnion = (k === 'deck_lan_peers_v1' || k === 'deck_device_aliases_v1' || k === 'deck_local_device_map_v1') && !!curNow;
+          if (inFlightEdit || localNewerQueue || alwaysUnion) {
+            const m = csMergeLocalValue(k, curBucketNow[k] || csStripLocalItems(k, curNow || ''), v, null, { remoteUpdatedAt: meta.remoteUpdatedAt });
+            if (typeof m === 'string') {
+              const stripped = csStripLocalItems(k, m);
+              caseAMerged[k] = stripped;
+              if (stripped !== v) needMergePush = true;
+              const nextLocal = csPreserveLocalItems(k, curNow, m);
+              if (curNow !== nextLocal) {
+                csWriteLocalKey(k, nextLocal);
+                localChanged = true;
+              }
+            }
+            continue;
+          }
+          caseAMerged[k] = v;
+          const nextLocal = csPreserveLocalItems(k, curNow, v);
+          if (curNow !== nextLocal) {
             csWriteLocalKey(k, nextLocal);
             localChanged = true;
           }
+        }
+        if (needMergePush && meta.remoteRevision != null) {
+          mergedToPush[bucket] = { data: Object.assign({}, curBucketNow, caseAMerged), remoteRevision: meta.remoteRevision, remoteHash: meta.remoteHash };
         }
       }
     }
@@ -718,14 +813,23 @@
 
   async function csRunSync(opts) {
     if (!window.deck || !window.deck.cloudSyncNow) return { ok: false, error: 'Cloud sync IPC unavailable' };
-    if (CS.busy) return { ok: false, busy: true };
+    if (CS.busy) {
+      CS.pendingSync = true;
+      return { ok: false, busy: true };
+    }
     const st = CS.status || await csRefreshStatus();
     if (!st || !st.signedIn || !st.unlocked) return { ok: false, error: 'Sign in and unlock your sync passphrase first.' };
     if (opts && opts.auto && !st.enabled) return { ok: false, skipped: true };
     CS.busy = true;
+    CS.pendingSync = false;
     if (!(opts && opts.auto)) csMsg('Syncing…', false);
     csPaint();
     try {
+      const preSyncRaw = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('deck_') && !CS_SKIP_LOCAL_KEYS.has(k)) preSyncRaw[k] = localStorage.getItem(k);
+      }
       const collected = csCollectRendererState();
       const res = await window.deck.cloudSyncNow({
         rendererBuckets: collected.rendererBuckets,
@@ -734,7 +838,7 @@
       });
       if (res && res.status) csPaint(res.status);
       if (res && res.ok) {
-        await csApplyPulled(res);
+        await csApplyPulled(res, preSyncRaw);
         const pulledCount = Object.keys(res.pulled || {}).length;
         const pushedCount = (res.pushed || []).length;
         if (!(opts && opts.auto)) {
@@ -751,6 +855,10 @@
     } finally {
       CS.busy = false;
       csPaint();
+      if (CS.pendingSync) {
+        CS.pendingSync = false;
+        setTimeout(() => { csRunSync({ auto: true }); }, 150);
+      }
     }
   }
 

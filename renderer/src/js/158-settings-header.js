@@ -355,6 +355,7 @@
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'setx-link';
+        b.setAttribute('data-no-action-icon', '');
         b.tabIndex = -1;
         b.title = 'Copy a link to this setting (deck://settings/' + f.id + ')';
         b.setAttribute('aria-label', 'Copy link to this setting');
@@ -642,10 +643,26 @@
   function hdrRender() {
     const bar = hdrBar();
     if (!bar) return;
+    const ordered = hdrOrdered();
+    const desiredKeys = [];
+    for (let i = 0; i < ordered.length; i++) {
+      const p = ordered[i];
+      if (p.sep) { desiredKeys.push(p.k); continue; }
+      const id = deckPinResolve(p);
+      if (id && bar.querySelector('[data-pin-for="' + CSS.escape(id) + '"]')) desiredKeys.push(hdrKey(p));
+      else { desiredKeys.length = 0; break; }
+    }
+    if (desiredKeys.length && bar.children.length === desiredKeys.length) {
+      let sameOrder = true;
+      for (let i = 0; i < desiredKeys.length; i++) {
+        if (bar.children[i].dataset.pinKey !== desiredKeys[i]) { sameOrder = false; break; }
+      }
+      if (sameOrder) { hdrFitSoon(); return; }
+    }
     hdrRendering = true;
     try {
       bar.querySelectorAll('.pin-sep').forEach(x => x.remove());
-      hdrOrdered().forEach((p) => {
+      ordered.forEach((p) => {
         try {
           if (p.sep) {
             const s = document.createElement('span');
@@ -661,8 +678,9 @@
           let c = bar.querySelector('[data-pin-for="' + CSS.escape(id) + '"]');
           if (!c) { deckPinClone(id); c = bar.querySelector('[data-pin-for="' + CSS.escape(id) + '"]'); }
           if (!c) return;
-          c.draggable = true;
-          c.dataset.pinKey = hdrKey(p);
+          if (!c.draggable) c.draggable = true;
+          const k = hdrKey(p);
+          if (c.dataset.pinKey !== k) c.dataset.pinKey = k;
           bar.appendChild(c);
         } catch (e) { if (typeof deckWarn === 'function') deckWarn('158-settings-header:518', e); }
       });

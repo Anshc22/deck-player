@@ -543,13 +543,17 @@
     ['ro', 'Romanian'], ['hu', 'Hungarian'], ['cs', 'Czech'], ['uk', 'Ukrainian'], ['vi', 'Vietnamese'], ['th', 'Thai'], ['ms', 'Malay'], ['bn', 'Bengali'], ['ta', 'Tamil']];
   // Past this many choices the list groups itself and offers a filter.
   const SUB_GROUP_MIN = 8;
+  function subIsKnownLang(code) {
+    const c = String(code || '').trim().toLowerCase();
+    return !!c && c !== 'und' && c !== 'zxx' && c !== 'mis' && c !== 'mul';
+  }
   // Languages to surface first: the download language, the system's
-  // languages and whatever is showing now.
+  // languages and whatever is showing now (never undetermined 'und').
   function subPrefLangs(ts) {
     const out = [];
-    try { const c = subCfg(); if (c.lang) out.push(c.lang); } catch (e) { if (typeof deckWarn === 'function') deckWarn('68-subs-audio:prefs', e); }
-    (navigator.languages || [navigator.language]).forEach(l => { if (l) out.push(l); });
-    ts.forEach(t => { if (t.showing && t.lang) out.push(t.lang); });
+    try { const c = subCfg(); if (subIsKnownLang(c.lang)) out.push(c.lang); } catch (e) { if (typeof deckWarn === 'function') deckWarn('68-subs-audio:prefs', e); }
+    (navigator.languages || [navigator.language]).forEach(l => { if (subIsKnownLang(l)) out.push(l); });
+    ts.forEach(t => { if (t.showing && subIsKnownLang(t.lang)) out.push(t.lang); });
     return [...new Set(out.map(x => String(x).toLowerCase()))];
   }
   function subGroupOpen() { try { return JSON.parse(localStorage.getItem('deck_sub_groups') || '{}') || {}; } catch (e) { return {}; } }
@@ -632,26 +636,51 @@
       const anyOn = ts.some(t => t.showing);
       const rows = [];
       const kindTag = (k) => k === 'embedded' ? 'In the file' : k === 'download' ? 'Downloaded' : k === 'file' ? 'File' : k === 'generated' ? 'Generated' : '';
+      const embIndexOf = (key) => {
+        const m = /^emb:(\d+)$/.exec(String(key || ''));
+        return m ? Number(m[1]) : 999999;
+      };
       ts.forEach((t) => {
-        const ln = t.lang ? (typeof plLangName === 'function' ? plLangName(t.lang) : t.lang) : '';
-        const details=[ln && String(t.label).toLowerCase().indexOf(ln.toLowerCase()) < 0 ? ln : ''];
-        if(t.loadState===3)details.push('Subtitle text could not load — re-add or rebuild it');
-        else if(t.firstCue!=null&&t.firstCue>(v0?.currentTime||0)+1)details.push('First caption at '+fmtTime(t.firstCue));
-        else if(t.loadState===2&&!t.cues)details.push('No subtitle text — rebuild the transcript');
-        rows.push({ id: 'a' + t.i, label: t.label, sub: details.filter(Boolean).join(' · '), tag: kindTag(t.kind), on: t.showing, key: t.key, src: t.kind === 'embedded' ? 'embedded' : 'other', lang: t.lang });
+        const ln = subIsKnownLang(t.lang) ? (typeof plLangName === 'function' ? plLangName(t.lang) : t.lang) : '';
+        const details = [ln && String(t.label).toLowerCase().indexOf(ln.toLowerCase()) < 0 ? ln : ''];
+        if (t.loadState === 3) details.push('Could not load — re-add or rebuild');
+        else if (t.firstCue != null && t.firstCue > (v0?.currentTime || 0) + 1) details.push('Starts at ' + fmtTime(t.firstCue));
+        else if (t.loadState === 2 && !t.cues) details.push('No subtitle text');
+        rows.push({
+          id: 'a' + t.i, label: t.label, sub: details.filter(Boolean).join(' · '),
+          tag: kindTag(t.kind), on: t.showing, key: t.key,
+          src: t.kind === 'embedded' ? 'embedded' : 'other',
+          lang: subIsKnownLang(t.lang) ? t.lang : '',
+          order: embIndexOf(t.key)
+        });
       });
       const have = new Set(ts.map(t => t.key).filter(Boolean));
       const info = v0 && v0._deckInfo;
       if (info && info.subs) info.subs.forEach((x) => {
         if (have.has('emb:' + x.n)) return;
-        rows.push({ id: 'e' + x.n, label: (typeof plSubLabel === 'function') ? plSubLabel(x) : ('Track ' + (x.n + 1)), sub: x.name, tag: x.text ? (v0._plSubsLoading ? 'Loading…' : 'In the file') : 'Picture', off: !x.text, src: 'embedded', lang: x.lang, title: x.text ? '' : 'Picture-based subtitles (PGS / VobSub) can\'t be shown yet. Pick a text track or search online.' });
+        const subMeta = [x.name, x.sdh ? 'SDH' : ''].filter(Boolean).join(' · ');
+        rows.push({
+          id: 'e' + x.n, label: (typeof plSubLabel === 'function') ? plSubLabel(x) : ('Track ' + (x.n + 1)),
+          sub: subMeta, tag: x.text ? (v0._plSubsLoading ? 'Loading…' : 'In the file') : 'Picture',
+          off: !x.text, src: 'embedded',
+          lang: subIsKnownLang(x.lang) ? x.lang : '',
+          order: Number(x.n),
+          title: x.text ? '' : 'Picture-based subtitles (PGS / VobSub) can\'t be shown yet. Pick a text track or search online.'
+        });
       });
       sidecars.forEach((f) => {
         if (have.has('file:' + f.path)) return;
-        rows.push({ id: 'f' + sidecars.indexOf(f), label: f.name.split(/[\\/]/).pop(), sub: f.match ? 'Matches this video' : 'In the same folder', tag: 'File', src: 'other', lang: (typeof plLangFromName === 'function' ? plLangFromName(f.name) : '') });
+        rows.push({ id: 'f' + sidecars.indexOf(f), label: f.name.split(/[\\/]/).pop(), sub: f.match ? 'Matches this video' : 'In the same folder', tag: 'File', src: 'other', lang: (typeof plLangFromName === 'function' ? plLangFromName(f.name) : ''), order: -1 });
       });
-      const btn = (r, tag) => '<button type="button" class="sub-track' + (r.on ? ' on' : '') + (r.off ? ' off' : '') + '" data-r="' + r.id + '"' + (r.off ? ' disabled' : '') + (r.title ? ' title="' + subEsc(r.title) + '"' : '') + '><span class="sub-radio"></span><b></b>' + (r.sub ? '<em></em>' : '') + (tag && r.tag ? '<span class="sub-tag">' + subEsc(r.tag) + '</span>' : '') + '</button>';
-      const offBtn = '<button type="button" class="sub-track' + (anyOn ? '' : ' on') + '" data-r="off" title="Turn subtitles off"><span class="sub-radio"></span><b>Off</b></button>';
+      const btn = (r, showTag) => {
+        const tagText = showTag && r.tag ? r.tag : (r.off && r.tag ? r.tag : '');
+        return '<button type="button" class="sub-track' + (r.on ? ' on' : '') + (r.off ? ' off' : '') + '" data-r="' + r.id + '"' + (r.off ? ' disabled' : '') + (r.title ? ' title="' + subEsc(r.title) + '"' : '') + '>' +
+          '<span class="sub-radio"></span>' +
+          '<span class="sub-track-body"><b></b>' + (r.sub ? '<em></em>' : '') + '</span>' +
+          (tagText ? '<span class="sub-tag">' + subEsc(tagText) + '</span>' : '') +
+        '</button>';
+      };
+      const offBtn = '<button type="button" class="sub-track' + (anyOn ? '' : ' on') + '" data-r="off" title="Turn subtitles off"><span class="sub-radio"></span><span class="sub-track-body"><b>Off</b></span></button>';
       const filterBox = bd.querySelector('#subFilter');
       if (filterBox) filterBox.hidden = rows.length <= SUB_GROUP_MIN;
       if (rows.length <= SUB_GROUP_MIN) {
@@ -659,20 +688,33 @@
         list.innerHTML = offBtn + rows.map(r => btn(r, true)).join('') +
           (rows.length ? '' : '<div class="sub-empty">Nothing in this file or its folder. Add a file or search online below.</div>');
       } else {
-        // Many tracks: your languages and the current pick first, then
-        // transcripts and files, then every other embedded language A–Z.
+        // Many tracks: Off + active + genuine preferred languages at top,
+        // transcripts/sidecar files next, then all remaining embedded tracks in a
+        // tidy, natural-sorted, bounded scrollable grid (no repeated "IN THE FILE" spam).
         const prefs = subPrefLangs(ts);
-        const inPref = r => !!r.lang && prefs.some(p => plLangMatch(p, r.lang));
-        const byLabel = (a, b) => (a.off - b.off) || String(a.label).localeCompare(String(b.label));
-        const suggested = rows.filter(r => r.on || (r.src === 'embedded' && inPref(r)));
-        const extras = rows.filter(r => !suggested.includes(r) && r.src !== 'embedded');
-        const others = rows.filter(r => !suggested.includes(r) && r.src === 'embedded').sort(byLabel);
+        const inPref = r => subIsKnownLang(r.lang) && prefs.some(p => plLangMatch(p, r.lang));
+        const hasNamedLangs = rows.some(r => r.src === 'embedded' && subIsKnownLang(r.lang));
+        const byOrder = (a, b) => (Number(a.off) - Number(b.off))
+          || (hasNamedLangs
+            ? String(a.label).localeCompare(String(b.label), undefined, { numeric: true, sensitivity: 'base' })
+            : ((a.order - b.order) || String(a.label).localeCompare(String(b.label), undefined, { numeric: true, sensitivity: 'base' })));
+        const prefCandidates = rows.filter(r => r.src === 'embedded' && inPref(r)).sort(byOrder);
+        const suggestedSet = new Set();
+        rows.forEach(r => { if (r.on) suggestedSet.add(r); });
+        prefCandidates.slice(0, 6).forEach(r => suggestedSet.add(r));
+        const suggested = Array.from(suggestedSet).sort((a, b) => (Number(b.on) - Number(a.on)) || byOrder(a, b));
+        const extras = rows.filter(r => !suggestedSet.has(r) && r.src !== 'embedded');
+        const others = rows.filter(r => !suggestedSet.has(r) && r.src === 'embedded').sort(byOrder);
         const open = subGroupOpen();
+        const othersDefaultOpen = !hasNamedLangs || open.others === true;
+        const othersTitle = hasNamedLangs
+          ? (suggested.some(r => r.src === 'embedded' && inPref(r)) ? 'Other embedded languages' : 'Embedded languages')
+          : 'Embedded tracks in file';
         list.classList.add('sub-grouped');
         list.innerHTML =
-          '<div class="sub-group sub-group-top" data-g="suggested"><div class="sub-tracks">' + offBtn + suggested.map(r => btn(r, true)).join('') + '</div></div>' +
-          (extras.length ? '<details class="sub-group" data-g="extras"' + (open.extras !== false ? ' open' : '') + '><summary>Transcripts &amp; files <span class="sub-group-n">' + extras.length + '</span></summary><div class="sub-tracks">' + extras.map(r => btn(r, true)).join('') + '</div></details>' : '') +
-          (others.length ? '<details class="sub-group" data-g="others"' + (open.others ? ' open' : '') + '><summary>' + (suggested.some(r => r.src === 'embedded') ? 'Other languages' : 'Languages') + ' in the file <span class="sub-group-n">' + others.length + '</span></summary><div class="sub-tracks sub-grid">' + others.map(r => btn(r, false)).join('') + '</div></details>' : '') +
+          '<div class="sub-group sub-group-top" data-g="suggested"><div class="sub-tracks">' + offBtn + suggested.map(r => btn(r, false)).join('') + '</div></div>' +
+          (extras.length ? '<details class="sub-group" data-g="extras"' + (open.extras !== false ? ' open' : '') + '><summary>Transcripts &amp; files <span class="sub-group-n">' + extras.length + '</span></summary><div class="sub-tracks sub-grid sub-grid-scroll">' + extras.map(r => btn(r, true)).join('') + '</div></details>' : '') +
+          (others.length ? '<details class="sub-group" data-g="others"' + (othersDefaultOpen ? ' open' : '') + '><summary>' + othersTitle + ' <span class="sub-group-n">' + others.length + '</span></summary><div class="sub-tracks sub-grid sub-grid-scroll">' + others.map(r => btn(r, false)).join('') + '</div></details>' : '') +
           '<div class="sub-empty sub-nomatch" hidden>No subtitle tracks match.</div>';
         list.querySelectorAll('details.sub-group').forEach(d => d.addEventListener('toggle', () => { if (!list.classList.contains('sub-filtering')) subGroupSave(d.dataset.g, d.open); }));
         subFilterApply(list, filterBox ? filterBox.value : '');
@@ -951,6 +993,7 @@
   (function() {
     try {
       deckPaletteExtra.push({ label: 'Subtitles & audio for the active slot…', run: () => subOpen(), hay: 'subtitle srt vtt caption audio track cc' });
+      Object.assign(window.__deck25 || (window.__deck25 = {}), { subOpen });
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('68-subs-audio:614', e); }
   })();
   function subSyncSettings() {

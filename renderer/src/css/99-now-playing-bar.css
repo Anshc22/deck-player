@@ -12,12 +12,22 @@
     padding: 7px 12px 9px;
     border-radius: 12px;
     border: 1px solid color-mix(in srgb, var(--focus) 40%, var(--line));
-    background: color-mix(in srgb, var(--bg-raised) 95%, transparent);
-    box-shadow: 0 14px 40px rgba(0, 0, 0, .58);
-    backdrop-filter: blur(12px);
+    background: color-mix(in srgb, var(--bg-raised) 98%, transparent);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .52);
     overflow: hidden;
     box-sizing: border-box;
+    contain: layout style paint;
   }
+
+  /* 60fps containment & off-screen paint skipping for heavy panels */
+  #players, #queuePanel, .dk-empty-home, #queueList, #relatedList { contain: layout style; }
+  .dk-home-sec { content-visibility: auto; contain-intrinsic-size: auto 250px; }
+  #library { contain: layout style; }
+  #libraryBody .reel { content-visibility: auto; contain-intrinsic-size: auto 220px; }
+  #settingsModal .modal, #fxModal .modal, #vodBrowser .modal, #tvLibraryModal .modal { contain: layout style; }
+  #queueList .queue-item, #vodBrowser .vb-card, #tvLibraryModal .tvl-card { contain: layout style; }
+  #vodBrowser .vb-card { content-visibility: auto; contain-intrinsic-size: auto 240px; }
+  #tvLibraryModal .tv-show-card { content-visibility: auto; contain-intrinsic-size: auto 290px; }
   .deck-np-bar[hidden] { display: none !important; }
   .np-slots { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
   .np-slot-pill { padding: 3px 7px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg-inset); color: var(--text-dim); font: inherit; font-size: var(--fs-11); font-weight: 600; cursor: pointer; }

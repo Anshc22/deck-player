@@ -446,14 +446,23 @@
     };
     const flush = () => {
       scheduled=false;rafId=0;if(stopped)return;let changed=false;
+      const budgetStart = typeof performance === 'object' && performance.now ? performance.now() : Date.now();
+      const nowFn = typeof performance === 'object' && performance.now ? () => performance.now() : () => Date.now();
+      let processed = 0;
       for(const el of queue){
+        queue.delete(el);
         const ran = decorateIcon(el);
         if (ran !== false) {
           changed = compact(el) || changed;
           decoratedSig.set(el, elemSig(el));
         }
+        processed++;
+        if (queue.size && (processed & 7) === 0 && nowFn() - budgetStart >= 4.5) {
+          scheduleFlush();
+          break;
+        }
       }
-      queue.clear();if(changed)options.onCompactChange?.();
+      if(changed)options.onCompactChange?.();
     };
     const enqueue = root => {
       if (!root || root.nodeType !== 1) return;
