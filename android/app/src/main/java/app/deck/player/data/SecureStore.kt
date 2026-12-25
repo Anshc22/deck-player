@@ -172,8 +172,10 @@ class AndroidSecureStore(private val context: Context) : SyncStorage {
             ?: emptySet()
     }
 
-    override fun clearSyncedData() = synchronized(lock) {
-        bucketsDir.listFiles()?.forEach { it.delete() }
+    override fun clearSyncedData() {
+        synchronized(lock) {
+            bucketsDir.listFiles()?.forEach { it.delete() }
+        }
     }
 
     companion object {
