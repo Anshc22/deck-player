@@ -132,6 +132,94 @@
     let lastOverlayState = false;
     let lastHidden = true;
     let lastPlayTxt = '', lastPlayTitle = '', lastSpdTxt = '', lastMuteTxt = '', lastMuted = false, lastPinOn = false, lastPct = '', lastLive = false;
+    const liveFrameCache = new Map(); // url -> { dataUrl, at, dark }
+    const failedThumbUrls = new Set(); // http(s) thumb URLs that failed to load
+    let captureCanvas = null;
+
+    function isRealThumbSrc(src) {
+      const s = String(src || '').trim();
+      if (!s) return false;
+      if (/^data:image\/svg\+xml/i.test(s)) return false;
+      if (/#lthumb=/.test(s)) return false;
+      if (failedThumbUrls.has(s)) return false;
+      return /^(?:https?:|data:image\/|file:)/i.test(s);
+    }
+
+    function captureSlotVideoFrame(slotIdx, url) {
+      const key = String(url || '');
+      if (!key) return '';
+      const cached = liveFrameCache.get(key);
+      const now = Date.now();
+      // Reuse a bright cached frame for 20s; retry dark/fade-in frames every 2s.
+      if (cached && cached.dataUrl && (now - cached.at) < (cached.dark ? 2000 : 20000)) {
+        return cached.dataUrl;
+      }
+      try {
+        const v = screens[slotIdx] && screens[slotIdx].querySelector('video');
+        if (!v || v.readyState < 2 || !v.videoWidth || !v.videoHeight) return (cached && cached.dataUrl) || '';
+        if (!captureCanvas) {
+          captureCanvas = document.createElement('canvas');
+          captureCanvas.width = 160;
+          captureCanvas.height = 90;
+        }
+        const ctx = captureCanvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return (cached && cached.dataUrl) || '';
+        const vw = v.videoWidth, vh = v.videoHeight;
+        const scale = Math.max(160 / vw, 90 / vh);
+        const dw = vw * scale, dh = vh * scale;
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, 160, 90);
+        ctx.drawImage(v, (160 - dw) / 2, (90 - dh) / 2, dw, dh);
+        // Sample 5 pixels to detect solid black intro/fade frames so we recapture once video brightens.
+        let dark = false;
+        try {
+          const pts = [[40, 25], [120, 25], [80, 45], [40, 65], [120, 65]];
+          let lumaSum = 0;
+          for (const [px, py] of pts) {
+            const d = ctx.getImageData(px, py, 1, 1).data;
+            lumaSum += (d[0] * 0.299 + d[1] * 0.587 + d[2] * 0.114);
+          }
+          dark = (lumaSum / pts.length) < 12;
+        } catch (_) {}
+        const dataUrl = captureCanvas.toDataURL('image/jpeg', 0.78);
+        if (!dataUrl || dataUrl.length < 200) return (cached && cached.dataUrl) || '';
+        // If we already have a bright frame and the current frame is dark (transition/fade), keep the bright frame.
+        if (dark && cached && cached.dataUrl && !cached.dark) {
+          cached.at = now;
+          return cached.dataUrl;
+        }
+        if (liveFrameCache.size > 40) {
+          const firstKey = liveFrameCache.keys().next().value;
+          if (firstKey) liveFrameCache.delete(firstKey);
+        }
+        liveFrameCache.set(key, { dataUrl, at: now, dark });
+        // Share captured frame with LAN stream thumb cache so tooltips/toasts get it too when no TVMaze art exists.
+        if (/\/lan\/stream\//i.test(key) && !dark && window.__deck25 && typeof window.__deck25.tvSetLanThumb === 'function') {
+          try {
+            const curTip = typeof deckTipThumb === 'function' ? deckTipThumb(key) : '';
+            if (!isRealThumbSrc(curTip)) window.__deck25.tvSetLanThumb(key, dataUrl);
+          } catch (_) {}
+        }
+        return dataUrl;
+      } catch (_) {
+        return (cached && cached.dataUrl) || '';
+      }
+    }
+
+    function resolveNowPlayingThumb(slotIdx, url) {
+      const cands = [];
+      try { if (typeof deckTipThumb === 'function') cands.push(deckTipThumb(url)); } catch (_) {}
+      try { if (typeof deckVinfoGet === 'function') cands.push((deckVinfoGet(url) || {}).thumb); } catch (_) {}
+      try { if (typeof dmGetMeta === 'function') cands.push((dmGetMeta(url) || {}).art); } catch (_) {}
+      for (const c of cands) {
+        if (isRealThumbSrc(c)) return c;
+      }
+      // Fallback: capture a live frame straight from the slot's active <video> element
+      // (covers LAN streams, Kick Live/VOD, local files before ffmpeg finishes, direct MP4/HLS).
+      const liveFrame = captureSlotVideoFrame(slotIdx, url);
+      if (liveFrame) return liveFrame;
+      return '';
+    }
     function setBarHidden(h) {
       if (lastHidden !== h) {
         lastHidden = h;
@@ -209,12 +297,31 @@
         if (titleEl.textContent !== title) titleEl.textContent = title;
         if (subEl.textContent !== sub) subEl.textContent = sub;
 
-        const thumb = (typeof deckTipThumb === 'function' ? deckTipThumb(s.url) : '') || (typeof deckVinfoGet === 'function' && (deckVinfoGet(s.url) || {}).thumb) || '';
+        const thumb = resolveNowPlayingThumb(ai, s.url);
         const artKey = thumb || ('plat:' + (typeof deckPlatOf === 'function' ? deckPlatOf(s.url) : ''));
         if (artEl._key !== artKey) {
           artEl._key = artKey;
-          if (thumb && /^https?:|^data:image\/|^file:/i.test(thumb)) {
-            artEl.innerHTML = '<img src="' + escHtml(thumb) + '" alt="" referrerpolicy="no-referrer">';
+          if (thumb) {
+            artEl.innerHTML = '';
+            const img = document.createElement('img');
+            img.alt = '';
+            img.referrerPolicy = 'no-referrer';
+            img.src = thumb;
+            img.addEventListener('error', () => {
+              if (!/^data:/i.test(thumb)) failedThumbUrls.add(thumb);
+              if (artEl._key === artKey) {
+                artEl._key = '';
+                const fallbackFrame = captureSlotVideoFrame(ai, s.url);
+                if (fallbackFrame) {
+                  artEl._key = fallbackFrame;
+                  img.src = fallbackFrame;
+                } else {
+                  const plat = typeof deckPlatOf === 'function' ? deckPlatOf(s.url) : '';
+                  artEl.innerHTML = (plat && typeof deckPlatSvg === 'function' ? deckPlatSvg(plat) : (typeof deckIcon === 'function' ? deckIcon('play') : '▶'));
+                }
+              }
+            }, { once: true });
+            artEl.appendChild(img);
           } else {
             const plat = typeof deckPlatOf === 'function' ? deckPlatOf(s.url) : '';
             artEl.innerHTML = (plat && typeof deckPlatSvg === 'function' ? deckPlatSvg(plat) : (typeof deckIcon === 'function' ? deckIcon('play') : '▶'));
@@ -288,10 +395,23 @@
     if (typeof deckEvery === 'function') deckEvery(1000, paint);
     else setInterval(paint, 1000);
     window.addEventListener('deck-media-info', () => paint());
+    document.addEventListener('loadeddata', (e) => {
+      if (e && e.target && e.target.tagName === 'VIDEO') paint();
+    }, true);
 
     try {
       Object.assign(window.__deck25 || (window.__deck25 = {}), {
-        nowPlayingBar: () => ({ visible: !bar.hidden, alwaysOn, title: titleEl.textContent, sub: subEl.textContent }),
+        nowPlayingBar: () => {
+          const img = artEl.querySelector('img');
+          return {
+            visible: !bar.hidden,
+            alwaysOn,
+            title: titleEl.textContent,
+            sub: subEl.textContent,
+            hasThumbImg: !!(img && img.getAttribute('src') && !/^data:image\/svg\+xml/i.test(img.getAttribute('src'))),
+            thumbSrc: img ? img.getAttribute('src') : ''
+          };
+        },
         nowPlayingSetAlways: setAlways,
         nowPlayingRefresh: paint
       });

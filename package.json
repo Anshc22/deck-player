@@ -1,7 +1,7 @@
 {
   "name": "deck-player",
   "productName": "Deck",
-  "version": "1.3.36",
+  "version": "1.3.37",
   "description": "Multi-stream Deck player for YouTube, Twitch, Kick, local files, torrents and social feeds",
   "author": "Deck",
   "main": "main.js",

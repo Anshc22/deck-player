@@ -123,3 +123,10 @@
   .tv-next-acts { display: flex; gap: 6px; margin-top: 2px; }
   .tv-next-acts button { flex: 1 1 0; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg-inset); color: var(--text); font: inherit; font-size: var(--fs-12); cursor: pointer; }
   .tv-next-acts button.primary { background: var(--focus); color: #0c0e12; border-color: var(--focus); font-weight: 600; }
+
+  /* Right-click context menu accents for TV & Local Library */
+  .tv-show-card.ctx-active, .tv-ep-row.ctx-active, .tv-season-tab.ctx-active { border-color: var(--focus); }
+  .tv-ctx-menu .ctx-head em { margin-left: auto; font-style: normal; font-size: var(--fs-11); color: var(--text-faint); flex-shrink: 0; }
+  .tv-ctx-menu .ctx-item.ctx-danger { color: var(--tally, #ff5a36); }
+  .tv-ctx-menu .ctx-item.ctx-danger .dk-ic { color: var(--tally, #ff5a36); }
+  .tv-ctx-menu .ctx-item.ctx-danger:hover, .tv-ctx-menu .ctx-item.ctx-danger:focus { background: color-mix(in srgb, var(--tally, #ff5a36) 14%, transparent); }

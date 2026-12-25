@@ -254,8 +254,8 @@
     const useHls = parsed.ext === 'm3u8', useDash = parsed.ext === 'mpd';
     const wrap = deckBuildNativePlayer({
       muted, urlKey, label: parsed.label, playbackSlot: si,
-      // ±10 s skip for files on disk (not audio, not remote direct links).
-      skip: !!parsed.file && !parsed.audio,
+      // ±10 s skip for local files and LAN-streamed files (not audio, not external remote links).
+      skip: (!!parsed.file || /\/lan\/stream\//i.test(parsed.href || '')) && !parsed.audio,
       crossOrigin: (parsed.file || DM.cors[parsed.href] === false) ? null : 'anonymous',
       hlsUrl: useHls ? parsed.href : null,
       src: (!parsed.file && !useHls && !useDash) ? parsed.href : null

@@ -22,7 +22,7 @@
     if (epM) head = s.slice(0, epM.index);
     else if (seaM) head = s.slice(0, seaM.index);
     else head = s.replace(/\b(?:2160p|1080p|720p|480p|4k|uhd|hdr10?|bluray|blu-ray|bdrip|brrip|webrip|web-dl|hdtv|dvdrip|remux|x264|x265|h\.?264|h\.?265|hevc|av1|complete|repack|proper).*$/i, '');
-    head = head.replace(/[._]+/g, ' ').replace(/\b(?:19|20)\d{2}\b\s*$/g, '').replace(/[-–—:\s]+$/g, '').replace(/\s{2,}/g, ' ').trim();
+    head = head.replace(/[._]+/g, ' ').replace(/\b(?:19|20)\d{2}\b\s*$/g, '').replace(/[-–—:·•|\s]+$/g, '').replace(/\s{2,}/g, ' ').trim();
     if (!head) return String(raw || '').trim();
     return epTag ? (head + ' · ' + epTag) : head;
   }

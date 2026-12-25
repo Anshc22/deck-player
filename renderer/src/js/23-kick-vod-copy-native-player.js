@@ -1294,11 +1294,15 @@
       try {
         // Retarget even mid-seek: the element aborts the stale seek and jumps
         // to the newest hover point instead of queueing behind it.
-        if (Math.abs((pv._lastT == null ? -99 : pv._lastT) - t) > pvHover.tol) {
-          pv._lastT = t;
-          pv.currentTime = t;
-        } else if (!pv.seeking) {
-          pvspin.style.display = 'none';
+        // Wait until metadata has loaded before writing currentTime so initial
+        // seeks on LAN/HTTP videos don't stall on readyState 0.
+        if (pv.readyState >= 1) {
+          if (Math.abs((pv._lastT == null ? -99 : pv._lastT) - t) > pvHover.tol) {
+            pv._lastT = t;
+            pv.currentTime = t;
+          } else if (!pv.seeking) {
+            pvspin.style.display = 'none';
+          }
         }
       } catch (err) { if (typeof deckWarn === 'function') deckWarn('23-kick-vod-copy-native-player:805', err); }
     }
@@ -1473,6 +1477,7 @@
       } catch (err) { if (typeof deckWarn === 'function') deckWarn('23-kick-vod-copy-native-player:timeline-key', err); }
     });
     pv.addEventListener('seeking', () => { pvspin.style.display = 'block'; });
+    pv.addEventListener('error', () => { pvspin.style.display = 'none'; });
     pv.addEventListener('seeked', () => {
       try {
         const ctx = canvas.getContext('2d');

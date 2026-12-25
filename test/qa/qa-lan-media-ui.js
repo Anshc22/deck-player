@@ -1,6 +1,7 @@
 'use strict';
 require('./lib/silent-electron');
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -61,7 +62,12 @@ function copyRealProfile(dst) {
   const ep2SubPath = path.join(remoteMediaDir, 'LanDemoShow.S01E02.SecondStep.1080p.srt');
   fs.writeFileSync(ep1Path, ep1Bytes);
   fs.writeFileSync(ep1SubPath, '1\n00:00:00,500 --> 00:00:03,000\nEpisode 1 Subtitle\n', 'utf8');
-  fs.writeFileSync(ep2Path, crypto.randomBytes(64 * 1024));
+  const ff = spawnSync('ffmpeg', [
+    '-y', '-f', 'lavfi', '-i', 'smptebars=duration=2:size=320x180:rate=15',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', ep2Path
+  ], { stdio: 'ignore', timeout: 10000 });
+  const hasRealEp2Video = ff.status === 0 && fs.existsSync(ep2Path) && fs.statSync(ep2Path).size > 2048;
+  if (!hasRealEp2Video) fs.writeFileSync(ep2Path, crypto.randomBytes(64 * 1024));
   fs.writeFileSync(ep2SubPath, '1\n00:00:00,500 --> 00:00:03,000\nEpisode 2 Stream Subtitle\n', 'utf8');
 
   const app = await electron.launch({
@@ -224,10 +230,69 @@ function copyRealProfile(dst) {
       assert.ok(afterRename.demoBadge.includes('3050 Laptop'), 'Show poster badge must reflect renamed alias');
       await win.screenshot({ path: path.join(OUT, '02-tv-library-renamed-peers.png') });
 
+      // Right-click LanDemoShow poster card -> verify show context menu + Escape only closes menu
+      await win.locator('#tvLibraryModal .tv-show-card', { hasText: 'LanDemoShow' }).click({ button: 'right' });
+      await win.waitForTimeout(200);
+      const showCtx = await win.evaluate(() => {
+        const m = document.querySelector('.tv-ctx-menu');
+        if (!m) return null;
+        const r = m.getBoundingClientRect();
+        return {
+          visible: r.width > 120 && r.height > 100,
+          zIndex: Number(getComputedStyle(m).zIndex) || 0,
+          items: Array.from(m.querySelectorAll('.ctx-item')).map(b => b.textContent.trim())
+        };
+      });
+      console.log('SHOW_CTX_MENU:', JSON.stringify(showCtx));
+      assert.ok(showCtx && showCtx.visible, 'Show poster right-click menu must open and be visible');
+      assert.ok(showCtx.items.some(t => /Open series/i.test(t)), 'Show menu must include Open series');
+      assert.ok(showCtx.items.some(t => /Stream S01E01/i.test(t)), 'Show menu must include Stream S01E01');
+      assert.ok(showCtx.items.some(t => /Save all missing episodes/i.test(t)), 'Show menu must include Save all missing episodes');
+      assert.ok(showCtx.items.some(t => /Mark all episodes watched/i.test(t)), 'Show menu must include Mark all episodes watched');
+      assert.ok(showCtx.items.some(t => /Remove series from library/i.test(t)), 'Show menu must include Remove series from library');
+      await win.screenshot({ path: path.join(OUT, '07-ctx-menu-show-card.png') });
+
+      // Escape must close only the context menu, keeping #tvLibraryModal open
+      await win.keyboard.press('Escape');
+      await win.waitForTimeout(150);
+      const afterEsc = await win.evaluate(() => ({
+        ctxOpen: !!document.querySelector('.tv-ctx-menu'),
+        modalOpen: !!document.getElementById('tvLibraryModal')
+      }));
+      assert.equal(afterEsc.ctxOpen, false, 'Escape must close TV context menu');
+      assert.equal(afterEsc.modalOpen, true, 'Escape on context menu must NOT close TV Library modal');
+
       // Open LanDemoShow detail view -> verify Hero + Episode rows have renamed device + Stream + Save
       await win.locator('#tvLibraryModal .tv-show-card', { hasText: 'LanDemoShow' }).click();
       await win.waitForTimeout(300);
       await win.screenshot({ path: path.join(OUT, '03-show-detail-stream-save.png') });
+
+      // Right-click streamable Episode 1 row -> verify stream/save/watched/reset/remove actions + live Mark as watched
+      await win.locator('#tvLibraryModal .tv-ep-row').first().click({ button: 'right' });
+      await win.waitForTimeout(200);
+      const epStreamCtx = await win.evaluate(() => {
+        const m = document.querySelector('.tv-ctx-menu');
+        if (!m) return null;
+        return {
+          items: Array.from(m.querySelectorAll('.ctx-item')).map(b => b.textContent.trim())
+        };
+      });
+      console.log('EP_STREAM_CTX_MENU:', JSON.stringify(epStreamCtx));
+      assert.ok(epStreamCtx && epStreamCtx.items.some(t => /Stream from 3050 Laptop/i.test(t)), 'Episode menu must include Stream from peer');
+      assert.ok(epStreamCtx.items.some(t => /Save to this PC/i.test(t)), 'Episode menu must include Save to this PC');
+      assert.ok(epStreamCtx.items.some(t => /Mark as watched/i.test(t)), 'Episode menu must include Mark as watched');
+      assert.ok(epStreamCtx.items.some(t => /Reset resume progress/i.test(t)), 'Episode menu must include Reset resume progress');
+      assert.ok(epStreamCtx.items.some(t => /Remove from library/i.test(t)), 'Episode menu must include Remove from library');
+      await win.screenshot({ path: path.join(OUT, '08-ctx-menu-episode-row.png') });
+
+      // Click Mark as watched -> verify immediate watched update
+      await win.locator('.tv-ctx-menu .ctx-item', { hasText: 'Mark as watched' }).click();
+      await win.waitForTimeout(200);
+      const watchedAfter = await win.evaluate(() => {
+        const firstRow = document.querySelector('#tvLibraryModal .tv-ep-row');
+        return !!firstRow && firstRow.classList.contains('watched') && /Watched/.test(firstRow.textContent || '');
+      });
+      assert.equal(watchedAfter, true, 'Mark as watched from context menu must immediately update the episode row');
 
       // Save Episode 1 -> verify file + .srt + Play transition
       await win.locator('#tvLibraryModal .tv-ep-row').first().locator('.tv-ep-save').click();
@@ -236,6 +301,22 @@ function copyRealProfile(dst) {
         return firstRow && !!firstRow.querySelector('.tv-ep-play') && !firstRow.querySelector('.tv-ep-save');
       }, null, { timeout: 12000 });
       await win.waitForTimeout(300);
+
+      // Right-click now-local Episode 1 row -> verify local file actions
+      await win.locator('#tvLibraryModal .tv-ep-row').first().click({ button: 'right' });
+      await win.waitForTimeout(200);
+      const epLocalCtx = await win.evaluate(() => {
+        const m = document.querySelector('.tv-ctx-menu');
+        return m ? Array.from(m.querySelectorAll('.ctx-item')).map(b => b.textContent.trim()) : [];
+      });
+      console.log('EP_LOCAL_CTX_MENU:', JSON.stringify(epLocalCtx));
+      assert.ok(epLocalCtx.some(t => /Play in active slot/i.test(t)), 'Local episode menu must include Play in active slot');
+      assert.ok(epLocalCtx.some(t => /Show in folder/i.test(t)), 'Local episode menu must include Show in folder');
+      assert.ok(epLocalCtx.some(t => /Copy file path/i.test(t)), 'Local episode menu must include Copy file path');
+      assert.ok(epLocalCtx.some(t => /Mark as unwatched/i.test(t)), 'Watched local episode menu must include Mark as unwatched');
+      await win.screenshot({ path: path.join(OUT, '09-ctx-menu-local-episode.png') });
+      await win.keyboard.press('Escape');
+      await win.waitForTimeout(150);
 
       const savedFilePath = path.join(transfersDir, 'LanDemoShow', 'LanDemoShow.S01E01.Pilot.1080p.mp4');
       const savedSubPath = path.join(transfersDir, 'LanDemoShow', 'LanDemoShow.S01E01.Pilot.1080p.srt');
@@ -262,6 +343,57 @@ function copyRealProfile(dst) {
       assert.match(streamCheck.slot.url, /\/lan\/stream\//);
       assert.match(streamCheck.slot.url, /[?&]acct=/);
       assert.match(streamCheck.slot.label, /LanDemoShow/i);
+
+      // Verify Now Playing bar thumbnail loads on LAN-streamed file (live video frame capture) + clean title (no double dot!)
+      if (hasRealEp2Video) {
+        await win.evaluate(() => {
+          if (window.__deck25 && window.__deck25.nowPlayingSetAlways) window.__deck25.nowPlayingSetAlways(true);
+        });
+        await win.waitForFunction(() => {
+          const v = document.querySelector('#screens video, .screen-frame video');
+          const np = window.__deck25 && window.__deck25.nowPlayingBar ? window.__deck25.nowPlayingBar() : null;
+          return !!(v && v.readyState >= 2 && v.videoWidth > 0 && np && np.visible && np.hasThumbImg);
+        }, null, { timeout: 10000 });
+        await win.waitForTimeout(250);
+
+        const npCheck = await win.evaluate(() => {
+          const np = window.__deck25.nowPlayingBar();
+          const img = document.querySelector('#npArt img');
+          const tipThumb = window.__deck25 && window.__deck25.tvTipThumb ? window.__deck25.tvTipThumb(window.__deck25.tvActiveSlotInfo().url) : '';
+          return {
+            title: np.title,
+            visible: np.visible,
+            hasThumbImg: np.hasThumbImg,
+            isJpegFrame: /^data:image\/jpeg/i.test(np.thumbSrc || ''),
+            naturalWidth: img ? img.naturalWidth : 0,
+            naturalHeight: img ? img.naturalHeight : 0,
+            hasDoubleDot: /·\s*·/.test(np.title || ''),
+            tipThumbIsJpeg: /^data:image\/jpeg/i.test(tipThumb || '')
+          };
+        });
+        console.log('LAN_NP_THUMB_CHECK:', JSON.stringify(npCheck));
+        assert.equal(npCheck.visible, true, 'Now Playing bar must be visible when pinned');
+        assert.equal(npCheck.hasThumbImg, true, 'Now Playing bar must display real thumbnail for LAN stream');
+        assert.equal(npCheck.isJpegFrame, true, 'Now Playing bar must capture live JPEG frame from LAN <video> when no TVMaze art exists');
+        assert.ok(npCheck.naturalWidth > 0 && npCheck.naturalHeight > 0, 'Now Playing thumbnail image must decode cleanly');
+        assert.equal(npCheck.hasDoubleDot, false, 'Now Playing title must NOT have double middle dot (Cracker · · S01E01), got: ' + npCheck.title);
+        assert.equal(npCheck.tipThumbIsJpeg, true, 'deckTipThumb must also return captured frame for LAN stream');
+        await win.screenshot({ path: path.join(OUT, '10-now-playing-lan-stream-thumb.png') });
+
+        // Verify broken HTTP thumbnail URL falls back cleanly to live <video> frame instead of blank icon
+        await win.evaluate(() => {
+          const u = window.__deck25.tvActiveSlotInfo().url;
+          window.__deck25.tvSetLanThumb(u, 'http://127.0.0.1:9/dead-thumb.jpg');
+          window.__deck25.nowPlayingRefresh();
+        });
+        await win.waitForFunction(() => {
+          const np = window.__deck25.nowPlayingBar();
+          return np && np.hasThumbImg && /^data:image\/jpeg/i.test(np.thumbSrc || '');
+        }, null, { timeout: 6000 });
+        const fallbackCheck = await win.evaluate(() => window.__deck25.nowPlayingBar());
+        console.log('BROKEN_THUMB_FALLBACK:', JSON.stringify({ hasThumbImg: fallbackCheck.hasThumbImg, isJpeg: /^data:image\/jpeg/i.test(fallbackCheck.thumbSrc || '') }));
+        assert.equal(fallbackCheck.hasThumbImg, true, 'Broken HTTP thumbnail must fall back to live <video> frame');
+      }
     }
 
     // 4. Verify Subtitles dialog with 45 untagged embedded tracks (exact repro of user's Nocturne MKV screenshot!)
