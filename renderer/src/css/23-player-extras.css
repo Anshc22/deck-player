@@ -1,5 +1,7 @@
   /* ═══ Player extras (110): idle cursor, audio menu, subtitle style ═══ */
-  body.px-cursor-idle :fullscreen, body.px-cursor-idle :fullscreen * { cursor: none !important; }
+  body.px-cursor-idle :fullscreen, body.px-cursor-idle :fullscreen *, body.px-cursor-idle.winfs .nv-wrap, body.px-cursor-idle.winfs .nv-wrap * { cursor: none !important; }
+  body.px-cursor-idle .nv-wrap:not(.nv-audio) > .nv-bar { opacity: 0 !important; pointer-events: none !important; }
+  body.px-cursor-idle .screen-frame > :is(.slot-label, .slot-controls, .vol-row, .close-slot, .slot-codec, .slot-meter, .res-badge, .lat-pill) { opacity: 0 !important; pointer-events: none !important; }
   .pl-menu.px-aud { width: 300px; }
   .px-aud .px-h { font-size: var(--fs-11); font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 6px; }
   .px-aud .px-trk { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 8px; margin-bottom: 4px; text-align: left; background: var(--bg-inset); border: 1px solid var(--line); border-radius: 8px; color: var(--text); cursor: pointer; font: inherit; }

@@ -28,7 +28,12 @@
   #queueList .queue-item, #vodBrowser .vb-card, #tvLibraryModal .tvl-card { contain: layout style; }
   #vodBrowser .vb-card { content-visibility: auto; contain-intrinsic-size: auto 240px; }
   #tvLibraryModal .tv-show-card { content-visibility: auto; contain-intrinsic-size: auto 290px; }
-  .deck-np-bar[hidden] { display: none !important; }
+  .deck-np-bar[hidden],
+  body.winfs .deck-np-bar,
+  body.theater .deck-np-bar,
+  body.slot-theater .deck-np-bar,
+  body.mini-mode .deck-np-bar,
+  body.px-cursor-idle .deck-np-bar { display: none !important; }
   .np-slots { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
   .np-slot-pill { padding: 3px 7px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg-inset); color: var(--text-dim); font: inherit; font-size: var(--fs-11); font-weight: 600; cursor: pointer; }
   .np-slot-pill.on { border-color: var(--focus); color: var(--focus-ink, var(--focus)); background: color-mix(in srgb, var(--focus) 14%, var(--bg-inset)); }

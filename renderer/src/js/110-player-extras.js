@@ -12,7 +12,9 @@
   const PX = { idleT: 0, x: -1, y: -1 };
   function pxFsVideo() {
     const fs = document.fullscreenElement;
-    return !!(fs && (fs.matches('.nv-wrap, video') || fs.querySelector('.nv-main, video')));
+    if (fs && (fs.matches('.nv-wrap, video') || fs.querySelector('.nv-main, video'))) return true;
+    if (document.body.classList.contains('winfs') && document.querySelector('.nv-wrap .nv-main, .nv-wrap video')) return true;
+    return false;
   }
   function pxIdleArm() {
     clearTimeout(PX.idleT);
@@ -32,6 +34,14 @@
   document.addEventListener('fullscreenchange', () => {
     if (pxFsVideo()) pxIdleArm(); else { clearTimeout(PX.idleT); document.body.classList.remove('px-cursor-idle'); }
   });
+  try {
+    if (window.deck && typeof window.deck.onWinFs === 'function') {
+      window.deck.onWinFs((d) => {
+        if (d && d.fullscreen && pxFsVideo()) pxIdleArm();
+        else if (!d || !d.fullscreen) { clearTimeout(PX.idleT); document.body.classList.remove('px-cursor-idle'); }
+      });
+    }
+  } catch (_) {}
 
   // ——— audio menu (AUD) ———
   function pxSlotVol(i) {

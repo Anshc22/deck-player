@@ -138,9 +138,19 @@
         bar.hidden = h;
       }
     }
+    function isFullscreenOrTheater() {
+      return !!(
+        document.fullscreenElement
+        || document.body.classList.contains('winfs')
+        || document.body.classList.contains('mini-mode')
+        || document.body.classList.contains('theater')
+        || document.body.classList.contains('slot-theater')
+        || document.body.classList.contains('px-cursor-idle')
+      );
+    }
     function paint() {
       try {
-        if (document.fullscreenElement || document.body.classList.contains('mini-mode') || document.body.classList.contains('theater')) {
+        if (isFullscreenOrTheater()) {
           setBarHidden(true);
           return;
         }
@@ -263,6 +273,18 @@
       }
     } catch (_) {}
 
+    document.addEventListener('fullscreenchange', () => {
+      if (document.fullscreenElement) setBarHidden(true);
+      else paint();
+    });
+    try {
+      if (window.deck && typeof window.deck.onWinFs === 'function') {
+        window.deck.onWinFs((d) => {
+          if (d && d.fullscreen) setBarHidden(true);
+          else setTimeout(paint, 50);
+        });
+      }
+    } catch (_) {}
     if (typeof deckEvery === 'function') deckEvery(1000, paint);
     else setInterval(paint, 1000);
     window.addEventListener('deck-media-info', () => paint());

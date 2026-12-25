@@ -904,6 +904,17 @@
       const fe = document.fullscreenElement;
       const f = fe && (fe.classList.contains('screen-frame') ? fe : (fe.closest && fe.closest('.screen-frame')));
       const i = f ? frames.indexOf(f) : -1;
+      if (fe) {
+        // Blur mouse-clicked buttons (e.g. Fullscreen button or Now Playing pin)
+        // and arm auto-hide on both frame chrome and native video bar.
+        try {
+          const a = document.activeElement;
+          if (a && a !== document.body && !a.matches(':focus-visible') && typeof a.blur === 'function') a.blur();
+        } catch (_) {}
+        if (i >= 0) chromeHide(i, f, 2000);
+        const nv = fe.matches('.nv-wrap') ? fe : (fe.querySelector && fe.querySelector('.nv-wrap'));
+        if (nv) nvBarShow(nv);
+      }
       if (i >= 0 && f.querySelector('iframe, webview')) {
         chromeShow(i, f);
         if (chromeIfr !== f) { chromeIfrStop(); chromeIfr = f; chromeIfrPoll(); }
@@ -932,9 +943,11 @@
   function nvBarHold(nv) {
     try {
       const bar = nv.querySelector('.nv-bar');
-      // A focused control keeps the bar up for keyboard users even after the
-      // pointer leaves the player.
-      return !!((bar && (bar.matches(':hover') || bar.contains(document.activeElement))) || nv.querySelector('.pl-menu'));
+      const a = document.activeElement;
+      // Keyboard focus only (:focus-visible): a mouse-clicked button (like Play or
+      // Fullscreen) keeps focus, which must never pin the controls open in fullscreen.
+      const keyFocused = !!(bar && a && bar.contains(a) && a.matches(':focus-visible'));
+      return !!((bar && (bar.matches(':hover') || keyFocused)) || nv.querySelector('.pl-menu'));
     } catch (err) { return false; }
   }
   function nvBarShow(nv) {

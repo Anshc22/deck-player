@@ -364,6 +364,37 @@ function copyRealProfile(dst) {
       });
     }
 
+    // 6. Verify fullscreen auto-hide when Now Playing bar is ON and PINNED
+    await win.evaluate(() => {
+      localStorage.setItem('deck_np_always_v1', '1');
+      const sc = document.querySelector('#screens .screen, .screen-frame .screen');
+      const frame = sc ? sc.closest('.screen-frame') : null;
+      if (!sc || !frame) return;
+      sc.innerHTML = '<div class="nv-wrap controls-visible"><video class="nv-main"></video><div class="nv-bar"><button type="button" id="tFsBtn">FS</button></div></div>';
+      frame.classList.add('chrome-visible');
+      document.body.classList.add('winfs');
+    });
+    await win.mouse.move(700, 420);
+    await win.waitForTimeout(2400);
+    const fsNp = await win.evaluate(() => {
+      const np = document.getElementById('deckNowPlayingBar');
+      const nvBar = document.querySelector('.nv-wrap > .nv-bar');
+      const ctrl = document.querySelector('.screen-frame > .slot-controls');
+      const out = {
+        pxIdle: document.body.classList.contains('px-cursor-idle'),
+        npHidden: np ? getComputedStyle(np).display === 'none' : true,
+        nvBarOpacity: nvBar ? getComputedStyle(nvBar).opacity : '0',
+        ctrlOpacity: ctrl ? getComputedStyle(ctrl).opacity : '0'
+      };
+      document.body.classList.remove('winfs', 'px-cursor-idle');
+      return out;
+    });
+    console.log('FS_NP_CHECK:', JSON.stringify(fsNp));
+    assert.equal(fsNp.npHidden, true, 'Pinned Now Playing bar must hide in fullscreen');
+    assert.equal(fsNp.pxIdle, true, 'px-cursor-idle must engage after 2s idle in fullscreen');
+    assert.equal(fsNp.nvBarOpacity, '0', 'Native .nv-bar must hide after idle in fullscreen');
+    assert.equal(fsNp.ctrlOpacity, '0', 'Slot controls must hide after idle in fullscreen');
+
     assert.equal(pageErrors.length, 0, 'Zero page errors expected: ' + pageErrors.join('; '));
     console.log('ALL_PASS: LAN Stream/Transfer + Cloud Sync Auth + Device Rename + Orderly 45-Track Subtitles verified!');
   } finally {
