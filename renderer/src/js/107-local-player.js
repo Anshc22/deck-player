@@ -770,7 +770,7 @@
   }
   function plSubDelaySet(v, nextSec) {
     if (!v) return 0;
-    const clamped = Math.max(-60, Math.min(60, Math.round((Number(nextSec) || 0) * 1000) / 1000));
+    const clamped = Math.max(-3600, Math.min(3600, Math.round((Number(nextSec) || 0) * 1000) / 1000));
     v._plSubDelay = Object.is(clamped, -0) ? 0 : clamped;
     plSubDelaySave(v, v._plSubDelay);
     plSubDelayApplyAll(v);

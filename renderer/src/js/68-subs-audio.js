@@ -597,7 +597,7 @@
           '<div class="sub-delay-ctrls">' +
             '<button type="button" data-sd="-0.5" data-no-action-icon="" title="Show subtitles 0.5 s earlier">−0.5s</button>' +
             '<button type="button" data-sd="-0.1" data-no-action-icon="" title="Show subtitles 0.1 s earlier">−0.1s</button>' +
-            '<b id="subDelayV">0.0 s</b>' +
+            '<input type="text" id="subDelayV" class="sub-delay-input" inputmode="decimal" aria-label="Custom subtitle delay in seconds or milliseconds" title="Type a custom delay in seconds (e.g. 2.5, -1.25) or ms (e.g. 350ms) and press Enter" autocomplete="off" spellcheck="false" value="0.0 s">' +
             '<button type="button" data-sd="0.1" data-no-action-icon="" title="Show subtitles 0.1 s later">+0.1s</button>' +
             '<button type="button" data-sd="0.5" data-no-action-icon="" title="Show subtitles 0.5 s later">+0.5s</button>' +
             '<button type="button" id="subDelayReset" data-no-action-icon="" title="Reset subtitle delay to 0.0 s">Reset</button>' +
@@ -746,7 +746,10 @@
       try {
         const curDelay = typeof plSubDelayGet === 'function' ? plSubDelayGet(v0) : 0;
         const dv = bd.querySelector('#subDelayV');
-        if (dv) dv.textContent = (curDelay > 0 ? '+' : '') + curDelay.toFixed(2).replace(/0$/, '') + ' s';
+        if (dv && document.activeElement !== dv) {
+          const fmt = (curDelay > 0 ? '+' : '') + curDelay.toFixed(3).replace(/\.?0+$/, (m) => (m.startsWith('.') ? '.0' : ''));
+          dv.value = (/\./.test(fmt) ? fmt : fmt + '.0') + ' s';
+        }
         const dr = bd.querySelector('#subDelayReset');
         if (dr) dr.disabled = Math.abs(curDelay) < 0.001;
         const dk = bd.querySelector('#subDelayKeys');
@@ -803,6 +806,41 @@
       deckListKeys(bd.querySelector('#subResults'), { itemSel: '.sub-row', onPick: (row) => { const b = row.querySelector('.sub-dl'); if (b) b.click(); } });
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('68-subs-audio:472', e); }
     bd.querySelectorAll('[data-sd]').forEach(b => b.addEventListener('click', () => { try { plSubDelay(v0, +b.dataset.sd); } catch (e) { if (typeof deckWarn === 'function') deckWarn('68-subs-audio:473', e); } paint(); }));
+    const delayIn = bd.querySelector('#subDelayV');
+    if (delayIn) {
+      const parseCustomDelay = (raw) => {
+        const s = String(raw || '').trim().replace(/\u2212/g, '-');
+        if (!s) return null;
+        const mMs = s.match(/^([+-]?\d+(?:\.\d+)?)\s*ms$/i);
+        if (mMs) return Number(mMs[1]) / 1000;
+        const mSec = s.match(/^([+-]?\d+(?:\.\d+)?)\s*s?$/i);
+        if (mSec) return Number(mSec[1]);
+        return null;
+      };
+      const commitCustomDelay = () => {
+        const parsed = parseCustomDelay(delayIn.value);
+        if (parsed != null && isFinite(parsed)) {
+          try { if (typeof plSubDelaySet === 'function') plSubDelaySet(v0, parsed); } catch (e) { if (typeof deckWarn === 'function') deckWarn('68-subs-audio:473c', e); }
+        }
+        paint();
+      };
+      delayIn.addEventListener('focus', () => { try { delayIn.select(); } catch (_) {} });
+      delayIn.addEventListener('change', commitCustomDelay);
+      delayIn.addEventListener('blur', commitCustomDelay);
+      delayIn.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); commitCustomDelay(); delayIn.blur(); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); delayIn.blur(); paint(); }
+        else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          const step = e.shiftKey ? 0.5 : 0.1;
+          try { plSubDelay(v0, e.key === 'ArrowUp' ? step : -step); } catch (_) {}
+          const cur = typeof plSubDelayGet === 'function' ? plSubDelayGet(v0) : 0;
+          const fmt = (cur > 0 ? '+' : '') + cur.toFixed(3).replace(/\.?0+$/, (m) => (m.startsWith('.') ? '.0' : ''));
+          delayIn.value = (/\./.test(fmt) ? fmt : fmt + '.0') + ' s';
+          delayIn.select();
+        }
+      });
+    }
     const resetDelayBtn = bd.querySelector('#subDelayReset');
     if (resetDelayBtn) resetDelayBtn.addEventListener('click', () => { try { if (typeof plSubDelayReset === 'function') plSubDelayReset(v0); else if (typeof plSubDelay === 'function') plSubDelay(v0, -plSubDelayGet(v0)); } catch (e) { if (typeof deckWarn === 'function') deckWarn('68-subs-audio:473r', e); } paint(); });
     bd.querySelector('#subSize').addEventListener('change', (e) => { try { plSubStyle({ subSize: e.target.value }); } catch (err) { if (typeof deckWarn === 'function') deckWarn('68-subs-audio:474', err); } });

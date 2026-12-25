@@ -94,7 +94,8 @@ function copyRealProfile(dst) {
     const subInitial = await win.evaluate(() => {
       const row = document.getElementById('subDelayRow');
       const appearance = document.getElementById('deckSubtitleAppearance');
-      const val = document.getElementById('subDelayV')?.textContent?.trim();
+      const dv = document.getElementById('subDelayV');
+      const val = (dv && ('value' in dv ? dv.value : dv.textContent) || '').trim();
       const keys = document.getElementById('subDelayKeys')?.textContent?.trim();
       const resetDisabled = !!document.getElementById('subDelayReset')?.disabled;
       const inCollapsed = !!(row && appearance && appearance.contains(row));
@@ -115,8 +116,9 @@ function copyRealProfile(dst) {
     const subAfterClicks = await win.evaluate(() => {
       const v = document.querySelector('.screen-frame[data-slot="0"] video.nv-main');
       const cueStart = v?.textTracks?.[0]?.cues?.[0]?.startTime;
+      const dv = document.getElementById('subDelayV');
       return {
-        val: document.getElementById('subDelayV')?.textContent?.trim(),
+        val: (dv && ('value' in dv ? dv.value : dv.textContent) || '').trim(),
         resetDisabled: !!document.getElementById('subDelayReset')?.disabled,
         cueStart: cueStart != null ? Number(cueStart.toFixed(2)) : null
       };
@@ -125,12 +127,24 @@ function copyRealProfile(dst) {
     assert.equal(subAfterClicks.val, '+0.4 s');
     assert.equal(subAfterClicks.resetDisabled, false);
     if (subAfterClicks.cueStart != null) assert.equal(subAfterClicks.cueStart, 2.4, 'First cue must shift from 2.0s to 2.4s');
+
+    // Type custom delay in seconds (2.35) + Enter
+    await win.locator('#subDelayV').fill('2.35');
+    await win.locator('#subDelayV').press('Enter');
+    await win.waitForTimeout(120);
+    assert.equal(await win.locator('#subDelayV').inputValue(), '+2.35 s');
     await win.screenshot({ path: path.join(OUT, '01-subtitles-delay-row.png') });
+
+    // Type custom delay in milliseconds (-350ms) + Enter
+    await win.locator('#subDelayV').fill('-350ms');
+    await win.locator('#subDelayV').press('Enter');
+    await win.waitForTimeout(120);
+    assert.equal(await win.locator('#subDelayV').inputValue(), '-0.35 s');
 
     // Click Reset -> 0.0 s
     await win.locator('#subDelayReset').click();
     await win.waitForTimeout(100);
-    assert.equal(await win.locator('#subDelayV').textContent(), '0.0 s');
+    assert.equal(await win.locator('#subDelayV').inputValue(), '0.0 s');
     await win.locator('#subClose').click();
     await win.waitForTimeout(200);
 
