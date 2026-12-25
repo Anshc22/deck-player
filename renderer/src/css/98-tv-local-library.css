@@ -24,8 +24,10 @@
   .tv-peer-pill.acct { border-color: color-mix(in srgb, var(--ok, #3fb950) 30%, var(--line)); color: var(--text-dim); }
   .tv-peer-pill.acct b { color: var(--text); font-weight: 500; }
   .tv-peer-pill.locked { border-color: rgba(245, 185, 113, .45); color: #f5b971; }
-  .tv-rename-btn { border: 0; background: transparent; color: var(--text-dim); padding: 0 2px; margin-left: 2px; font-size: var(--fs-11); line-height: 1; cursor: pointer; border-radius: 4px; }
+  .tv-rename-btn, .tv-remove-peer-btn { border: 0; background: transparent; color: var(--text-dim); padding: 0 3px; margin-left: 2px; font-size: var(--fs-11); line-height: 1; cursor: pointer; border-radius: 4px; }
   .tv-rename-btn:hover { color: var(--focus-ink, var(--focus)); background: color-mix(in srgb, var(--focus) 14%, transparent); }
+  .tv-remove-peer-btn { font-size: var(--fs-13); }
+  .tv-remove-peer-btn:hover { color: var(--tally, #ff5a36); background: color-mix(in srgb, var(--tally, #ff5a36) 14%, transparent); }
   .tv-rename-form { display: inline-flex; align-items: center; gap: 5px; }
   .tv-rename-input { width: 150px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--focus); background: var(--bg-inset); color: var(--text); font: inherit; font-size: var(--fs-11_5); }
   .tv-lan-btn.primary { border-color: var(--focus); background: color-mix(in srgb, var(--focus) 16%, var(--bg-raised)); color: var(--focus-ink, var(--focus)); font-weight: 600; }

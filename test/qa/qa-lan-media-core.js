@@ -284,3 +284,33 @@ test('lan-media Cloud Sync account binding (403 on signed-out / mismatch) & devi
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('lan-media same-hostname PCs connect cleanly by peerId and deleted peers are ignored', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-lan-samehost-'));
+  const dirA = path.join(tmp, 'a');
+  const dirB = path.join(tmp, 'b');
+  fs.mkdirSync(dirA, { recursive: true });
+  fs.mkdirSync(dirB, { recursive: true });
+
+  const acct = { signedIn: true, userId: 'same-user-123', email: 'ansh@example.com' };
+  const surface = createLanMedia({ userDataDir: dirA, deviceName: 'Ansh', disableUdp: true, requireSyncAccount: true, getSyncAccount: () => acct });
+  const laptop3050 = createLanMedia({ userDataDir: dirB, deviceName: 'Ansh', disableUdp: true, requireSyncAccount: true, getSyncAccount: () => acct });
+  try {
+    const infoA = await surface.start();
+    const infoB = await laptop3050.start();
+    assert.notEqual(infoA.peerId, infoB.peerId, 'Each PC must have a distinct peerId even with identical hostnames');
+
+    const probe = await surface.probePeers([
+      { peerId: infoB.peerId, deviceName: 'Ansh', ips: ['127.0.0.1'], port: infoB.port, token: infoB.token, accountTag: infoB.accountTag },
+      { peerId: 'removed-peer-1', deviceName: 'Old PC', deleted: true, updatedAt: Date.now() }
+    ]);
+    assert.equal(probe.peers.length, 1, 'Deleted peers must be excluded and same-hostname remote peer must be kept');
+    assert.equal(probe.peers[0].peerId, infoB.peerId);
+    assert.equal(probe.peers[0].online, true, 'Two PCs both named "Ansh" must connect online by peerId');
+    assert.ok(probe.peers[0].arch, 'Peer response must include arch for disambiguation');
+  } finally {
+    surface.stop();
+    laptop3050.stop();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

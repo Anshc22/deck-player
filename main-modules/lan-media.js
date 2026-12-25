@@ -354,7 +354,7 @@ function createLanMedia(opts) {
 
     if (u.pathname === '/lan/ping') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ ok: true, deviceName: liveDeviceName, peerId, fileCount: catalogById.size, version: 1 }));
+      res.end(JSON.stringify({ ok: true, deviceName: liveDeviceName, peerId, arch: process.arch, fileCount: catalogById.size, version: 1 }));
       return;
     }
 
@@ -378,7 +378,7 @@ function createLanMedia(opts) {
         });
       }
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ ok: true, deviceName: liveDeviceName, peerId, items }));
+      res.end(JSON.stringify({ ok: true, deviceName: liveDeviceName, peerId, arch: process.arch, items }));
       return;
     }
 
@@ -472,6 +472,7 @@ function createLanMedia(opts) {
         app: 'deck-lan-v1',
         peerId,
         deviceName: liveDeviceName,
+        arch: process.arch,
         ips: getLanIps(),
         port: actualPort,
         fileCount: catalogById.size,
@@ -497,6 +498,7 @@ function createLanMedia(opts) {
           udpPeers.set(data.peerId, {
             peerId: String(data.peerId),
             deviceName: String(data.deviceName || 'Deck PC'),
+            arch: String(data.arch || ''),
             ips,
             port: Number(data.port) || 0,
             fileCount: Number(data.fileCount) || 0,
@@ -546,6 +548,7 @@ function createLanMedia(opts) {
       ok: true,
       deviceName: liveDeviceName,
       peerId,
+      arch: process.arch,
       ips: getLanIps(),
       port: actualPort,
       token,
@@ -586,9 +589,8 @@ function createLanMedia(opts) {
         error: 'Signed into a different Cloud Sync account.'
       };
     }
-    // Merge any fresh LAN UDP IP discovered for this peer
-    const udpMatch = (peer.peerId && udpPeers.get(peer.peerId)) ||
-      Array.from(udpPeers.values()).find(u => u.deviceName.toLowerCase() === String(peer.deviceName || '').toLowerCase());
+    // Match fresh LAN UDP IP strictly by peerId (two PCs can share the same Windows hostname, e.g. "Ansh").
+    const udpMatch = (peer.peerId && udpPeers.get(peer.peerId)) || null;
     const port = (udpMatch && udpMatch.port && (Date.now() - udpMatch.lastSeenAt < 60000)) ? udpMatch.port : Number(peer.port);
     const candidateIps = Array.from(new Set([
       ...(udpMatch && Array.isArray(udpMatch.ips) ? udpMatch.ips : []),
@@ -632,6 +634,7 @@ function createLanMedia(opts) {
       return {
         deviceName: (cat && cat.deviceName) || peer.deviceName,
         peerId: (cat && cat.peerId) || peer.peerId || '',
+        arch: (cat && cat.arch) || (winner.ping && winner.ping.arch) || peer.arch || '',
         online: true,
         ip: winner.ip,
         port: winner.port,
@@ -646,6 +649,7 @@ function createLanMedia(opts) {
       return {
         deviceName: peer.deviceName || 'Unknown PC',
         peerId: peer.peerId || '',
+        arch: peer.arch || '',
         online: false,
         error: 'Connected to ' + (peer.deviceName || 'peer') + ' but catalog read failed: ' + String((e && e.message) || e)
       };
@@ -665,32 +669,28 @@ function createLanMedia(opts) {
     }
     broadcastBeacon();
     const list = Array.isArray(peersList) ? peersList : [];
-    const filtered = list.filter(p => p && p.peerId !== peerId && String(p.deviceName || '').toLowerCase() !== liveDeviceName.toLowerCase());
+    // Filter strictly by peerId (NEVER by deviceName — two user laptops often share the same Windows hostname!).
+    const filtered = list.filter(p => p && !p.deleted && p.peerId && p.peerId !== peerId);
     const rawResults = await Promise.all(filtered.map(p => probePeer(p)));
-    // Deduplicate peers that share the same deviceName (e.g. after reinstall or peerId rotation):
-    // always prefer online over offline, then higher fileCount / lower latency.
-    const byName = new Map();
+    // Deduplicate strictly by peerId (preserving distinct PCs that happen to share a Windows hostname).
+    const byId = new Map();
     for (const r of rawResults) {
-      const nk = String(r.deviceName || r.peerId || '').trim().toLowerCase();
-      if (!nk) continue;
-      const prev = byName.get(nk);
-      if (!prev) { byName.set(nk, r); continue; }
-      if (r.online && !prev.online) { byName.set(nk, r); continue; }
-      if (r.online === prev.online && (Number(r.fileCount) || 0) > (Number(prev.fileCount) || 0)) {
-        byName.set(nk, r);
-      }
+      const pk = String(r.peerId || '').trim();
+      if (!pk) continue;
+      const prev = byId.get(pk);
+      if (!prev || (r.online && !prev.online)) byId.set(pk, r);
     }
-    const results = Array.from(byName.values());
+    const results = Array.from(byId.values());
     const knownIds = new Set(results.map(r => r.peerId).filter(Boolean));
-    const knownNames = new Set(results.map(r => String(r.deviceName || '').toLowerCase()).filter(Boolean));
     const now = Date.now();
     for (const u of udpPeers.values()) {
       if (!u || !u.peerId || u.peerId === peerId) continue;
       if ((now - (u.lastSeenAt || 0)) > 60000) continue;
-      if (knownIds.has(u.peerId) || knownNames.has(String(u.deviceName || '').toLowerCase())) continue;
+      if (knownIds.has(u.peerId)) continue;
       results.push({
         deviceName: u.deviceName || 'Other PC',
         peerId: u.peerId,
+        arch: u.arch || '',
         online: false,
         unpaired: true,
         fileCount: Number(u.fileCount) || 0,

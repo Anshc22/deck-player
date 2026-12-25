@@ -134,9 +134,9 @@ function copyRealProfile(dst) {
     await win.keyboard.press('Escape');
     await win.waitForTimeout(200);
 
-    // 2. Seed remote peers + episodes
+    // 2. Seed remote peers (1 live same-hostname "Ansh" peer + 1 offline removable peer) + remote episodes
     await win.evaluate(({ remoteInfo, ep1RemoteUrl, ep2RemoteUrl }) => {
-      const peers = JSON.parse(localStorage.getItem('deck_lan_peers_v1') || '{}');
+      const peers = {};
       peers[remoteInfo.peerId] = {
         peerId: remoteInfo.peerId,
         deviceName: 'ANSH-3050-LAPTOP',
@@ -147,12 +147,12 @@ function copyRealProfile(dst) {
         fileCount: 2,
         updatedAt: Date.now()
       };
-      peers['offline-peer-001'] = {
-        peerId: 'offline-peer-001',
-        deviceName: 'OFFICE-PC',
+      peers['offline-removable-001'] = {
+        peerId: 'offline-removable-001',
+        deviceName: 'OLD-DESKTOP',
         ips: ['192.0.2.55'],
         port: 54321,
-        token: 'deadbeef000011112222333344445555',
+        token: 'abcdef0011223344556677889900aabb',
         accountTag: remoteInfo.accountTag || '',
         fileCount: 5,
         updatedAt: Date.now()
@@ -179,7 +179,7 @@ function copyRealProfile(dst) {
       }, null, { timeout: 12000 });
       await win.waitForTimeout(300);
 
-      // Verify single deduplicated peer pill + Cloud Sync account badge + inline rename of This PC and Remote PC!
+      // Verify single deduplicated peer pill + Cloud Sync account badge + remove offline peer + inline rename!
       const gridBeforeRename = await win.evaluate(() => ({
         peers: Array.from(document.querySelectorAll('#tvLanBar .tv-peer-pill')).map(el => ({ cls: el.className, text: el.textContent.trim() })),
         demoBadge: Array.from(document.querySelectorAll('#tvLibraryModal .tv-show-card')).find(c => /LanDemoShow/i.test(c.textContent || ''))?.querySelector('.tv-card-dev')?.textContent?.trim() || ''
@@ -187,6 +187,17 @@ function copyRealProfile(dst) {
       console.log('LAN_GRID_SIGNED_IN:', JSON.stringify(gridBeforeRename));
       assert.equal(gridBeforeRename.peers.filter(p => p.text.includes('ANSH-3050-LAPTOP')).length, 1, 'Peer pills must be deduplicated');
       assert.ok(gridBeforeRename.peers.some(p => p.cls.includes('acct')), 'Cloud Sync verified account chip must show');
+      assert.ok(gridBeforeRename.peers.some(p => p.cls.includes('offline') && p.text.includes('OLD-DESKTOP')), 'Offline peer pill must appear before removal');
+
+      // Remove offline peer via × button -> verifies clean removal + tombstone
+      await win.locator('#tvLanBar [data-remove-peer="offline-removable-001"]').click();
+      await win.waitForTimeout(250);
+      const afterRemove = await win.evaluate(() => ({
+        hasOldDesktop: !!document.querySelector('#tvLanBar [data-remove-peer="offline-removable-001"]'),
+        tombstone: !!(JSON.parse(localStorage.getItem('deck_lan_peers_v1') || '{}')['offline-removable-001']?.deleted)
+      }));
+      assert.equal(afterRemove.hasOldDesktop, false, 'Removed offline peer pill must disappear immediately');
+      assert.equal(afterRemove.tombstone, true, 'Removed offline peer must write synced tombstone');
 
       // Rename THIS PC inline -> "Living Room PC"
       await win.locator('#tvRenameSelfBtn').click();

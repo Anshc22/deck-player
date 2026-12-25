@@ -436,7 +436,9 @@
         for (const pid of ids) {
           const lv = (l[pid] && typeof l[pid] === 'object') ? l[pid] : null;
           const rv = (r[pid] && typeof r[pid] === 'object') ? r[pid] : null;
-          const pick = (!lv) ? rv : (!rv) ? lv : ((Number(rv.updatedAt) || 0) >= (Number(lv.updatedAt) || 0) ? rv : lv);
+          const lt = lv ? (Number(lv.updatedAt) || 0) : 0;
+          const rt = rv ? (Number(rv.updatedAt) || 0) : 0;
+          const pick = (!lv) ? rv : (!rv) ? lv : (rt >= lt ? rv : lv);
           if (!pick) continue;
           const ts = Number(pick.updatedAt) || 0;
           if (ts > 0 && (now - ts) > maxAge) continue;
@@ -885,6 +887,12 @@
     clearTimeout(CS.debounceT);
     CS.debounceT = setTimeout(() => { csRunSync({ auto: true }); }, 4000);
   }
+  window.addEventListener('deck-lan-peers-changed', (ev) => {
+    if (!csMainWindow() || !CS.status || !CS.status.enabled || !CS.status.signedIn || !CS.status.unlocked) return;
+    const immediate = !!(ev && ev.detail && ev.detail.immediate);
+    clearTimeout(CS.debounceT);
+    CS.debounceT = setTimeout(() => { csRunSync({ auto: !immediate }); }, immediate ? 250 : 1500);
+  });
 
   function csResetPoll() {
     clearInterval(CS.pollT);

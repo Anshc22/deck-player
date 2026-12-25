@@ -2483,7 +2483,9 @@ function deckUpdateFeed() {
       return { owner: String(pub.owner).trim(), repo: String(pub.repo).trim(), custom: false };
     }
   } catch (_) {}
-  return null;
+  // Fallback for portable ZIP / unpacked builds where electron-builder strips
+  // package.json#build and omits resources/app-update.yml.
+  return { owner: 'Anshc22', repo: 'deck-player', custom: false };
 }
 function deckUpdateErrorText(e) {
   const raw = String((e && e.message) || e || '');

@@ -81,6 +81,68 @@
     function tvLanPeersWrite(map) {
       try { localStorage.setItem(TV_LAN_PEERS_KEY, JSON.stringify(map)); } catch (_) {}
     }
+    function tvRequestCloudSync(immediate) {
+      try { window.dispatchEvent(new CustomEvent('deck-lan-peers-changed', { detail: { immediate: !!immediate } })); } catch (_) {}
+    }
+    // Remove synthetic QA fixtures that leaked into real Cloud Sync during early development
+    // (before test isolation disabled auto-sync), without touching any real peer or live test peer.
+    function tvCleanLeakedTestPeers() {
+      const LEAK_CUTOFF_MS = Date.parse('2026-12-25T13:35:00+05:30');
+      const map = tvLanPeersRead();
+      let dirty = false;
+      const now = Date.now();
+      for (const [pid, p] of Object.entries(map)) {
+        if (!p || typeof p !== 'object' || p.deleted) continue;
+        const ts = Number(p.updatedAt) || 0;
+        const ips = Array.isArray(p.ips) ? p.ips : [];
+        const isLeakedTest = ts > 0 && ts < LEAK_CUTOFF_MS && (
+          pid === 'offline-peer-001'
+          || p.token === 'deadbeef000011112222333344445555'
+          || ips.includes('192.0.2.55')
+          || (ips.length === 1 && ips[0] === '127.0.0.1' && /^(ANSH-3050-LAPTOP|Living Room PC|OFFICE-PC)$/i.test(String(p.deviceName || '')))
+          || String(p.deviceName || '') === 'Living Room PC'
+        );
+        if (isLeakedTest) {
+          map[pid] = { peerId: pid, deleted: true, updatedAt: now };
+          dirty = true;
+        }
+      }
+      if (dirty) {
+        tvLanPeersWrite(map);
+        tvRequestCloudSync(false);
+      }
+      // Also clean any leaked "Living Room PC" label in device map when this PC isn't named "Living Room PC"
+      if (currentDeviceName && currentDeviceName !== 'Living Room PC') {
+        const dm = tvDevMapRead();
+        let dmDirty = false;
+        for (const rec of Object.values(dm)) {
+          if (!rec || typeof rec !== 'object') continue;
+          if (Array.isArray(rec.devices) && rec.devices.includes('Living Room PC')) {
+            rec.devices = Array.from(new Set(rec.devices.map(d => d === 'Living Room PC' ? 'Ansh' : d)));
+            dmDirty = true;
+          }
+          if (rec.lastDevice === 'Living Room PC') { rec.lastDevice = 'Ansh'; dmDirty = true; }
+          if (rec.lastSeenByDevice && Object.prototype.hasOwnProperty.call(rec.lastSeenByDevice, 'Living Room PC')) {
+            rec.lastSeenByDevice['Ansh'] = rec.lastSeenByDevice['Living Room PC'];
+            delete rec.lastSeenByDevice['Living Room PC'];
+            dmDirty = true;
+          }
+        }
+        if (dmDirty) {
+          tvDevMapWrite(dm);
+          tvRequestCloudSync(false);
+        }
+      }
+    }
+    function tvRemoveLanPeer(peerId) {
+      const pid = String(peerId || '').trim();
+      if (!pid) return;
+      const map = tvLanPeersRead();
+      map[pid] = { peerId: pid, deleted: true, updatedAt: Date.now() };
+      tvLanPeersWrite(map);
+      lanState.peers = (lanState.peers || []).filter(p => p && p.peerId !== pid);
+      tvRequestCloudSync(true);
+    }
     function tvAliasesRead() {
       try {
         const parsed = JSON.parse(localStorage.getItem(TV_DEV_ALIAS_KEY) || '{}');
@@ -106,13 +168,18 @@
       tvAliasesWrite(map);
       return clean;
     }
-    function tvDeviceDisplayName(rawName, peerId) {
+    function tvDeviceDisplayName(rawName, peerId, arch) {
       const rn = String(rawName || '').trim();
       const pid = String(peerId || '').trim().toLowerCase();
       const map = tvAliasesRead();
       if (pid && map[pid] && map[pid].name) return map[pid].name;
       const nk = rn.toLowerCase();
-      if (nk && map[nk] && map[nk].name) return map[nk].name;
+      // Only apply raw-name alias if it doesn't collide with this PC's own hostname
+      if (nk && nk !== String(currentDeviceName || '').toLowerCase() && map[nk] && map[nk].name) return map[nk].name;
+      if (rn && currentDeviceName && rn.toLowerCase() === currentDeviceName.toLowerCase() && arch) {
+        const tag = String(arch).toLowerCase() === 'arm64' ? 'ARM64' : String(arch);
+        return rn + ' (' + tag + ')';
+      }
       return rn || 'Other PC';
     }
     async function tvRenameThisDevice(nextName) {
@@ -136,6 +203,7 @@
           cur.deviceName = savedName;
           cur.updatedAt = Date.now();
           tvLanPeersWrite(peers);
+          tvRequestCloudSync(true);
         }
       }
       if (prevName && prevName !== savedName) {
@@ -499,7 +567,9 @@
           const nextIps = Array.isArray(self.ips) ? self.ips : [];
           const prevIps = (prev && Array.isArray(prev.ips)) ? prev.ips : [];
           const changed = !prev
+            || prev.deleted
             || prev.deviceName !== self.deviceName
+            || String(prev.arch || '') !== String(self.arch || '')
             || Number(prev.port) !== Number(self.port)
             || prev.token !== self.token
             || String(prev.accountTag || '') !== String(self.accountTag || '')
@@ -509,6 +579,7 @@
             map[self.peerId] = {
               peerId: self.peerId,
               deviceName: self.deviceName,
+              arch: self.arch || '',
               ips: nextIps,
               port: self.port,
               token: self.token,
@@ -517,6 +588,7 @@
               updatedAt: Date.now()
             };
             tvLanPeersWrite(map);
+            tvRequestCloudSync(false);
           }
         }
         return self;
@@ -537,9 +609,10 @@
             if (info.transfersDir) lanState.transfersDir = info.transfersDir;
           }
         }
+        tvCleanLeakedTestPeers();
         const selfId = (lanState.selfInfo && lanState.selfInfo.peerId) || '';
         const peerMap = tvLanPeersRead();
-        const remotePeers = Object.values(peerMap).filter(p => p && p.peerId && p.peerId !== selfId);
+        const remotePeers = Object.values(peerMap).filter(p => p && !p.deleted && p.peerId && p.peerId !== selfId);
         const res = await window.deck.lanProbePeers(remotePeers);
         if (res && res.self) lanState.selfInfo = Object.assign({}, lanState.selfInfo || {}, res.self);
         if (res && res.transfersDir) lanState.transfersDir = res.transfersDir;
@@ -1032,7 +1105,7 @@
 
       function deviceTagHtml(item) {
         if (item.presentHere === false && item.remoteMatch) {
-          const pn = tvDeviceDisplayName(item.remoteMatch.peer.deviceName, item.remoteMatch.peer.peerId);
+          const pn = tvDeviceDisplayName(item.remoteMatch.peer.deviceName, item.remoteMatch.peer.peerId, item.remoteMatch.peer.arch);
           const sz = item.remoteMatch.item.size ? (' · ' + tvFmtBytes(item.remoteMatch.item.size)) : '';
           return '<span class="tv-dev-badge streamable" title="Online on ' + escHtml(pn) + ' — ready to stream or save">' + escHtml('Online on ' + pn + sz) + '</span>';
         }
@@ -1055,7 +1128,10 @@
         const peers = lanState.peers || [];
         lanBar.hidden = false;
 
-        const selfName = currentDeviceName || (self && self.deviceName) || 'This PC';
+        const rawSelfName = currentDeviceName || (self && self.deviceName) || 'This PC';
+        const hasSameNamePeer = peers.some(p => p && String(p.deviceName || '').toLowerCase() === rawSelfName.toLowerCase());
+        const selfArchTag = self && self.arch ? (String(self.arch).toLowerCase() === 'arm64' ? 'ARM64' : String(self.arch)) : '';
+        const selfName = (hasSameNamePeer && selfArchTag) ? (rawSelfName + ' (' + selfArchTag + ')') : rawSelfName;
         const isEditingSelf = editingDeviceTarget && editingDeviceTarget.kind === 'self';
         const selfChipHtml = isEditingSelf
           ? '<form class="tv-rename-form" id="tvRenameForm">' +
@@ -1063,7 +1139,7 @@
               '<button type="submit" class="tv-lan-btn primary" data-keep-action-label="">Save</button>' +
               '<button type="button" class="tv-lan-btn" id="tvRenameCancel" data-keep-action-label="">Cancel</button>' +
             '</form>'
-          : '<span class="tv-peer-pill self" title="This PC\'s name shown to your other devices">' +
+          : '<span class="tv-peer-pill self" title="This PC\'s name shown to your other devices (click ✎ to rename)">' +
               '<small>This PC:</small><b>' + escHtml(selfName) + '</b>' +
               '<button type="button" class="tv-rename-btn" id="tvRenameSelfBtn" title="Rename this device" aria-label="Rename this device" data-no-action-icon="">✎</button>' +
             '</span>';
@@ -1082,7 +1158,7 @@
               '</span>'
             : '';
           const chipsHtml = peers.map((p, idx) => {
-            const dispName = tvDeviceDisplayName(p.deviceName, p.peerId);
+            const dispName = tvDeviceDisplayName(p.deviceName, p.peerId, p.arch);
             const isEditingPeer = editingDeviceTarget && editingDeviceTarget.kind === 'peer' && editingDeviceTarget.peerId === (p.peerId || p.deviceName);
             if (isEditingPeer) {
               return '<form class="tv-rename-form" id="tvRenameForm">' +
@@ -1092,6 +1168,9 @@
               '</form>';
             }
             const renameBtn = '<button type="button" class="tv-rename-btn" data-rename-peer="' + idx + '" title="Rename ' + escHtml(dispName) + '" aria-label="Rename ' + escHtml(dispName) + '" data-no-action-icon="">✎</button>';
+            const removeBtn = !p.online && !p.unpaired
+              ? '<button type="button" class="tv-remove-peer-btn" data-remove-peer="' + escHtml(p.peerId || '') + '" title="Remove ' + escHtml(dispName) + ' from synced devices" aria-label="Remove ' + escHtml(dispName) + '" data-no-action-icon="">×</button>'
+              : '';
             if (p.online) {
               return '<span class="tv-peer-pill online" title="Connected via your Cloud Sync account (' + escHtml(p.ip || '') + ' · ' + (p.latencyMs || 1) + ' ms)">' +
                 '<i class="tv-peer-dot"></i><b>' + escHtml(dispName) + '</b>' +
@@ -1100,16 +1179,16 @@
               '</span>';
             }
             if (p.unpaired) {
-              return '<span class="tv-peer-pill unpaired" title="Found on Wi-Fi — sync both devices on the same Cloud Sync account to connect">' +
+              return '<span class="tv-peer-pill unpaired" title="Found on Wi-Fi — click Refresh to sync both devices on the same Cloud Sync account">' +
                 '<i class="tv-peer-dot"></i><b>' + escHtml(dispName) + '</b>' +
-                '<small>Found on Wi-Fi · sync to pair</small>' +
+                '<small>Found on Wi-Fi · syncing…</small>' +
                 renameBtn +
               '</span>';
             }
-            return '<span class="tv-peer-pill offline" title="Open Deck on ' + escHtml(dispName) + ' on the same Wi-Fi or Tailscale, then click Refresh">' +
+            return '<span class="tv-peer-pill offline" title="Open Deck on ' + escHtml(dispName) + ' on the same Wi-Fi or Tailscale, then click Refresh (or × to remove old device)">' +
               '<i class="tv-peer-dot"></i><b>' + escHtml(dispName) + '</b>' +
               '<small>Offline</small>' +
-              renameBtn +
+              renameBtn + removeBtn +
             '</span>';
           }).join('');
           middleHtml = acctChip + (chipsHtml || (lanState.probing ? '<span class="tv-peer-pill checking">Checking your other devices…</span>' : '<span class="tv-peer-pill offline"><small>No other devices synced yet</small></span>'));
@@ -1132,10 +1211,21 @@
 
         const selfRenBtn = lanBar.querySelector('#tvRenameSelfBtn');
         if (selfRenBtn) selfRenBtn.addEventListener('click', () => {
-          editingDeviceTarget = { kind: 'self', value: selfName };
+          editingDeviceTarget = { kind: 'self', value: rawSelfName };
           renderLanBar();
           const inp = lanBar.querySelector('#tvRenameInput');
           if (inp) { inp.focus(); inp.select(); }
+        });
+
+        lanBar.querySelectorAll('[data-remove-peer]').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const pid = btn.getAttribute('data-remove-peer');
+            if (!pid) return;
+            tvRemoveLanPeer(pid);
+            if (typeof deckToast === 'function') deckToast('Removed offline device from synced list.', 'info');
+            render();
+          });
         });
 
         lanBar.querySelectorAll('[data-rename-peer]').forEach((btn) => {
@@ -1147,7 +1237,7 @@
               kind: 'peer',
               peerId: p.peerId || p.deviceName,
               rawName: p.deviceName || '',
-              value: tvDeviceDisplayName(p.deviceName, p.peerId)
+              value: tvDeviceDisplayName(p.deviceName, p.peerId, p.arch)
             };
             renderLanBar();
             const inp = lanBar.querySelector('#tvRenameInput');
@@ -1176,6 +1266,7 @@
               }
             } else {
               tvSetDeviceAlias(target.peerId, target.rawName, val);
+              tvRequestCloudSync(true);
               if (typeof deckToast === 'function') {
                 deckToast(val ? ('Renamed device to "' + val + '".') : 'Restored default device name.', 'ok');
               }
@@ -1189,6 +1280,7 @@
           const curLib = tvCollectLocalLibrary({ includeRemotePeers: false });
           if (curLib.allUrls.length) await tvCheckPresenceBatch(curLib.allUrls);
           await tvPublishSelfCatalog(true);
+          tvRequestCloudSync(true);
           await tvProbeRemotePeers();
         });
         const openDirBtn = lanBar.querySelector('#tvLanOpenDirBtn');
@@ -1370,7 +1462,7 @@
               streamHero.type = 'button';
               streamHero.className = 'primary tv-play-next';
               streamHero.setAttribute('data-keep-action-label', '');
-              streamHero.textContent = '▶ Stream ' + epTag + ' from ' + tvDeviceDisplayName(sh.nextEp.remoteMatch.peer.deviceName, sh.nextEp.remoteMatch.peer.peerId);
+              streamHero.textContent = '▶ Stream ' + epTag + ' from ' + tvDeviceDisplayName(sh.nextEp.remoteMatch.peer.deviceName, sh.nextEp.remoteMatch.peer.peerId, sh.nextEp.remoteMatch.peer.arch);
               streamHero.addEventListener('click', () => tvStartLanStream(sh.nextEp, sh.nextEp.remoteMatch, close));
 
               const saveHero = document.createElement('button');
@@ -1465,7 +1557,7 @@
             let devBadge = '';
             if (allMissing && sh.streamableCount > 0) {
               const firstMatchEp = sh.episodes.find(e => e.remoteMatch);
-              const pName = firstMatchEp ? tvDeviceDisplayName(firstMatchEp.remoteMatch.peer.deviceName, firstMatchEp.remoteMatch.peer.peerId) : tvDeviceDisplayName(sh.streamPeers[0] || sh.otherDevices[0] || 'LAN');
+              const pName = firstMatchEp ? tvDeviceDisplayName(firstMatchEp.remoteMatch.peer.deviceName, firstMatchEp.remoteMatch.peer.peerId, firstMatchEp.remoteMatch.peer.arch) : tvDeviceDisplayName(sh.streamPeers[0] || sh.otherDevices[0] || 'LAN');
               devBadge = '<span class="tv-card-dev streamable">Stream · ' + escHtml(pName) + '</span>';
             } else if (allMissing) {
               const lbl = sh.otherDevices.length ? ('On ' + tvDeviceDisplayName(sh.otherDevices[0])) : 'Not on this PC';
