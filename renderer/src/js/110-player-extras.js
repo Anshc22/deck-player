@@ -24,7 +24,10 @@
       document.body.classList.add('px-cursor-idle');
     }, 2000);
   }
-  function pxWake() { document.body.classList.remove('px-cursor-idle'); if (pxFsVideo()) pxIdleArm(); }
+  function pxWake() {
+    if (document.body.classList.contains('px-cursor-idle')) document.body.classList.remove('px-cursor-idle');
+    if ((document.fullscreenElement || document.body.classList.contains('winfs')) && pxFsVideo()) pxIdleArm();
+  }
   document.addEventListener('mousemove', (e) => {
     if (e.screenX === PX.x && e.screenY === PX.y) return;   // not a real move
     PX.x = e.screenX; PX.y = e.screenY;
@@ -32,7 +35,7 @@
   }, true);
   document.addEventListener('mousedown', pxWake, true);
   document.addEventListener('fullscreenchange', () => {
-    if (pxFsVideo()) pxIdleArm(); else { clearTimeout(PX.idleT); document.body.classList.remove('px-cursor-idle'); }
+    if (pxFsVideo()) pxIdleArm(); else { clearTimeout(PX.idleT); if (document.body.classList.contains('px-cursor-idle')) document.body.classList.remove('px-cursor-idle'); }
   });
   try {
     if (window.deck && typeof window.deck.onWinFs === 'function') {
@@ -43,7 +46,7 @@
           setTimeout(() => { if (pxFsVideo()) pxIdleArm(); }, 0);
         } else {
           clearTimeout(PX.idleT);
-          document.body.classList.remove('px-cursor-idle');
+          if (document.body.classList.contains('px-cursor-idle')) document.body.classList.remove('px-cursor-idle');
         }
       });
     }

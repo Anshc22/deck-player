@@ -80,7 +80,7 @@
       const moreEl = document.getElementById('moreMenu');
       const more = !!(moreEl && moreEl.classList.contains('open'));
       if (more !== mxMoreOn) { mxMoreOn = more; document.body.classList.toggle('dk-more-open', more); }
-      const modal = !!document.querySelector('.modal-backdrop.open');
+      const modal = !!document.querySelector('.modal-backdrop.open, #vodBrowser.open, #tvLibraryModal.open, #settingsModal.open');
       if (modal !== mxModalOn) { mxModalOn = modal; document.body.classList.toggle('dk-modal-open', modal); }
       const overlay = more || modal || !!document.querySelector('.palette-backdrop.open, .more-menu.open');
       if (overlay !== mxOverlayOn) { mxOverlayOn = overlay; document.body.classList.toggle('dk-overlay-open', overlay); }

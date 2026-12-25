@@ -664,7 +664,8 @@
   function homeSyncSingleEmpty() {
     try {
       const n = typeof layoutCount === 'number' ? layoutCount : 1;
-      document.body.classList.toggle('dk-single-empty', n === 1 && !(Array.isArray(slots) && slots[0]));
+      const want = n === 1 && !(Array.isArray(slots) && slots[0]);
+      if (document.body.classList.contains('dk-single-empty') !== want) document.body.classList.toggle('dk-single-empty', want);
     } catch (_) {}
   }
   function homePaint() {

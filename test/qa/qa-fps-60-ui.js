@@ -309,11 +309,31 @@ async function measureScenario(win, name, durationMs, actionFn, targetFps) {
     await win.keyboard.press('Escape');
     await win.waitForTimeout(250);
 
-    // 7. VOD Browser smooth scroll
+    // 7. VOD Browser smooth scroll + hover sweep over real .vb-content container
     await win.evaluate(() => { document.getElementById('vodBrowserBtn')?.click(); });
-    await win.waitForTimeout(550);
+    await win.waitForTimeout(900);
+    const vodGuards = await win.evaluate(() => {
+      let badBodyHas = 0;
+      for (const sheet of Array.from(document.styleSheets)) {
+        try {
+          for (const rule of Array.from(sheet.cssRules)) {
+            const sel = rule.selectorText || '';
+            if (/(^|[\s,>+~])body:has\(/i.test(sel)) badBodyHas++;
+          }
+        } catch (_) {}
+      }
+      return { badBodyHas, dkModalOpen: document.body.classList.contains('dk-modal-open') };
+    });
+    if (vodGuards.badBodyHas !== 0 || !vodGuards.dkModalOpen) {
+      throw new Error('VOD modal perf guard failed: ' + JSON.stringify(vodGuards));
+    }
     results.push(await measureScenario(win, '7.vod-browser-scroll', 1800, async () => {
-      await smoothScroll('#vodBrowser .vod-grid-wrap, #vodBrowser .vb-body', 900, 1600);
+      await win.mouse.move(700, 460);
+      for (let i = 0; i < 16; i++) {
+        await win.mouse.wheel(0, i < 8 ? 160 : -160);
+        await win.mouse.move(500 + (i % 4) * 220, 380 + ((i >> 2) % 2) * 200);
+        await win.waitForTimeout(95);
+      }
     }, targetFps));
     await win.keyboard.press('Escape');
     await win.waitForTimeout(250);

@@ -1,7 +1,7 @@
   /* Manual-only Media Queue floating popup window (pop-out capable like Chapters).
      Stays below fullscreen modals (.modal-backdrop / #vodBrowser / #tvLibraryModal / #settingsModal). */
   .pq-panel{position:fixed;inset:auto 14px 14px auto;z-index:340;padding:0;width:fit-content;height:fit-content;max-width:calc(100vw - 28px);pointer-events:none;background:transparent;display:none}
-  body:has(.modal-backdrop.open, #vodBrowser.open, #tvLibraryModal.open, #settingsModal.open) .pq-panel{visibility:hidden;pointer-events:none}
+  body.dk-modal-open .pq-panel{visibility:hidden;pointer-events:none}
   .pq-panel.open{display:block}
   .pq-panel.pq-detached{visibility:hidden!important}
   .pq-panel>.pq-modal{pointer-events:auto;display:flex;flex-direction:column;gap:7px;width:min(410px,calc(100vw - 28px));height:min(440px,calc(100dvh - 70px));max-height:calc(100dvh - 70px);padding:11px;margin:0;box-sizing:border-box;background:var(--bg-raised);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 40px #0006;overflow:hidden}

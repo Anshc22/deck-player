@@ -25,8 +25,8 @@
   #library { contain: layout style; }
   #libraryBody .reel { content-visibility: auto; contain-intrinsic-size: auto 220px; }
   #settingsModal .modal, #fxModal .modal, #vodBrowser .modal, #tvLibraryModal .modal { contain: layout style; }
-  #queueList .queue-item, #vodBrowser .vb-card, #tvLibraryModal .tvl-card { contain: layout style; }
-  #vodBrowser .vb-card { content-visibility: auto; contain-intrinsic-size: auto 240px; }
+  #queueList .queue-item, #tvLibraryModal .tvl-card { contain: layout style; }
+  #vodBrowser .vb-card { contain: layout style paint; }
   #tvLibraryModal .tv-show-card { content-visibility: auto; contain-intrinsic-size: auto 290px; }
   #histStatsScroll { contain: strict; }
   #histStatsScroll .hist-channel,

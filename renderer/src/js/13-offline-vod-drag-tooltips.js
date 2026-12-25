@@ -720,7 +720,7 @@
       clearTimeout(resizerHideT);
       tipEl._resizerTipSource=target;
       tipEl.textContent = text;
-      tipEl.classList.add('show');
+      if (!tipEl.classList.contains('show')) tipEl.classList.add('show');
       const maxW = Math.max(140, window.innerWidth - 24);
       tipEl.style.maxWidth = Math.min(320, maxW) + 'px';
       const tw = tipEl.offsetWidth;
@@ -959,17 +959,20 @@
       // Pointer is on the bubble's own rows: freeze position or the card
       // slides out from under the click (images arriving resize it).
       try { if (!force && (tipMenuHeld()||tipEl.matches(':hover'))) return; } catch (e) { if (typeof deckWarn === 'function') deckWarn('13-offline-vod-drag-tooltips:752', e); }
-      tipEl.classList.add('show');
+      if (!tipEl.classList.contains('show')) tipEl.classList.add('show');
       // Clamp the box to the window BEFORE measuring, so the maths below can
       // never push it off-screen (long URLs used to widen it past the edge).
       const maxW = Math.max(140, window.innerWidth - 24);
       const size = tipPreference('deck_tooltip_size', 'normal');
-      tipEl.style.maxWidth = Math.min(size === 'large' ? 460 : size === 'compact' ? 280 : tipEl.classList.contains('media-tip') ? 300 : 360, maxW) + 'px';
+      let wantMaxW = Math.min(size === 'large' ? 460 : size === 'compact' ? 280 : tipEl.classList.contains('media-tip') ? 300 : 360, maxW);
       // A narrow drawer leaves less room than the normal preview width.
       // Use the available side space so another group remains reachable.
       const rail=cur.closest?.('#queuePanel, #relatedPanel');
-      if(rail){const bounds=rail.getBoundingClientRect(),side=Math.max(innerWidth-bounds.right-18,bounds.left-18);if(side>=200)tipEl.style.maxWidth=Math.min(parseFloat(tipEl.style.maxWidth),side)+'px';}
-      tipEl.style.maxHeight = Math.max(90, window.innerHeight - 24) + 'px';
+      if(rail){const bounds=rail.getBoundingClientRect(),side=Math.max(innerWidth-bounds.right-18,bounds.left-18);if(side>=200)wantMaxW=Math.min(wantMaxW,side);}
+      const wantMaxWStr = wantMaxW + 'px';
+      if (tipEl.style.maxWidth !== wantMaxWStr) tipEl.style.maxWidth = wantMaxWStr;
+      const wantMaxHStr = Math.max(90, window.innerHeight - 24) + 'px';
+      if (tipEl.style.maxHeight !== wantMaxHStr) tipEl.style.maxHeight = wantMaxHStr;
       const r = cur.getBoundingClientRect();
       const below = cur.getAttribute('data-tip-pos') === 'below';
       const th = tipEl.offsetHeight;
@@ -1203,7 +1206,7 @@
         tx.textContent = text;
         tipEl.appendChild(tx);
       }
-      tipEl.classList.add('show');
+      if (!tipEl.classList.contains('show')) tipEl.classList.add('show');
       clearTextDescription();
       if(!img&&lines.length<2&&!foot)describeTextTip(el);
       decorateTip(el);
@@ -1301,7 +1304,9 @@
         return;
       }
       // Entering the bubble itself (its rows) cancels a pending hide.
-      try { if (e.target && e.target.closest && e.target.closest('#deckFloatTip, #deckThumbWatchBtn')) { clearTimeout(hideT); return; } } catch (err) { if (typeof deckWarn === 'function') deckWarn('13-offline-vod-drag-tooltips:937', err); }      const t = e.target && e.target.closest ? e.target.closest('[data-tip], [data-tip-img], [data-tip-url]') : null;
+      try { if (e.target && e.target.closest && e.target.closest('#deckFloatTip, #deckThumbWatchBtn')) { clearTimeout(hideT); return; } } catch (err) { if (typeof deckWarn === 'function') deckWarn('13-offline-vod-drag-tooltips:937', err); }
+      if (typeof window.__deckLastScrollAt === 'number' && Date.now() - window.__deckLastScrollAt < 220) return;
+      const t = e.target && e.target.closest ? e.target.closest('[data-tip], [data-tip-img], [data-tip-url]') : null;
       if (!t || t.id === 'resizer' || t.id === 'vResizer') return;
       // A group header is one hover target. Its title and badges carry their own
       // tip attributes, and resolving those paints a channel card instead of the
@@ -1369,7 +1374,6 @@
       lastXY = [e.clientX, e.clientY];
       const head=e.target.closest?.('.lg-head[data-tip]');
       if(head&&head!==cur&&!tipEl.contains(head))show(head);
-      else if(cur)place();
     }, { passive: true });
     document.addEventListener('mouseleave', () => {
       lastXY = null;
@@ -1416,6 +1420,7 @@
       if (!cur) return;
       const t = e.target;
       if (t === document || t === document.documentElement || t === document.body || (t && t.contains && t.contains(cur))) {
+        if (!pinned && !cur.contains(document.activeElement) && !tipEl.contains(document.activeElement) && typeof window.__deckLastScrollAt === 'number' && Date.now() - window.__deckLastScrollAt < 300) { hide(); return; }
         // Scroll-into-view and scroll anchoring can fire just after hover.
         // Keep the card when the pointer still owns it; dismiss it once the
         // source actually scrolls away from the pointer.

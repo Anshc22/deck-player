@@ -62,8 +62,7 @@
   /* ——— Toasts stay solid, bottom-right, and lifted above modal footers & Now Playing bar ——— */
   #deckToasts .deck-toast { background: var(--bg-raised) !important; }
   #deckToasts.ghost .deck-toast.in { opacity: .92; }
-  body.dk-modal-open #deckToasts,
-  body:has(.modal-backdrop.open, #settingsModal.open) #deckToasts { right: 16px !important; left: auto !important; bottom: 80px !important; }
+  body.dk-modal-open #deckToasts { right: 16px !important; left: auto !important; bottom: 80px !important; }
 
   /* ——— Quality badge follows video chrome visibility (hides on cursor idle) ——— */
   .screen-frame:is(.chrome-visible, .fs-pinned) > .slot-codec { opacity: 1; }

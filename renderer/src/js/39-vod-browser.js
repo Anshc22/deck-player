@@ -1720,7 +1720,14 @@
   let vbPaintTimer=0;
   function vbRenderSoon(){
     if(vbPaintTimer||!deckVB.el?.classList.contains('open'))return;
-    vbPaintTimer=setTimeout(()=>{vbPaintTimer=0;vbRender();},120);
+    const sinceScroll = typeof window.__deckLastScrollAt === 'number' ? (Date.now() - window.__deckLastScrollAt) : 9999;
+    const delay = sinceScroll < 350 ? Math.max(220, 380 - sinceScroll) : 220;
+    vbPaintTimer=setTimeout(()=>{
+      vbPaintTimer=0;
+      const s2 = typeof window.__deckLastScrollAt === 'number' ? (Date.now() - window.__deckLastScrollAt) : 9999;
+      if (s2 < 300 && deckVB.el?.querySelector('.vb-grid')?.childElementCount) { vbRenderSoon(); return; }
+      vbRender();
+    }, delay);
   }
   function vbRender() {
     clearTimeout(vbPaintTimer);vbPaintTimer=0;

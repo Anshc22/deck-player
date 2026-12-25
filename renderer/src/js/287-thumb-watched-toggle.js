@@ -270,6 +270,7 @@
 
     document.addEventListener('pointerover', (e) => {
       if (e.target && e.target.closest && e.target.closest('#deckThumbWatchBtn')) { clearTimeout(hideT); return; }
+      if (typeof window.__deckLastScrollAt === 'number' && Date.now() - window.__deckLastScrollAt < 180) return;
       const info = resolveTarget(e.target);
       if (info) showFor(info);
       else if (curThumb && (!e.target || !curThumb.contains(e.target))) scheduleHide();
@@ -311,9 +312,11 @@
     window.addEventListener('scroll', () => {
       if (btn.classList.contains('show')) {
         if (!curThumb || !curThumb.isConnected) hideNow();
-        else {
+        else if (btn.dataset.inTip !== '1' && typeof window.__deckLastScrollAt === 'number' && Date.now() - window.__deckLastScrollAt < 250) {
+          hideNow();
+        } else {
           btn.dataset.inTip = curThumb.closest('#deckFloatTip') ? '1' : '0';
-          positionFor(curThumb, curThumb.closest(HOST_SEL));
+          startTrack();
         }
       }
     }, true);
