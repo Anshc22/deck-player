@@ -33,7 +33,6 @@ renderer/src/.last-build.sha256
 
 # Previous release kept for rollback outside dist/
 .rollback/
-.github/
 
 # Local-only agent instructions & dev changelog
 AGENTS.md

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Cleartext HTTP is required for private LAN/Tailscale peers (http://192.168.x.x:port, http://100.x.x.x:port).
+         App code strictly enforces HTTPS for Supabase and private-IP allowlisting for LAN peers. -->
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">supabase.co</domain>
+    </domain-config>
+</network-security-config>

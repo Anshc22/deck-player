@@ -1,0 +1,588 @@
+package app.deck.player.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.deck.player.data.DeckRepository
+import app.deck.player.data.DeckUiState
+import app.deck.player.data.DownloadTaskState
+import app.deck.player.data.TvEpisodeItem
+import app.deck.player.data.TvShowGroup
+import app.deck.player.player.VideoPlayerActivity
+import app.deck.player.service.LanDownloadService
+import app.deck.player.ui.theme.DeckAccent
+import app.deck.player.ui.theme.DeckBorder
+import app.deck.player.ui.theme.DeckGreen
+import app.deck.player.ui.theme.DeckSurface
+import app.deck.player.ui.theme.DeckSurfaceHigh
+import app.deck.player.ui.theme.DeckText
+import app.deck.player.ui.theme.DeckTextMuted
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import kotlinx.coroutines.launch
+
+@Composable
+fun TvLibraryScreen(
+    state: DeckUiState,
+    repository: DeckRepository
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var query by rememberSaveable { mutableStateOf("") }
+    var offlineOnly by rememberSaveable { mutableStateOf(false) }
+    var selectedShowKey by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val activeTransfers = remember(state.downloads) {
+        state.downloads.values.filter { it.status == "starting" || it.status == "downloading" }
+    }
+
+    val filteredShows = remember(state.shows, query, offlineOnly) {
+        val q = query.trim().lowercase()
+        state.shows.filter { s ->
+            (!offlineOnly || s.localCount > 0) &&
+                (q.isEmpty() || s.name.lowercase().contains(q) || s.episodes.any { it.title.lowercase().contains(q) })
+        }
+    }
+
+    val filteredMovies = remember(state.movies, query, offlineOnly) {
+        val q = query.trim().lowercase()
+        state.movies.filter { m ->
+            (!offlineOnly || m.localPath != null) &&
+                (q.isEmpty() || m.title.lowercase().contains(q) || m.fileName.lowercase().contains(q))
+        }
+    }
+
+    val showPairs = remember(filteredShows) { filteredShows.chunked(2) }
+    val selectedShow = remember(state.shows, selectedShowKey) {
+        state.shows.firstOrNull { it.key == selectedShowKey }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Header + Refresh
+        item(key = "tv_hdr", contentType = "header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("TV & PC Libraries", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = DeckText)
+                    val onlineCount = state.peers.count { it.online }
+                    Text(
+                        "$onlineCount PC online · ${state.shows.size} shows · ${state.movies.size} movies",
+                        fontSize = 12.sp,
+                        color = DeckTextMuted
+                    )
+                }
+                if (state.probingPeers) {
+                    CircularProgressIndicator(
+                        color = DeckAccent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(22.dp).padding(end = 4.dp)
+                    )
+                } else {
+                    IconButton(onClick = { scope.launch { repository.probeLanPeers() } }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh PCs", tint = DeckAccent)
+                    }
+                }
+            }
+        }
+
+        // Peer status chips
+        if (state.peers.isNotEmpty()) {
+            item(key = "peer_chips", contentType = "peers") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(state.peers, key = { it.peerId }, contentType = { "peer_chip" }) { peer ->
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (peer.online) DeckGreen.copy(alpha = 0.14f) else DeckSurface,
+                            modifier = Modifier.border(
+                                1.dp,
+                                if (peer.online) DeckGreen.copy(alpha = 0.45f) else DeckBorder,
+                                RoundedCornerShape(20.dp)
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(if (peer.online) DeckGreen else DeckTextMuted)
+                                )
+                                Text(
+                                    if (peer.online) "${peer.displayName} (${peer.fileCount})" else "${peer.displayName} · Offline",
+                                    fontSize = 12.sp,
+                                    color = if (peer.online) DeckText else DeckTextMuted
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Active transfers banner
+        if (activeTransfers.isNotEmpty()) {
+            item(key = "active_xfer", contentType = "transfers") {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = DeckSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, DeckAccent.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Active Downloads (${activeTransfers.size})", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DeckAccent)
+                        activeTransfers.forEach { dl ->
+                            TransferRow(dl = dl, onCancel = { repository.downloadManager.cancel(dl.transferId) })
+                        }
+                    }
+                }
+            }
+        }
+
+        // Search & Offline filter
+        item(key = "search_bar", contentType = "search") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search shows or movies…", fontSize = 13.sp) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DeckAccent,
+                        unfocusedBorderColor = DeckBorder,
+                        focusedContainerColor = DeckSurface,
+                        unfocusedContainerColor = DeckSurface
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                FilterChip(
+                    selected = offlineOnly,
+                    onClick = { offlineOnly = !offlineOnly },
+                    label = { Text("Offline", fontSize = 12.sp) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = DeckAccent.copy(alpha = 0.2f),
+                        selectedLabelColor = DeckAccent
+                    )
+                )
+            }
+        }
+
+        // Empty state
+        if (filteredShows.isEmpty() && filteredMovies.isEmpty()) {
+            item(key = "empty_tv", contentType = "empty") {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = DeckSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, DeckBorder, RoundedCornerShape(16.dp))
+                ) {
+                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("No PC library files visible yet", fontWeight = FontWeight.SemiBold, color = DeckText)
+                        Text(
+                            "1. Link your Cloud Sync account in the Sync tab.\n2. Keep Deck open on your PC on the same Wi-Fi (or Tailscale).\n3. Tap Refresh above to discover your PCs and stream or save episodes.",
+                            fontSize = 13.sp,
+                            color = DeckTextMuted
+                        )
+                    }
+                }
+            }
+        }
+
+        // TV Shows 2-column grid (chunked rows inside LazyColumn for silky 120 FPS unified scrolling)
+        if (showPairs.isNotEmpty()) {
+            item(key = "shows_title", contentType = "section") {
+                Text("TV Shows (${filteredShows.size})", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DeckText)
+            }
+            items(showPairs, key = { pair -> pair.joinToString("|") { it.key } }, contentType = { "show_pair" }) { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ShowPosterCard(
+                        show = pair[0],
+                        modifier = Modifier.weight(1f),
+                        onClick = { selectedShowKey = pair[0].key }
+                    )
+                    if (pair.size > 1) {
+                        ShowPosterCard(
+                            show = pair[1],
+                            modifier = Modifier.weight(1f),
+                            onClick = { selectedShowKey = pair[1].key }
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        // Movies & Other files
+        if (filteredMovies.isNotEmpty()) {
+            item(key = "movies_title", contentType = "section") {
+                Text("Movies & Videos (${filteredMovies.size})", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DeckText)
+            }
+            items(filteredMovies, key = { "mov-${it.id}-${it.fileName}" }, contentType = { "episode_row" }) { mov ->
+                val dl = state.downloads.values.firstOrNull {
+                    it.fileId == mov.id && (it.status == "starting" || it.status == "downloading")
+                }
+                EpisodeRow(
+                    ep = mov,
+                    activeDownload = dl,
+                    onPlay = { VideoPlayerActivity.launchEpisode(context, mov, preferLocal = true) },
+                    onDownload = { LanDownloadService.startDownload(context, mov.id) },
+                    onCancelDownload = { dl?.let { repository.downloadManager.cancel(it.transferId) } },
+                    onDeleteOffline = { mov.localPath?.let { p -> scope.launch { repository.deleteDownload(p) } } },
+                    onToggleWatched = { repository.toggleWatched(mov.originUrl, mov.watched) }
+                )
+            }
+        }
+
+        item(key = "tv_bottom") { Spacer(Modifier.height(12.dp)) }
+    }
+
+    // Show detail modal sheet with seasons & episodes
+    if (selectedShow != null) {
+        var selectedSeason by remember(selectedShow.key) { mutableIntStateOf(selectedShow.seasons.firstOrNull() ?: 1) }
+        val seasonEps = remember(selectedShow.episodes, selectedSeason) {
+            selectedShow.episodes.filter { it.season == selectedSeason }
+        }
+        ModalBottomSheet(
+            onDismissRequest = { selectedShowKey = null },
+            containerColor = Color(0xFF10141C),
+            contentColor = DeckText
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                Text(selectedShow.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = DeckText)
+                val metaLine = buildString {
+                    append("${selectedShow.episodes.size} episodes")
+                    if (selectedShow.localCount > 0) append(" · ${selectedShow.localCount} offline")
+                    if (selectedShow.onlinePeerNames.isNotEmpty()) append(" · On ${selectedShow.onlinePeerNames.joinToString(", ")}")
+                }
+                Text(metaLine, fontSize = 12.sp, color = DeckTextMuted)
+                if (!selectedShow.summary.isNullOrBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(selectedShow.summary, fontSize = 12.sp, color = DeckTextMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.height(10.dp))
+                if (selectedShow.seasons.size > 1) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(selectedShow.seasons, key = { it }) { s ->
+                            FilterChip(
+                                selected = selectedSeason == s,
+                                onClick = { selectedSeason = s },
+                                label = { Text("Season $s", fontSize = 12.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = DeckAccent.copy(alpha = 0.22f),
+                                    selectedLabelColor = DeckAccent
+                                )
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().height(420.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    items(seasonEps, key = { it.id + it.fileName }, contentType = { "ep_sheet" }) { ep ->
+                        val dl = state.downloads.values.firstOrNull {
+                            it.fileId == ep.id && (it.status == "starting" || it.status == "downloading")
+                        }
+                        EpisodeRow(
+                            ep = ep,
+                            activeDownload = dl,
+                            onPlay = { VideoPlayerActivity.launchEpisode(context, ep, preferLocal = true) },
+                            onDownload = { LanDownloadService.startDownload(context, ep.id) },
+                            onCancelDownload = { dl?.let { repository.downloadManager.cancel(it.transferId) } },
+                            onDeleteOffline = { ep.localPath?.let { p -> scope.launch { repository.deleteDownload(p) } } },
+                            onToggleWatched = { repository.toggleWatched(ep.originUrl, ep.watched) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShowPosterCard(show: TvShowGroup, modifier: Modifier, onClick: () -> Unit) {
+    val context = LocalContext.current
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = DeckSurface,
+        modifier = modifier
+            .border(1.dp, DeckBorder, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 3f)
+                    .background(DeckSurfaceHigh),
+                contentAlignment = Alignment.Center
+            ) {
+                if (!show.posterUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context).data(show.posterUrl).size(360, 540).build(),
+                        contentDescription = show.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    val monogram = show.name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
+                    Text(monogram, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = DeckAccent.copy(alpha = 0.7f))
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC0B0D12))))
+                )
+
+                val badge = when {
+                    show.localCount > 0 -> "${show.localCount}/${show.episodes.size} offline"
+                    show.onlinePeerNames.isNotEmpty() -> "Stream · ${show.onlinePeerNames.first()}"
+                    else -> "${show.episodes.size} eps"
+                }
+                val badgeColor = if (show.onlinePeerNames.isNotEmpty()) DeckGreen else DeckAccent
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = badgeColor.copy(alpha = 0.22f),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(8.dp)
+                ) {
+                    Text(
+                        badge,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = badgeColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.padding(10.dp)) {
+                Text(show.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DeckText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${show.episodes.size} eps · ${show.watchedCount} watched",
+                    fontSize = 11.sp,
+                    color = DeckTextMuted
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeRow(
+    ep: TvEpisodeItem,
+    activeDownload: DownloadTaskState?,
+    onPlay: () -> Unit,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onDeleteOffline: () -> Unit,
+    onToggleWatched: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = DeckSurface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, DeckBorder, RoundedCornerShape(12.dp))
+            .clickable(onClick = onPlay)
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        buildString {
+                            if (ep.epTag.isNotBlank()) append(ep.epTag).append(" · ")
+                            append(ep.title)
+                        },
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = DeckText,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    val meta = buildString {
+                        if (ep.localPath != null) append("Offline")
+                        else if (!ep.peerName.isNullOrBlank()) append("Stream · ${ep.peerName}")
+                        if (ep.size > 0L) append(" · ").append(formatBytes(ep.size))
+                        if (ep.quality.isNotBlank()) append(" · ").append(ep.quality)
+                        if (ep.resumeSec > 10L) append(" · Resume ${formatShortTime(ep.resumeSec)}")
+                    }
+                    Text(meta, fontSize = 11.sp, color = if (ep.localPath != null) DeckAccent else DeckTextMuted)
+                }
+
+                IconButton(onClick = onToggleWatched) {
+                    Icon(
+                        Icons.Default.CheckCircle,
+                        contentDescription = "Toggle watched",
+                        tint = if (ep.watched) DeckGreen else DeckBorder,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                if (activeDownload != null) {
+                    IconButton(onClick = onCancelDownload) {
+                        Icon(Icons.Default.Close, contentDescription = "Cancel", tint = Color(0xFFEF4444))
+                    }
+                } else if (ep.localPath != null) {
+                    IconButton(onClick = onDeleteOffline) {
+                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete offline copy", tint = DeckTextMuted)
+                    }
+                } else if (ep.streamUrl != null) {
+                    IconButton(onClick = onDownload) {
+                        Icon(Icons.Default.Download, contentDescription = "Download to phone", tint = DeckAccent)
+                    }
+                }
+
+                IconButton(onClick = onPlay) {
+                    Icon(
+                        if (ep.localPath != null) Icons.Default.DownloadDone else Icons.Default.PlayArrow,
+                        contentDescription = "Play",
+                        tint = DeckGreen
+                    )
+                }
+            }
+
+            if (activeDownload != null) {
+                TransferRow(dl = activeDownload, onCancel = onCancelDownload)
+            } else if (ep.resumeSec > 10L && ep.durationSec > 0L) {
+                LinearProgressIndicator(
+                    progress = { (ep.resumeSec.toFloat() / ep.durationSec.toFloat()).coerceIn(0f, 1f) },
+                    color = DeckAccent,
+                    trackColor = DeckSurfaceHigh,
+                    modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransferRow(dl: DownloadTaskState, onCancel: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                dl.title,
+                fontSize = 12.sp,
+                color = DeckText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            val stats = listOf(
+                "${dl.pct}%",
+                LanDownloadService.formatSpeed(dl.speedBps),
+                LanDownloadService.formatEta(dl.etaSec)
+            ).filter { it.isNotBlank() }.joinToString(" · ")
+            Text(stats, fontSize = 11.sp, color = DeckAccent)
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                Icons.Default.Close,
+                contentDescription = "Cancel",
+                tint = DeckTextMuted,
+                modifier = Modifier.size(16.dp).clickable(onClick = onCancel)
+            )
+        }
+        LinearProgressIndicator(
+            progress = { (dl.pct / 100f).coerceIn(0f, 1f) },
+            color = DeckAccent,
+            trackColor = DeckSurfaceHigh,
+            modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
+        )
+    }
+}
+
+fun formatBytes(n: Long): String = when {
+    n < 1024L -> "$n B"
+    n < 1024L * 1024L -> "${n / 1024L} KB"
+    n < 1024L * 1024L * 1024L -> "%.1f MB".format(n / (1024.0 * 1024.0))
+    else -> "%.2f GB".format(n / (1024.0 * 1024.0 * 1024.0))
+}

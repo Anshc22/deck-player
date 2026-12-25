@@ -1,0 +1,79 @@
+name: Build Deck Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-apk.yml'
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Run JVM unit & Desktop interop tests
+        working-directory: android
+        run: gradle testDebugUnitTest --stacktrace
+
+      - name: Generate sideload signing keystore (when repo secret not set)
+        run: |
+          mkdir -p "$RUNNER_TEMP/keystore"
+          KS="$RUNNER_TEMP/keystore/deck-sideload.jks"
+          if [ -n "${{ secrets.DECK_ANDROID_KEYSTORE_B64 }}" ]; then
+            echo "${{ secrets.DECK_ANDROID_KEYSTORE_B64 }}" | base64 -d > "$KS"
+          else
+            keytool -genkeypair -v \
+              -keystore "$KS" \
+              -storepass "deckandroid" \
+              -keypass "deckandroid" \
+              -alias "deck" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Deck Android, OU=Deck, O=Deck, L=Local, S=Local, C=US"
+          fi
+          echo "DECK_ANDROID_KEYSTORE=$KS" >> "$GITHUB_ENV"
+
+      - name: Assemble R8-optimized Release APK (60-120+ FPS)
+        working-directory: android
+        env:
+          DECK_ANDROID_STORE_PASSWORD: ${{ secrets.DECK_ANDROID_STORE_PASSWORD || 'deckandroid' }}
+          DECK_ANDROID_KEY_ALIAS: ${{ secrets.DECK_ANDROID_KEY_ALIAS || 'deck' }}
+          DECK_ANDROID_KEY_PASSWORD: ${{ secrets.DECK_ANDROID_KEY_PASSWORD || 'deckandroid' }}
+        run: gradle assembleRelease --stacktrace
+
+      - name: Verify APK signature, metadata, and native FFmpeg libs
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK"
+          BUILD_TOOLS="$(ls -d "${ANDROID_HOME}/build-tools"/* | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK"
+          "$BUILD_TOOLS/aapt2" dump badging "$APK" | head -n 20
+          echo "--- Native libs inside APK ---"
+          unzip -l "$APK" | grep '\.so$' || true
+          mkdir -p android/release
+          cp "$APK" android/release/Deck-Android-v1.3.38.apk
+          sha256sum android/release/Deck-Android-v1.3.38.apk | tee android/release/SHA256SUMS.txt
+          ls -lh android/release/Deck-Android-v1.3.38.apk
+
+      - name: Upload Deck Android Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Deck-Android-Release-APK
+          path: |
+            android/release/Deck-Android-v1.3.38.apk
+            android/release/SHA256SUMS.txt
+          retention-days: 90
