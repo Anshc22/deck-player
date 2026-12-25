@@ -219,7 +219,11 @@
           if (nav) nav.click();
         }, 120);
       } else if (act === 'folder') {
-        document.getElementById('localFolderBtn')?.click() || document.getElementById('settingsBtn')?.click();
+        if (window.__deck25 && typeof window.__deck25.msAddFolder === 'function') {
+          window.__deck25.msAddFolder();
+        } else {
+          document.getElementById('fileInput')?.click();
+        }
       }
     }, true);
   }

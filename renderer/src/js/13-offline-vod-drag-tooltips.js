@@ -160,6 +160,7 @@
   // Dedicated tooltip helper
   function tip(el, text, pos) {
     if (!el || !text) return el;
+    if (el.hasAttribute('data-no-tooltip') || (el.closest && el.closest('#favChips'))) return el;
     if (el.getAttribute('data-tip') !== text) el.setAttribute('data-tip', text);
     if (pos && el.getAttribute('data-tip-pos') !== pos) el.setAttribute('data-tip-pos', pos);
     return el;
@@ -1322,6 +1323,7 @@
       try {
         // The first listener owns media cards and their nested labels. A
         // different native-title control must still be able to take over.
+        if (typeof window.__deckLastScrollAt === 'number' && Date.now() - window.__deckLastScrollAt < 220) return;
         if (tipEl.contains(e.target)) return;
         if (e.target && e.target.closest && e.target.closest('#deckThumbWatchBtn') && (e.target.closest('#deckThumbWatchBtn[data-in-tip="1"]') || isInteractiveCard())) return;
         const action=e.target.closest?.('button,input,select,textarea,a,[role="button"],[role="tab"]');

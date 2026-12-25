@@ -18,7 +18,12 @@
       if (s) {
         const em = effectiveMuted(i);
         btn.classList.toggle('muted', em);
-        btn.textContent = em ? '🔇' : '🔊';
+        btn.setAttribute('data-no-action-icon', '');
+        const icoKey = em ? 'volumeMute' : 'volume';
+        if (btn.dataset.muteIco !== icoKey) {
+          btn.dataset.muteIco = icoKey;
+          btn.innerHTML = typeof deckIcon === 'function' ? deckIcon(icoKey) : (em ? '🔇' : '🔊');
+        }
         const scT = (base, id) => typeof deckShortcutTitle === 'function' ? deckShortcutTitle(base, id) : base;
         btn.title = em ? (s.muted ? scT('Unmute', 'mute-slot') : 'Audible via Solo only — click to mute fully') : scT('Mute', 'mute-slot');
       }
@@ -74,22 +79,27 @@
         if (s && s.cc) parts.push('CC');
         const title=parts.length?'Slot '+(i+1)+': '+parts.join(' · ')+' — click for settings':'Slot settings: quality, speed, captions, up-next';if(gear.title!==title)gear.title=title;
       }
-      // Visually group slot-bar icon clusters with subtle dividers:
-      // [Nav: ← →] | [Playback/Audio: mute/reload/solo] | [Tools: follow/stats/gear]
+      // Visually group slot-bar icon clusters with subtle dividers (reuse existing nodes to avoid DOM churn)
       if (i >= 0 && slots[i]) {
-        bar.querySelectorAll(':scope > .dk-sc-sep').forEach(el => el.remove());
-        const addSepBefore = (el) => {
-          if (!el || !el.previousElementSibling || el.previousElementSibling.classList.contains('dk-sc-sep')) return;
-          if (el.style.visibility === 'hidden' || el.hidden) return;
-          const sep = document.createElement('span');
-          sep.className = 'dk-sc-sep';
-          sep.setAttribute('aria-hidden', 'true');
-          bar.insertBefore(sep, el);
+        const ensureSepBefore = (key, el) => {
+          let sep = bar.querySelector(':scope > .dk-sc-sep[data-sep="' + key + '"]');
+          const show = !!(el && el.style.visibility !== 'hidden' && !el.hidden);
+          if (!show) { if (sep) sep.hidden = true; return; }
+          if (!sep) {
+            sep = document.createElement('span');
+            sep.className = 'dk-sc-sep';
+            sep.dataset.sep = key;
+            sep.setAttribute('aria-hidden', 'true');
+          }
+          sep.hidden = false;
+          if (sep.nextElementSibling !== el) bar.insertBefore(sep, el);
         };
-        const audioAnchor = bar.querySelector('.mute-btn, .slot-mute, .reload-btn, .solo-btn');
-        const toolsAnchor = bar.querySelector('.slot-follow-btn, .slot-stats-btn, .slot-settings-btn');
-        if (audioAnchor) addSepBefore(audioAnchor);
-        if (toolsAnchor && toolsAnchor !== audioAnchor) addSepBefore(toolsAnchor);
+        const audioAnchor = bar.querySelector('.mute-slot, .mute-btn, .slot-mute, .restart-slot, .solo-btn');
+        const toolsAnchor = bar.querySelector('.follow-slot-btn, .slot-follow-btn, .slot-stats-btn, .slot-settings-btn');
+        ensureSepBefore('audio', audioAnchor);
+        ensureSepBefore('tools', toolsAnchor && toolsAnchor !== audioAnchor ? toolsAnchor : null);
+      } else {
+        bar.querySelectorAll(':scope > .dk-sc-sep').forEach(el => { el.hidden = true; });
       }
     });
     // Ensure all chat header icon buttons carry hover tooltip text (#12).
@@ -402,6 +412,9 @@
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('04-audio-drag-chat-resize:339', e); }
   }
   function toggleTheater() {
+    if (!document.body.classList.contains('theater') && typeof DECK_SLOT_THEATER !== 'undefined' && DECK_SLOT_THEATER && DECK_SLOT_THEATER.slot >= 0 && typeof deckSetSlotTheater === 'function') {
+      deckSetSlotTheater(DECK_SLOT_THEATER.slot, false);
+    }
     const on = document.body.classList.toggle('theater');
     const tb = document.getElementById('theaterBtn');
     if (tb) tb.classList.toggle('active', on);

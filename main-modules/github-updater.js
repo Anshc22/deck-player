@@ -194,7 +194,8 @@ function createGithubUpdater(opts = {}) {
       const sumsAsset = assets.find(a => a && a.name === 'SHA256SUMS.txt' && a.browser_download_url);
       if (sumsAsset) {
         const sr = await fetchImpl(sumsAsset.browser_download_url, {
-          headers: { 'User-Agent': 'Deck-Updater/' + currentVersion }
+          headers: { 'User-Agent': 'Deck-Updater/' + currentVersion },
+          signal: AbortSignal.timeout(25000)
         });
         if (sr.ok) sumsMap = parseSha256Sums(await sr.text());
       }
@@ -288,10 +289,16 @@ function createGithubUpdater(opts = {}) {
       const partPath = destPath + '.part';
       try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch (_) {}
 
-      const res = await fetchImpl(info.downloadUrl, {
-        headers: { 'User-Agent': 'Deck-Updater/' + getCurrentVersion() },
-        signal: ctrl.signal
-      });
+      const headTimer = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 30000);
+      let res;
+      try {
+        res = await fetchImpl(info.downloadUrl, {
+          headers: { 'User-Agent': 'Deck-Updater/' + getCurrentVersion() },
+          signal: ctrl.signal
+        });
+      } finally {
+        clearTimeout(headTimer);
+      }
       if (!res.ok || !res.body) throw new Error(`Download failed (HTTP ${res.status})`);
 
       const total = Number(res.headers.get('content-length')) || info.size || 0;
@@ -311,7 +318,11 @@ function createGithubUpdater(opts = {}) {
           const { done, value } = await Promise.race([
             reader.read(),
             new Promise((_, reject) => {
-              readTimer = setTimeout(() => reject(new Error('Update download timed out')), 30000);
+              readTimer = setTimeout(() => {
+                try { ctrl.abort(); } catch (_) {}
+                try { reader.cancel().catch(() => {}); } catch (_) {}
+                reject(new Error('Update download timed out'));
+              }, 30000);
             })
           ]).finally(() => clearTimeout(readTimer));
           if (done) break;

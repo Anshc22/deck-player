@@ -7,7 +7,13 @@
     return -1;
   }
   function deck26ModalClose() {
-    try { const back = document.getElementById('fxModal'); if (back) back.classList.remove('open'); } catch (e) { if (typeof deckWarn === 'function') deckWarn('30-v26-clips-markers-screenshots:10', e); }
+    try {
+      const back = document.getElementById('fxModal');
+      if (back) back.classList.remove('open');
+      if (document.body.classList.contains('panelwin')) {
+        try { window.close(); } catch (_) {}
+      }
+    } catch (e) { if (typeof deckWarn === 'function') deckWarn('30-v26-clips-markers-screenshots:10', e); }
   }
   function deck26Modal(title, widthPx) {
     var back = document.getElementById('fxModal');
@@ -16,10 +22,10 @@
       back.className = 'modal-backdrop';
       back.id = 'fxModal';
       back.innerHTML = '<div class="modal"><h2 id="fxModalTitle"></h2><div id="fxModalBody"></div>' +
-        '<div class="actions"><button type="button" id="fxModalClose">Close</button></div></div>';
+        '<div class="actions"><button type="button" id="fxModalClose" data-keep-action-label="">Close</button></div></div>';
       document.body.appendChild(back);
-      back.addEventListener('click', function(e) { if (e.target === back) back.classList.remove('open'); });
-      back.querySelector('#fxModalClose').addEventListener('click', function() { back.classList.remove('open'); });
+      back.addEventListener('click', function(e) { if (e.target === back) deck26ModalClose(); });
+      back.querySelector('#fxModalClose').addEventListener('click', function() { deck26ModalClose(); });
     }
     back.classList.remove('history-stats-dialog','ai-usage-dialog');
     back.querySelector('.modal').setAttribute('aria-label', title);

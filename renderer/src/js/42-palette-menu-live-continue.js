@@ -58,13 +58,22 @@
       document.querySelectorAll('#settingsModal label[for]').forEach((lab) => {
         const f = document.getElementById(lab.getAttribute('for'));
         if (!f) return;
-        const txt = lab.textContent.replace(/\s+/g, ' ').trim().slice(0, 90);
+        // Extract primary label text without concatenating nested <small>/hint descriptions onto the title
+        const clone = lab.cloneNode(true);
+        clone.querySelectorAll('small, .hint, .set-hint').forEach(n => n.remove());
+        const txt = (clone.textContent || lab.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+        const hintEl = lab.querySelector('small, .hint, .set-hint');
+        const subTxt = hintEl ? hintEl.textContent.replace(/\s+/g, ' ').trim().slice(0, 90) : '';
         // A sub-field ("From", "to", "for at least") belongs to the row's
         // first label: one entry for the whole row, named after that.
         const row = lab.closest('.row');
         const lead = row && row.querySelector('label[for]');
         if (lead && lead !== lab) return;
-        if (txt) push('Settings: ' + txt, () => deckPalSettingsJump(f), 'gear', 'setting option preference');
+        if (txt) {
+          const idxBefore = paletteItems.length;
+          push('Settings: ' + txt, () => deckPalSettingsJump(f), 'gear', 'setting option preference ' + subTxt);
+          if (subTxt && paletteItems.length > idxBefore) paletteItems[paletteItems.length - 1].sub = subTxt;
+        }
       });
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('42-palette-menu-live-continue:67', e); }
     // Themes

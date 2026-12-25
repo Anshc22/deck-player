@@ -62,11 +62,12 @@
         if (hl) deckMaybeNotifyHighlight(m, i, hl);
         let body = '';
         try { body = deckLcRowHtml(m, i); } catch (e) { body = escHtml((m.user || '?') + ': ' + (m.text || '')); }
-        return '<div class="vc-row' + (hl ? ' vc-hl' : '') + '">' + body + '</div>';
+        return '<div class="vc-row' + (hl ? ' vc-hl' : '') + '" data-k="' + escHtml(i + '|' + String(m.id || '')) + '">' + body + '</div>';
       };
       // Append only the new messages: rebuilding the whole list every tick
-      // re-created every emote and badge image (visible flicker).
-      const rk = q + '|' + JSON.stringify(cf) + '|' + deckChatEmoteSig(i);
+      // re-created every emote and badge image (visible flicker). Include st.modRev
+      // so moderation deletes/bans trigger a clean patch instead of leaving stale rows.
+      const rk = q + '|' + JSON.stringify(cf) + '|' + deckChatEmoteSig(i) + '|' + (st.modRev || 0);
       const at = box._rk === rk && box._lastId ? vis.findIndex(m => m.id === box._lastId) : -1;
       if (at >= 0) {
         const fresh = vis.slice(at + 1);
@@ -367,14 +368,14 @@
     errorLine.textContent = e.title + ' is live — opened in slot ' + (target + 1) + '.';
     loadUrl(e.url, target);
   }
-  setInterval(() => {
-    if (!evEventsOn()) return;
+  deckEvery(1000, () => {
+    if (!evEventsOn() || (!EV.list.length && !document.getElementById('evModal'))) return;
     evPaintChip();
     evSlotCards();
     const now = Date.now();
     EV.list.forEach((e) => { if (e.start <= now + 1500) evStartCheck(e); });
     if (document.getElementById('evModal')) evPaintList();
-  }, 1000);
+  }, { when: () => !document.hidden && !deckAppHidden });
   function evRemovePin(ref, platform) {
     const st = evLoad();
     const n = st.pins.length;

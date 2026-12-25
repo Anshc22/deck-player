@@ -32,12 +32,12 @@
   .vb-browse-controls .vb-filters{margin:0}
   .ai-usage-dialog>.modal{height:min(950px,calc(100dvh - 28px));max-height:calc(100dvh - 28px);display:flex;flex-direction:column;overflow:hidden}
   .ai-usage-dialog #fxModalBody{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
-  .aiu-filters{flex-wrap:nowrap;align-items:end;overflow-x:auto;flex-shrink:0;padding:0 0 8px;margin:8px 0}
-  .aiu-filters label{flex:1 0 100px;min-width:100px}
+  .aiu-filters{flex-wrap:wrap;align-items:end;flex-shrink:0;padding:0 0 8px;margin:8px 0;gap:8px 10px}
+  .aiu-filters label{flex:1 1 138px;min-width:130px}
   .aiu-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;contain:paint}
   .aiu-actions,.aiu-status{flex-shrink:0}
-  .aiu-metrics{display:flex;overflow-x:auto;padding-bottom:6px}
-  .aiu-metric{flex:1 0 165px}
+  .aiu-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;overflow-x:visible;padding-bottom:2px}
+  .aiu-metric{min-width:0}
   .aiu-section th,.aiu-section td{white-space:nowrap;max-width:none;overflow-wrap:normal}
   .aiu-section details p{white-space:normal;max-width:420px}
   .aiu-cost small,.aiu-feature-name small{display:inline;margin-inline-start:8px}

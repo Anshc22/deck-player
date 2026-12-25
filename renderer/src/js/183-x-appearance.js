@@ -140,6 +140,7 @@
     document.querySelectorAll('[data-xf="theme"]').forEach(b => {
       b.classList.toggle('on', dark);
       b.setAttribute('aria-pressed', String(dark));
+      b.textContent = dark ? 'Dark' : 'Light';
       b.title = 'X appearance: ' + (xfTheme() === 'auto' ? 'Follow Deck (' + xfThemeResolved() + ')' : xfTheme()) + '. Click to switch to ' + (dark ? 'light' : 'dark') + ' mode.';
     });
     const select = document.getElementById('setXFeedTheme');

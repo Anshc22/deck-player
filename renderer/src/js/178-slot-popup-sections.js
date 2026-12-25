@@ -7,12 +7,12 @@
   // by an observer. Unknown labels keep their order in a final section.
   const SPS_SECTIONS = [
     { key: 'play', title: 'Playback', icon: 'play', labels: ['Quality', 'Speed', 'Default', 'Captions', 'Player', 'Up-next', 'Loop', 'A–B repeat', 'Sleep'] },
-    { key: 'audio', title: 'Audio', icon: 'volume', labels: ['Audio track', 'Dialogue', 'Duck to', 'Audio from', 'Audio out'] },
+    { key: 'audio', title: 'Audio', icon: 'volume', labels: ['Audio track', 'Dialogue', 'Duck to', 'Audio from', 'Audio out', 'Audio tools'] },
     { key: 'pic', title: 'Picture', icon: 'image', labels: ['Zoom', 'Pan', 'Rotate', 'Picture'] },
     { key: 'video', title: 'Video & channel', icon: 'film', labels: ['Extras'] },
     { key: 'slot', title: 'This slot', icon: 'layout', labels: ['Window', 'Swap', 'Move', 'Name', 'Color', 'Note', 'Tags'] }
   ];
-  const SPS_OTHER = { key: 'other', title: 'More', icon: 'more', labels: [] };
+  const SPS_OTHER = { key: 'other', title: 'More', icon: 'more', labels: ['Diagnostics', 'Engine'] };
   function spsLabel(row) {
     try { const f = row.firstElementChild; return f && f.tagName === 'SPAN' ? f.textContent.trim() : ''; } catch (e) { return ''; }
   }
@@ -69,8 +69,10 @@
       });
       pop.classList.add('sps-grouped');
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('178-slot-popup-sections:64', e); } finally {
-      // Observer callbacks for our own moves arrive after this; skip them.
-      Promise.resolve().then(() => { pop._spsBusy = false; });
+      // Drain only our own DOM moves synchronously so rows appended by later
+      // openSlotPopup wrappers in the same turn are still observed and grouped.
+      try { if (pop._spsObs) pop._spsObs.takeRecords(); } catch (_) {}
+      pop._spsBusy = false;
     }
   }
   function spsWatch(pop) {
@@ -93,7 +95,12 @@
       const r = __ospSps.apply(this, arguments);
       try {
         const pop = slotPopupEl;
-        if (pop && !pop.classList.contains('layout-popup')) { spsGroup(pop); spsWatch(pop); }
+        if (pop && !pop.classList.contains('layout-popup')) {
+          spsGroup(pop);
+          spsWatch(pop);
+          // Re-group once after outer openSlotPopup wrappers finish appending.
+          queueMicrotask(() => { if (pop.isConnected) spsGroup(pop); });
+        }
       } catch (e) { if (typeof deckWarn === 'function') deckWarn('178-slot-popup-sections:91', e); }
       return r;
     };

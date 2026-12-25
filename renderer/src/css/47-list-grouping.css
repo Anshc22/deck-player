@@ -12,7 +12,7 @@
   }
   .lg-head:hover { border-color: color-mix(in srgb, var(--focus) 55%, var(--line)); }
   .lg-head:focus-visible { outline: none; border-color: var(--focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 25%, transparent); }
-  .lg-head .lg-chev { display: inline-block; flex: 0 0 10px; width: 10px; font-size: var(--fs-10); color: var(--text-dim); transition: transform .12s; }
+  .lg-head .lg-chev { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 14px; width: 14px; font-size: var(--fs-10); color: var(--text-dim); transition: transform .12s; }
   .lg-head.lg-closed .lg-chev { transform: rotate(-90deg); }
   .lg-head .lg-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
   .lg-head > :is(.lg-count, .lg-badge, .lg-icon, .lg-av) { flex-shrink: 0; }

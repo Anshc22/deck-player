@@ -590,9 +590,20 @@
       '<section class="sub-sec"><div class="sub-sec-t">Subtitles</div><input type="search" id="subFilter" class="sub-filter" placeholder="Filter subtitle tracks…" aria-label="Filter subtitle tracks" autocomplete="off" spellcheck="false" hidden><div class="sub-tracks sub-unified" id="subList"></div>' +
         '<div class="sub-tools"><button type="button" id="subPick">' + ic('upload') + '<span>Add from file…</span></button><button type="button" id="subGenerate"'+(hasPath?'':' hidden')+'>Generate / rebuild subtitles…</button>' +
         '<span class="sub-tools-sp"></span>' +
-        '<span class="sub-ctl" title="Subtitle delay (G / H)">Delay <button type="button" data-sd="-0.1">−</button><b id="subDelayV">0.0 s</b><button type="button" data-sd="0.1">+</button></span>' +
         '<span class="sub-ctl" title="Subtitle size">Size <select id="subSize"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option><option value="xl">Huge</option></select></span>' +
         '<label class="sub-ctl"><input type="checkbox" id="subBg"> Background</label></div>' +
+        '<div class="sub-delay-row" id="subDelayRow">' +
+          '<span class="sub-delay-label">Subtitle delay</span>' +
+          '<div class="sub-delay-ctrls">' +
+            '<button type="button" data-sd="-0.5" data-no-action-icon="" title="Show subtitles 0.5 s earlier">−0.5s</button>' +
+            '<button type="button" data-sd="-0.1" data-no-action-icon="" title="Show subtitles 0.1 s earlier">−0.1s</button>' +
+            '<b id="subDelayV">0.0 s</b>' +
+            '<button type="button" data-sd="0.1" data-no-action-icon="" title="Show subtitles 0.1 s later">+0.1s</button>' +
+            '<button type="button" data-sd="0.5" data-no-action-icon="" title="Show subtitles 0.5 s later">+0.5s</button>' +
+            '<button type="button" id="subDelayReset" data-no-action-icon="" title="Reset subtitle delay to 0.0 s">Reset</button>' +
+          '</div>' +
+          '<span class="sub-delay-keys" id="subDelayKeys"></span>' +
+        '</div>' +
       '</section>' +
       '<section class="sub-sec"><div class="sub-sec-t">Download from OpenSubtitles</div>' +
         '<div class="sub-sec-hint">No subtitles in the file? Search online, then press Use on a result: it loads straight away.</div>' +
@@ -733,8 +744,18 @@
         : '<div class="sub-empty">' + (at.length ? 'One audio track' + (at[0].sub ? ': ' + subEsc(at[0].sub) : '') + '.' : 'Single audio track.') + '</div>';
       aud.querySelectorAll('.sub-track').forEach((b, j) => { b.querySelector('b').textContent = at[j].label; const em = b.querySelector('em'); if (em) em.textContent = at[j].sub; });
       try {
+        const curDelay = typeof plSubDelayGet === 'function' ? plSubDelayGet(v0) : 0;
         const dv = bd.querySelector('#subDelayV');
-        if (dv) dv.textContent = (typeof plSubDelayGet === 'function' ? (plSubDelayGet(v0) >= 0 ? '+' : '') + plSubDelayGet(v0).toFixed(1) : '0.0') + ' s';
+        if (dv) dv.textContent = (curDelay > 0 ? '+' : '') + curDelay.toFixed(2).replace(/0$/, '') + ' s';
+        const dr = bd.querySelector('#subDelayReset');
+        if (dr) dr.disabled = Math.abs(curDelay) < 0.001;
+        const dk = bd.querySelector('#subDelayKeys');
+        if (dk && typeof deckShortcutKey === 'function') {
+          const kDown = deckShortcutKey('local-sub-delay-down') || 'G';
+          const kUp = deckShortcutKey('local-sub-delay-up') || 'H';
+          const kReset = deckShortcutKey('local-sub-delay-reset') || 'Shift+G';
+          dk.textContent = kDown + ' / ' + kUp + ' (±50 ms) · ' + kReset + ' reset';
+        }
         const st = typeof plCfg === 'function' ? plCfg() : {};
         // The full appearance section replaces the quick Size control.
         const size = bd.querySelector('#subSize'), bg = bd.querySelector('#subBg');
@@ -782,6 +803,8 @@
       deckListKeys(bd.querySelector('#subResults'), { itemSel: '.sub-row', onPick: (row) => { const b = row.querySelector('.sub-dl'); if (b) b.click(); } });
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('68-subs-audio:472', e); }
     bd.querySelectorAll('[data-sd]').forEach(b => b.addEventListener('click', () => { try { plSubDelay(v0, +b.dataset.sd); } catch (e) { if (typeof deckWarn === 'function') deckWarn('68-subs-audio:473', e); } paint(); }));
+    const resetDelayBtn = bd.querySelector('#subDelayReset');
+    if (resetDelayBtn) resetDelayBtn.addEventListener('click', () => { try { if (typeof plSubDelayReset === 'function') plSubDelayReset(v0); else if (typeof plSubDelay === 'function') plSubDelay(v0, -plSubDelayGet(v0)); } catch (e) { if (typeof deckWarn === 'function') deckWarn('68-subs-audio:473r', e); } paint(); });
     bd.querySelector('#subSize').addEventListener('change', (e) => { try { plSubStyle({ subSize: e.target.value }); } catch (err) { if (typeof deckWarn === 'function') deckWarn('68-subs-audio:474', err); } });
     bd.querySelector('#subBg').addEventListener('change', (e) => { try { plSubStyle({ subBg: e.target.checked }); } catch (err) { if (typeof deckWarn === 'function') deckWarn('68-subs-audio:475', err); } });
     bd.querySelector('#subAud').addEventListener('click', (e) => {

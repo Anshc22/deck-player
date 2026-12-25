@@ -1,4 +1,11 @@
 /* One settings category per page; original controls retain their owners. */
+#settingsModal.settings-pages .set-shell > .modal { display: flex; flex-direction: column; }
+#settingsModal.settings-pages .set-shell > .modal > * { flex-shrink: 0; }
+#settingsModal.settings-pages .set-shell > .modal > .actions { margin-top: auto; flex-shrink: 0; position: sticky; bottom: 0; z-index: 6; background: var(--bg-panel, var(--bg)); padding: 12px 0 8px; border-top: 1px solid var(--line); }
+.cs-buckets { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.cs-bucket-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-inset); font-size: var(--fs-11); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.cs-bucket-chip b { color: var(--text); font-weight: 600; text-transform: capitalize; }
+.cs-bucket-chip small { color: var(--text-faint); }
 #settingsModal.settings-pages .modal > .set-page-hidden { display: none !important; }
 #settingsModal.settings-pages .settings-section { cursor: default; margin-top: 20px; font-size: var(--fs-18); letter-spacing: -.01em; border: 0; }
 #settingsModal.settings-pages .settings-section::before { display: none; }

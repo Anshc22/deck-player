@@ -643,16 +643,19 @@
   function hdrRender() {
     const bar = hdrBar();
     if (!bar) return;
+    if (document.querySelector('#vodBrowser.open, #tvLibraryModal.open, #settingsModal.open, #fxModal.open')) return;
     const ordered = hdrOrdered();
     const desiredKeys = [];
+    let missingMountable = false;
     for (let i = 0; i < ordered.length; i++) {
       const p = ordered[i];
       if (p.sep) { desiredKeys.push(p.k); continue; }
       const id = deckPinResolve(p);
-      if (id && bar.querySelector('[data-pin-for="' + CSS.escape(id) + '"]')) desiredKeys.push(hdrKey(p));
-      else { desiredKeys.length = 0; break; }
+      if (!id || !document.getElementById(id)) continue;
+      if (bar.querySelector('[data-pin-for="' + CSS.escape(id) + '"]')) desiredKeys.push(hdrKey(p));
+      else { missingMountable = true; break; }
     }
-    if (desiredKeys.length && bar.children.length === desiredKeys.length) {
+    if (!missingMountable && desiredKeys.length && bar.children.length === desiredKeys.length) {
       let sameOrder = true;
       for (let i = 0; i < desiredKeys.length; i++) {
         if (bar.children[i].dataset.pinKey !== desiredKeys[i]) { sameOrder = false; break; }

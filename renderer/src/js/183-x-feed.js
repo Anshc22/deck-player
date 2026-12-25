@@ -281,6 +281,7 @@
       '<button type="button" class="xf-btn" data-xf="following" title="Posts from accounts you follow, newest first">Following</button>' +
       '<button type="button" class="xf-btn" data-xf="foryou" title="X\'s recommended posts">For you</button>' +
       '<span class="xf-gap"></span>' +
+      '<button type="button" class="xf-btn xf-icon" data-xf="tools-toggle" aria-label="Toggle X search and navigation tools" aria-expanded="false" title="Search &amp; Go to">⌕</button>' +
       '<button type="button" class="xf-btn" data-xf="theme" aria-label="Dark mode for X" aria-pressed="false">Dark</button>' +
       '<button type="button" class="xf-btn xf-icon" data-xf="back" title="Back" aria-label="Back">‹</button>' +
       '<button type="button" class="xf-btn xf-icon" data-xf="forward" title="Forward" aria-label="Forward">›</button>' +

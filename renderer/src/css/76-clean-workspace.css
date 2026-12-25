@@ -21,8 +21,9 @@
   .library-head{position:sticky!important;top:0;z-index:6;background:var(--bg-raised);border-bottom:1px solid var(--ux-divider)}
   .ux-library-bar{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;position:sticky;top:var(--ux-library-head-height,44px);z-index:5;flex:0 0 auto;padding:7px 2px;background:var(--bg-raised);border-bottom:1px solid var(--ux-divider)}
   .ux-library-nav{display:flex;align-items:center;gap:4px;padding:0;overflow-x:auto;overscroll-behavior-x:contain;overscroll-behavior-y:auto;flex:1 1 350px;min-width:0;scrollbar-width:thin;background:var(--bg-raised)}
-  .ux-library-bar>.du-library-tools{padding:0;gap:8px;flex:0 1 auto}
+  .ux-library-bar>.du-library-tools{padding:0;gap:8px;flex:0 1 auto;max-width:100%;box-sizing:border-box}
   .ux-library-bar>.du-library-tools select{max-width:150px;min-height:28px}
+  #duLibraryGroupsToggle{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ux-library-nav>button{min-height:30px;white-space:nowrap;flex-shrink:0;background:transparent;border:1px solid transparent;border-radius:7px;padding:5px 11px;color:var(--text-dim);font-size:var(--fs-12)}
   .ux-library-nav>button[aria-selected=true]{background:color-mix(in srgb,var(--focus) 12%,var(--bg-raised));color:var(--focus-ink,var(--focus));border-color:color-mix(in srgb,var(--focus) 32%,var(--line));font-weight:600}
   #library.collapsed>.ux-library-bar,#library.collapsed>.ux-library-empty{display:none!important}

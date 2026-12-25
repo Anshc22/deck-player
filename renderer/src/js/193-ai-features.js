@@ -228,7 +228,7 @@
       if (titles.length) out += 'Titles they watched most: ' + titles.map(t => '“' + t + '”').join('; ') + '\n';
       out+='Time semantics: watch totals add simultaneous streams; they are not elapsed hours. Legacy and estimated time are uncertain.\n';
       out+='Viewing context: '+JSON.stringify({activeDays:m.activeDays,streamHours:Math.round(m.total/360000)/10,recordedElapsedHours:Math.round(m.wallMs/360000)/10,legacyHours:Math.round(m.legacyMs/360000)/10,estimatedHours:Math.round(m.estimatedMs/360000)/10,platforms:m.byPlat,contentTypes:m.byType,categories:m.categories})+'\n';
-      out+='Recent substantive recordings: '+JSON.stringify(deckAiContextRows(m.streams.slice().sort((a,b)=>(Number(b.last)||Date.parse(b.last)||0)-(Number(a.last)||Date.parse(a.last)||0)||b.ms-a.ms),12000))+'\n';
+      out+='Recent substantive recordings: '+JSON.stringify(deckAiContextRows(m.streams.slice().sort((a,b)=>(Number(b.last)||Date.parse(b.last)||0)-(Number(a.last)||Date.parse(a.last)||0)||b.ms-a.ms).slice(0,18),12000))+'\n';
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('193-ai-features:41', e); }
     try {
       const favs = (favorites || []).slice(0, 40).map(f => { try { return String(deckFriendlyLabel(f.url, f.label || f.url)).replace(/^(LIVE|YouTube|Twitch|Kick)\s*·\s*/i, ''); } catch (e) { return f.label || ''; } }).filter(Boolean);
@@ -344,6 +344,15 @@
       if (HOME.popular.map(x => x.url).join('|') !== before) { try { const box = document.querySelector('.dk-empty'); if (box) box._homeFit = null; } catch (e) { if (typeof deckWarn === 'function') deckWarn('193-ai-features:136', e); } }
     }
     const sig = homeAiSig(), now = Date.now();
+    if (typeof performance !== 'undefined' && performance.now() < 30000) {
+      if (!AIH._bootT) AIH._bootT = setTimeout(() => {
+        AIH._bootT = 0;
+        const go = () => { if (deckAiFeat('home')) homeAiApply(); };
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 5000 });
+        else go();
+      }, Math.max(2000, 30500 - performance.now()));
+      return;
+    }
     if (HOME.popular.length < 3 || AIH.busy || sig === AIH.sig || now - AIH.at < 15 * 60000 || now - AIH.failAt < 30 * 60000) return;
     AIH.busy = true; AIH.at = now;
     const list = HOME.popular.slice();

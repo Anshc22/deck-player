@@ -401,6 +401,7 @@ window.addEventListener('keydown', (e) => {
 // Slot volume scaling for HTML5 media inside website slots (ID 15).
 let deckGuestVol = 1;
 let deckVolObs = null;
+let deckVolTimer = 0;
 function applyGuestVolume() {
   try {
     const v = Math.max(0, Math.min(1, Number(deckGuestVol)));
@@ -409,14 +410,23 @@ function applyGuestVolume() {
     });
   } catch (_) {}
 }
+function scheduleGuestVolume() {
+  if (deckVolTimer) return;
+  deckVolTimer = setTimeout(() => { deckVolTimer = 0; applyGuestVolume(); }, 150);
+}
 ipcRenderer.on('deck-website-volume', (_event, p) => {
   const v = Number(p && p.volume);
   if (!Number.isFinite(v)) return;
   deckGuestVol = Math.max(0, Math.min(1, v));
   applyGuestVolume();
+  if (deckGuestVol >= 0.995) {
+    if (deckVolObs) { try { deckVolObs.disconnect(); } catch (_) {} deckVolObs = null; }
+    if (deckVolTimer) { clearTimeout(deckVolTimer); deckVolTimer = 0; }
+    return;
+  }
   if (!deckVolObs && document.documentElement) {
     try {
-      deckVolObs = new MutationObserver(() => applyGuestVolume());
+      deckVolObs = new MutationObserver(() => scheduleGuestVolume());
       deckVolObs.observe(document.documentElement, { childList: true, subtree: true });
     } catch (_) {}
   }

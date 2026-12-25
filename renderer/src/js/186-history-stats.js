@@ -39,7 +39,7 @@
   function hsMetric(label,value,note){const e=hsEl('div','hs-metric');e.append(hsEl('span','hs-metric-label',label),hsEl('strong','',value));if(note)e.append(hsEl('small','',note));return e;}
   function hsBar(label,ms,max,note){const r=hsEl('div','hs-stat-bar');r.append(hsEl('span','',label));const track=hsEl('span','hs-stat-track'),fill=hsEl('span','hs-stat-fill');fill.style.width=Math.max(0,Math.min(100,ms/(max||1)*100))+'%';track.append(fill);r.append(track,hsEl('strong','',hsTime(ms)));r.setAttribute('role','img');r.setAttribute('aria-label',label+': '+hsTime(ms)+(note?'. '+note:''));if(note)r.title=note;return r;}
   function hsSection(title,cls){const s=hsEl('section',cls||'');s.append(hsEl('h3','',title));return s;}
-  function hsPlayButton(url,label){return hsButton(label||'Play',()=>deckHistPlay(url),'hs-play');}
+  function hsPlayButton(url,label){const b=hsButton(label||'Play',()=>deckHistPlay(url),'hs-play');b.setAttribute('data-no-action-icon','');if(typeof deckIcon==='function')b.innerHTML=deckIcon('play')+'<span>'+escHtml(label||'Play')+'</span>';return b;}
   function hsChannelMedia(g){
     const media=hsEl('span','hb-media');
     if(g.ai){media.classList.add('hs-topic-media');media.innerHTML=hsTopicIconHtml(g.path||[g.name],[...g.streams.values()].map(s=>s.aiKey||s.key));return media;}
@@ -74,7 +74,7 @@
     function populate(){
     if(populated)return;populated=true;
     const detail=hsEl('div','hs-channel-detail');
-    const info=hsEl('div','hs-channel-info');info.append(hsEl('span','',deckDate(g.first)+' → '+deckDate(g.last)),hsEl('span','',hsTime(g.ms/g.days.size)+' stream time / active day'));
+    const info=hsEl('div','hs-channel-info');info.append(hsEl('span','',deckDate(g.first)+' → '+deckDate(g.last)),hsEl('span','',hsTime(g.ms/Math.max(1,g.days.size))+' stream time / active day'));
     if(g.plat==='local'&&g.folderPath){
       const firstStream=Array.from(g.streams.values()).sort((a,b)=>b.ms-a.ms)[0];
       info.append(hsButton('Open folder',()=>{try{window.deck&&window.deck.localReveal&&window.deck.localReveal(firstStream&&firstStream.url?firstStream.url:g.folderPath);}catch(e){ if (typeof deckWarn === 'function') deckWarn('186-history-stats:40', e); }},'hs-open'));}
@@ -219,6 +219,17 @@
     // focus from the calendar either.
     if(focusedDigest)requestAnimationFrame(()=>{const next=pane.querySelector('.hs-digest-group[data-digest="'+CSS.escape(focusedDigest)+'"] > summary');if(next&&(!document.activeElement||document.activeElement===document.body))next.focus({preventScroll:true});});
     if(focusedDay){pane.querySelector('.hc-day[data-day="'+focusedDay+'"]')?.focus({preventScroll:true});}
+    const activeDayChip=document.getElementById('hsActiveDayChip');
+    if(activeDayChip){
+      if(deckHistSel&&deckHistSel.length){
+        const label=deckHistSel.length===1?deckDate(deckHistSel[0]):(deckHistSel.length+' selected days');
+        activeDayChip.hidden=false;
+        const sp=activeDayChip.querySelector('span');
+        if(sp)sp.textContent='Day filter: '+label;
+      }else{
+        activeDayChip.hidden=true;
+      }
+    }
     const status=document.querySelector('#fxModal .hs-status');if(status)status.textContent=(model.ai?model.aiCategories+' categories'+(model.aiWaiting?' · sorting '+model.aiWaiting+' more…':''):model.groups.length+(model.groups.length===1?' channel group':' channel groups'))+' · '+hsTime(model.total)+' watched';
     HSTAT.keepOffset=false;pane._hsMetrics=null;hsScrollPaint();hsEnrich(model);hsReaderRestoreSoon(reading);
   }
@@ -237,9 +248,9 @@
     if(thumb._hsHeight!==th){thumb._hsHeight=th;thumb.style.height=th+'px';}
     const y=max?(height-th)*pane.scrollTop/max:0;
     if(thumb._hsY!==y){thumb._hsY=y;thumb.style.transform='translateY('+y+'px)';}
-    const arMax=String(Math.round(max)),arNow=String(Math.round(pane.scrollTop));
+    const arMax=String(Math.round(max)),arNowVal=Math.round(pane.scrollTop);
     if(rail._hsMax!==arMax){rail._hsMax=arMax;rail.setAttribute('aria-valuemax',arMax);}
-    if(rail._hsNow!==arNow){rail._hsNow=arNow;rail.setAttribute('aria-valuenow',arNow);}
+    if(force||rail._hsNowNum==null||Math.abs(arNowVal-rail._hsNowNum)>=80||arNowVal===0||arNowVal>=Math.round(max)){rail._hsNowNum=arNowVal;rail.setAttribute('aria-valuenow',String(arNowVal));}
     const disabled=!max?'true':'false';
     if(rail._hsDisabled!==disabled){rail._hsDisabled=disabled;rail.setAttribute('aria-disabled',disabled);rail.classList.toggle('no-scroll',!max);}
   }
@@ -254,7 +265,7 @@
     let paintFrame=0;
     pane.addEventListener('scroll',()=>{if(!paintFrame)paintFrame=requestAnimationFrame(()=>{paintFrame=0;if(pane.isConnected)hsScrollPaint();});},{passive:true});
     const ro=new ResizeObserver(()=>hsScrollPaint(true));ro.observe(pane);
-    const onClose=new MutationObserver(()=>{if(!document.getElementById('fxModal')?.classList.contains('open')||!pane.isConnected){ro.disconnect();onClose.disconnect();HSTAT.dragging=false;}});onClose.observe(document.getElementById('fxModal'),{attributes:true,childList:true,subtree:true});
+    const onClose=new MutationObserver(()=>{if(!document.getElementById('fxModal')?.classList.contains('open')||!pane.isConnected){ro.disconnect();onClose.disconnect();HSTAT.dragging=false;try{if(pane.isConnected&&!document.getElementById('fxModal')?.classList.contains('open')){pane.replaceChildren();pane._hsPaintKey='';}}catch(_){}}});onClose.observe(document.getElementById('fxModal'),{attributes:true,attributeFilter:['class']});
   }
   async function hsEnrich(model){
     if(HSTAT.resolving)return;
@@ -306,7 +317,7 @@
     finally{buttons.forEach(b=>b.disabled=false);}
   }
   let hsBackgroundPaint=0,hsReadingUntil=0;
-  document.addEventListener('scroll',()=>{hsReadingUntil=Date.now()+180;},true);
+  document.addEventListener('scroll',()=>{hsReadingUntil=Date.now()+800;},true);
   function hsRefreshSoon(){
     clearTimeout(hsBackgroundPaint);
     const paint=()=>{
@@ -320,16 +331,18 @@
     if(document.querySelector('#fxModal.history-stats-dialog.open .hist-stats')){hsRefresh();return;}
     const body=deck26Modal('History & stats',1100),back=document.getElementById('fxModal');back.classList.add('history-stats-dialog');deckVideoFactsWatch(back);back.querySelector('.modal').setAttribute('aria-label','History and viewing statistics');
     HSTAT.shown=40;HSTAT.dragging=false;HSTAT.aiDone.clear();HSTAT.aiNext=0;
-    body.innerHTML='<div class="hs-stats-controls"><label>Period<select id="histRange"><option value="all">All recorded time</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="custom">Custom dates</option></select></label><label>Count<select id="histAccounting"><option value="all">All playing</option><option value="active">Active slot (estimate)</option><option value="audible">Audible slots (estimate)</option></select></label><label>Platform<select id="histPlatform"><option value="all">All platforms</option></select></label><label class="hs-query">Search<input id="histStatsSearch" type="search" placeholder="Channel or stream title" autocomplete="off"></label><label>Sort<select id="histSort"><option value="viewed">Viewed date (newest)</option><option value="uploaded">Uploaded date (newest)</option><option value="time">Watch time</option><option value="streams">Stream count</option><option value="name">Channel name</option></select></label></div><div class="hs-date-range" hidden><label>From<input id="histFrom" type="date"></label><label>To<input id="histTo" type="date"></label><span class="hs-date-error" role="status"></span></div><div class="hs-scroll-shell"><div class="hist-stats" id="histStatsScroll" tabindex="0" role="region" aria-label="Viewing statistics"></div><div class="hs-scroll-rail" role="scrollbar" tabindex="0" aria-label="Scroll viewing statistics" aria-orientation="vertical" aria-controls="histStatsScroll" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><div class="hs-scroll-thumb"></div></div></div><div class="hs-stats-footer"><button type="button" class="danger hs-clear">Clear history…</button><span class="hs-status" role="status" aria-live="polite"></span><button type="button" class="hs-csv">Export CSV</button><button type="button" class="hs-json">Export JSON</button></div>';
+    body.innerHTML='<div class="hs-stats-controls"><label>Period<select id="histRange"><option value="all">All recorded time</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="custom">Custom dates</option></select></label><label>Count<select id="histAccounting"><option value="all">All playing</option><option value="active">Active slot (estimate)</option><option value="audible">Audible slots (estimate)</option></select></label><label>Platform<select id="histPlatform"><option value="all">All platforms</option></select></label><label class="hs-query">Search<input id="histStatsSearch" type="search" placeholder="Channel or stream title" autocomplete="off"></label><label>Sort<select id="histSort"><option value="viewed">Viewed date (newest)</option><option value="uploaded">Uploaded date (newest)</option><option value="time">Watch time</option><option value="streams">Stream count</option><option value="name">Channel name</option></select></label><span class="hs-day-chip" id="hsActiveDayChip" hidden><span></span><button type="button" id="hsClearDayBtn" title="Clear calendar day filter">Clear ×</button></span></div><div class="hs-date-range" hidden><label>From<input id="histFrom" type="date"></label><label>To<input id="histTo" type="date"></label><span class="hs-date-error" role="status"></span></div><div class="hs-scroll-shell"><div class="hist-stats" id="histStatsScroll" tabindex="0" role="region" aria-label="Viewing statistics"></div><div class="hs-scroll-rail" role="scrollbar" tabindex="0" aria-label="Scroll viewing statistics" aria-orientation="vertical" aria-controls="histStatsScroll" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><div class="hs-scroll-thumb"></div></div></div><div class="hs-stats-footer"><button type="button" class="danger hs-clear">Clear history…</button><span class="hs-status" role="status" aria-live="polite"></span><button type="button" class="hs-csv">Export CSV</button><button type="button" class="hs-json">Export JSON</button></div>';
     const $=s=>body.querySelector(s),platforms=Object.assign({},HS_PLAT);
     Object.values(deckHist.days||{}).forEach(d=>Object.keys(d.byPlat||{}).forEach(k=>{if(!Object.hasOwn(platforms,k))platforms[k]=k.charAt(0).toUpperCase()+k.slice(1);}));
     Object.entries(platforms).forEach(([k,n])=>{const o=document.createElement('option');o.value=k;o.textContent=n;$('#histPlatform').append(o);});
     $('#histAccounting').value=hsOptions().mode;$('#histAccounting').onchange=e=>{localStorage.setItem('deck_hist_accounting',e.target.value);changed();};
     $('#histRange').value=HSTAT.range;$('#histPlatform').value=HSTAT.plat;$('#histStatsSearch').value=HSTAT.q;$('#histSort').value=HSTAT.sort;$('#histFrom').value=HSTAT.from;$('#histTo').value=HSTAT.to;$('.hs-date-range').hidden=HSTAT.range!=='custom';
     const changed=()=>{hsReaderRevision++;hsReaderPending=null;HSTAT.shown=40;$('.hist-stats').scrollTop=0;hsRefresh();};
+    $('#hsClearDayBtn')?.addEventListener('click',()=>{deckHistSel=null;changed();});
     $('#histRange').addEventListener('change',e=>{HSTAT.range=e.target.value;deckHistSel=null;$('.hs-date-range').hidden=HSTAT.range!=='custom';changed();});
     $('#histPlatform').addEventListener('change',e=>{HSTAT.plat=e.target.value;changed();});$('#histSort').addEventListener('change',e=>{hsReaderRevision++;hsReaderPending=null;HSTAT.sort=e.target.value;localStorage.setItem('deck_hist_sort_v2',HSTAT.sort);HSTAT.keepOffset=true;hsRefresh();});
-    $('#histStatsSearch').addEventListener('input',e=>{HSTAT.q=e.target.value;changed();});
+    let hsSearchTimer=0;
+    $('#histStatsSearch').addEventListener('input',e=>{HSTAT.q=e.target.value;clearTimeout(hsSearchTimer);hsSearchTimer=setTimeout(changed,180);});
     const dates=()=>{const from=$('#histFrom').value,to=$('#histTo').value;if(from&&to&&from>to){$('.hs-date-error').textContent='The end date must be on or after the start date.';return;}$('.hs-date-error').textContent='';HSTAT.from=from;HSTAT.to=to;changed();};$('#histFrom').addEventListener('change',dates);$('#histTo').addEventListener('change',dates);
     $('.hs-clear').addEventListener('click',async()=>{if(await deckConfirm('Clear all watch history?','Calendar totals, per-stream watch time and viewing statistics will be deleted. This cannot be undone.','Clear history')){deckHist={days:{}};deckHistSel=null;HSTAT.expanded.clear();HST.players.clear();HST.sessions.clear();deckHistSave();changed();}});
     $('.hs-csv').addEventListener('click',()=>hsExport('csv'));$('.hs-json').addEventListener('click',()=>hsExport('json'));

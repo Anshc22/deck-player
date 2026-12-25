@@ -204,6 +204,7 @@ function create({ app, ipcMain, session, getMainWindow }) {
       win.webContents.setWindowOpenHandler(({ url }) => (isAuthUrl(url)
         ? { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 680, autoHideMenuBar: true, webPreferences: { partition: PARTITION, contextIsolation: true, nodeIntegration: false, sandbox: true } } }
         : { action: 'deny' }));
+      win.webContents.on('will-navigate', (ev, url) => { if (!isAuthUrl(url)) ev.preventDefault(); });
       win.once('ready-to-show', () => { try { win.show(); } catch (_) {} });
       return await new Promise((resolve) => {
         let done = false;
@@ -229,7 +230,8 @@ function create({ app, ipcMain, session, getMainWindow }) {
       });
     } catch (e) { loginWin = null; return { ok: false, error: String((e && e.message) || e).slice(0, 120) }; }
   });
-  ipcMain.handle('x-feed-sign-out', async () => {
+  ipcMain.handle('x-feed-sign-out', async (event) => {
+    if (!isDeckSender(event)) return { ok: false, error: 'Deck window required' };
     try {
       await xSession().clearStorageData();
       try { await xSession().clearCache(); } catch (_) {}

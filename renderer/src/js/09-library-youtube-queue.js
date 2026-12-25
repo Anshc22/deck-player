@@ -93,9 +93,8 @@
         return;
       }
       const mediaEl = screens[i] && screens[i].querySelector('video, audio');
-      if (mediaEl && slots[i] && slots[i].parsed && slots[i].parsed.kind &&
-          (slots[i].parsed.kind.startsWith('local') || slots[i].parsed.kind === 'kick-vod' || slots[i].parsed.kind === 'kick' || slots[i].parsed.kind === 'twitch-vod')) {
-        // Native media (local files, Kick VOD HLS): real gain control.
+      if (mediaEl && slots[i]) {
+        // Native media (local files, LAN streams, direct URLs, podcasts, Kick/Twitch HLS): real gain control.
         deckSetSlotVol(i, v);
         return;
       }
@@ -533,7 +532,11 @@
         e.preventDefault();
         if (typeof deckPaletteFlush === 'function') deckPaletteFlush();
         const it = paletteItems[paletteIndex];
-        if (it) { it.run(); closePalette(); }
+        if (e.shiftKey && it && it.url && window.DeckPlayQueue && typeof window.DeckPlayQueue.add === 'function') {
+          const added = window.DeckPlayQueue.add(it.url, it.title || it.label || it.url);
+          if (typeof deckToast === 'function') deckToast(added ? ('Queued: ' + String(it.title || it.label || it.url).slice(0, 60)) : 'Already in Media queue.', added ? 'ok' : 'info');
+          closePalette();
+        } else if (it) { it.run(); closePalette(); }
         else if ((paletteInput.value || '').trim().startsWith('http')) { loadUrl(paletteInput.value.trim()); closePalette(); }
       }
     });

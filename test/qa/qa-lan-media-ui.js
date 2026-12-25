@@ -279,6 +279,8 @@ function copyRealProfile(dst) {
       });
       console.log('EP_STREAM_CTX_MENU:', JSON.stringify(epStreamCtx));
       assert.ok(epStreamCtx && epStreamCtx.items.some(t => /Stream from 3050 Laptop/i.test(t)), 'Episode menu must include Stream from peer');
+      assert.ok(epStreamCtx.items.some(t => /Stream in slot/i.test(t)), 'Episode menu must include Stream in slot… submenu');
+      assert.ok(epStreamCtx.items.some(t => /Stream in new slot/i.test(t)), 'Episode menu must include Stream in new slot');
       assert.ok(epStreamCtx.items.some(t => /Save to this PC/i.test(t)), 'Episode menu must include Save to this PC');
       assert.ok(epStreamCtx.items.some(t => /Mark as watched/i.test(t)), 'Episode menu must include Mark as watched');
       assert.ok(epStreamCtx.items.some(t => /Reset resume progress/i.test(t)), 'Episode menu must include Reset resume progress');
@@ -311,12 +313,36 @@ function copyRealProfile(dst) {
       });
       console.log('EP_LOCAL_CTX_MENU:', JSON.stringify(epLocalCtx));
       assert.ok(epLocalCtx.some(t => /Play in active slot/i.test(t)), 'Local episode menu must include Play in active slot');
+      assert.ok(epLocalCtx.some(t => /Play in slot/i.test(t)), 'Local episode menu must include Play in slot… submenu');
+      assert.ok(epLocalCtx.some(t => /Open in new slot/i.test(t)), 'Local episode menu must include Open in new slot');
       assert.ok(epLocalCtx.some(t => /Show in folder/i.test(t)), 'Local episode menu must include Show in folder');
       assert.ok(epLocalCtx.some(t => /Copy file path/i.test(t)), 'Local episode menu must include Copy file path');
       assert.ok(epLocalCtx.some(t => /Mark as unwatched/i.test(t)), 'Watched local episode menu must include Mark as unwatched');
+      // Hover "Play in slot…" to open the particular-slot submenu and screenshot both menus together
+      await win.locator('.tv-ctx-menu .ctx-item', { hasText: /Play in slot/i }).hover();
+      await win.waitForTimeout(200);
+      const subItems = await win.evaluate(() => {
+        const sub = document.querySelector('.tv-ctx-sub');
+        if (!sub) return [];
+        return Array.from(sub.querySelectorAll('.ctx-item')).map(b => b.textContent.trim());
+      });
+      console.log('EP_LOCAL_SLOT_SUBMENU:', JSON.stringify(subItems));
+      assert.ok(subItems.some(t => /Slot 1/i.test(t)), 'Slot submenu must list Slot 1');
+      assert.ok(subItems.some(t => /New slot/i.test(t)), 'Slot submenu must include New slot option');
       await win.screenshot({ path: path.join(OUT, '09-ctx-menu-local-episode.png') });
+      // ArrowLeft closes only the slot submenu; Escape closes the main menu while keeping TV Library open
+      await win.locator('.tv-ctx-sub .ctx-item').first().focus();
+      await win.keyboard.press('ArrowLeft');
+      await win.waitForTimeout(120);
+      const afterArrowLeft = await win.evaluate(() => ({ sub: !!document.querySelector('.tv-ctx-sub'), main: !!document.querySelector('.tv-ctx-menu') }));
+      assert.equal(afterArrowLeft.sub, false, 'ArrowLeft must close slot submenu');
+      assert.equal(afterArrowLeft.main, true, 'ArrowLeft must keep main context menu open');
       await win.keyboard.press('Escape');
       await win.waitForTimeout(150);
+      const afterEscAll = await win.evaluate(() => ({ sub: !!document.querySelector('.tv-ctx-sub'), main: !!document.querySelector('.tv-ctx-menu'), modal: !!document.getElementById('tvLibraryModal') }));
+      assert.equal(afterEscAll.sub, false, 'Escape must leave no orphaned submenu');
+      assert.equal(afterEscAll.main, false, 'Escape must close main context menu');
+      assert.equal(afterEscAll.modal, true, 'Escape on context menu must keep TV Library open');
 
       const savedFilePath = path.join(transfersDir, 'LanDemoShow', 'LanDemoShow.S01E01.Pilot.1080p.mp4');
       const savedSubPath = path.join(transfersDir, 'LanDemoShow', 'LanDemoShow.S01E01.Pilot.1080p.srt');

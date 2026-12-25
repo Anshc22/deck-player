@@ -419,6 +419,8 @@
     try { delete PB.yt[i]; delete PB.sil[i]; delete TWS[i]; } catch (e) { /* Early boot precedes playback stores. */ }
     try { deckTeardownSlotAudio(i); } catch (e) { if (typeof deckWarn === 'function') deckWarn('23-kick-vod-copy-native-player:188', e); }
     try {
+      const wraps = screens[i] && screens[i].querySelectorAll ? screens[i].querySelectorAll('.nv-wrap') : [];
+      wraps.forEach(w => { try { if (typeof w._pvCleanup === 'function') w._pvCleanup(); } catch (_) {} });
       const all = screens[i] && screens[i].querySelectorAll('video, audio');
       all.forEach(m => {
         try { if (typeof plBridgeStop === 'function') plBridgeStop(m); } catch (e) { if (typeof deckWarn === 'function') deckWarn('23-kick-vod-copy-native-player:plBridgeStop', e); }
@@ -922,6 +924,7 @@
     bar.className = 'nv-bar';
     const playBtn = document.createElement('button');
     playBtn.type = 'button'; playBtn.textContent = '▶';
+    playBtn.setAttribute('aria-label', 'Play or pause');
     playBtn.setAttribute('data-sc-id', 'video-toggle');
     playBtn.setAttribute('data-sc-base', 'Play / pause');
     playBtn.title = typeof deckShortcutTitle === 'function' ? deckShortcutTitle('Play / pause', 'video-toggle') : 'Play / pause';
@@ -947,11 +950,12 @@
     prog.innerHTML = '<div class="nv-track"><div class="nv-played"></div></div><div class="nv-spikes"></div>' +
       '<canvas class="nv-preview" width="160" height="90"></canvas><div class="nv-bubble"></div><div class="nv-pvspin"></div>';
     const fullBtn = document.createElement('button');
-    fullBtn.type = 'button'; fullBtn.textContent = '⛶'; fullBtn.title = 'Fullscreen';
+    fullBtn.type = 'button'; fullBtn.textContent = '⛶'; fullBtn.title = 'Fullscreen'; fullBtn.setAttribute('aria-label', 'Toggle fullscreen');
     let liveBtn = null, qualBtn = null;
     if (opts.live) {
       liveBtn = document.createElement('button');
       liveBtn.type = 'button'; liveBtn.className = 'nv-live-btn'; liveBtn.textContent = '● LIVE';
+      liveBtn.setAttribute('aria-label', 'Jump to live edge');
       liveBtn.title = 'Live stream — click to jump to the live edge';
       liveBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -965,6 +969,7 @@
       });
       qualBtn = document.createElement('button');
       qualBtn.type = 'button'; qualBtn.className = 'nv-qual-btn'; qualBtn.textContent = 'HD';
+      qualBtn.setAttribute('aria-label', 'Stream quality');
       qualBtn.title = 'Stream quality (click to cycle Auto / 1080p / 720p / 480p / 360p)';
       qualBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1270,41 +1275,49 @@
     });
     // Preview hover: rAF-throttled (one seek decision per frame), always
     // retargets the in-flight seek so fast scrubbing stays live. The bubble
-    // updates instantly; the thumbnail follows as frames arrive.
+    // updates on rAF without synchronous double-reflow per mousemove.
     let pvRaf = 0;
     let pvHover = null;
-    function pvPlace(x, trackW) {
-      bubble.style.display = 'block';
-      const half = Math.max(24, bubble.offsetWidth / 2);
+    let pvBubbleW = 48;
+    let pvBubbleText = '';
+    function pvPlace(x, trackW, showSpin) {
+      if (bubble.style.display !== 'block') bubble.style.display = 'block';
+      const half = Math.max(24, pvBubbleW / 2);
       bubble.style.left = Math.max(half, Math.min(trackW - half, x)) + 'px';
-      canvas.style.display = 'block';
+      if (canvas.style.display !== 'block') canvas.style.display = 'block';
       canvas.style.maxWidth = Math.max(60, Math.min(160, trackW)) + 'px';
       canvas.style.left = Math.max(0, Math.min(Math.max(0, trackW - 160), x - 80)) + 'px';
-      pvspin.style.display = 'block';
-      pvspin.style.left = Math.max(0, Math.min(trackW - 22, x - 11)) + 'px';
+      if (showSpin) {
+        pvspin.style.display = 'block';
+        pvspin.style.left = Math.max(0, Math.min(trackW - 22, x - 11)) + 'px';
+      } else if (!pv.seeking) {
+        pvspin.style.display = 'none';
+      }
     }
     function pvStep() {
       pvRaf = 0;
       if (!pvHover) return;
       pvEnsureAttached();
       const t = pvHover.t;
-      bubble.textContent = pvHover.text;
-      pvPlace(pvHover.x, pvHover.w);
+      if (pvBubbleText !== pvHover.text) {
+        pvBubbleText = pvHover.text;
+        bubble.textContent = pvHover.text;
+        pvBubbleW = bubble.offsetWidth || pvBubbleW;
+      }
       pvTarget = t;
+      let willSeek = false;
       try {
-        // Retarget even mid-seek: the element aborts the stale seek and jumps
-        // to the newest hover point instead of queueing behind it.
-        // Wait until metadata has loaded before writing currentTime so initial
-        // seeks on LAN/HTTP videos don't stall on readyState 0.
         if (pv.readyState >= 1) {
           if (Math.abs((pv._lastT == null ? -99 : pv._lastT) - t) > pvHover.tol) {
             pv._lastT = t;
             pv.currentTime = t;
-          } else if (!pv.seeking) {
-            pvspin.style.display = 'none';
+            willSeek = true;
           }
+        } else {
+          willSeek = true;
         }
       } catch (err) { if (typeof deckWarn === 'function') deckWarn('23-kick-vod-copy-native-player:805', err); }
+      pvPlace(pvHover.x, pvHover.w, willSeek || !!pv.seeking);
     }
     // One hover/scrub position: near a chapter, saved marker, loop point or
     // sponsor edge the time snaps to it (230-scrub-bar supplies the marks).
@@ -1319,8 +1332,6 @@
       }
       if (!title && si >= 0 && typeof deckScrubChapterAt === 'function') title = deckScrubChapterAt(si, t);
       pvHover = { t, x: t / dur * w, w, tol: rate < 1 ? 0.04 : 0.4, text: [scrubStamp(t, rate < 1), title, note].filter(Boolean).join(' · ') };
-      bubble.textContent = pvHover.text;
-      pvPlace(pvHover.x, w);
       if (!pvRaf) pvRaf = requestAnimationFrame(pvStep);
       return t;
     }
@@ -1418,6 +1429,10 @@
       dragMove(e);
     }, move: (_context,e) => dragMove(e), end: (_context,e,reason) => dragEnd(reason === 'up') });
     const pvAc = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    wrap._pvCleanup = () => {
+      try { if (pvAc) pvAc.abort(); } catch (_) {}
+      try { clearTimeout(pvIdleTimer); pvIdleTimer = 0; } catch (_) {}
+    };
     const hideScrubPreview = () => {
       if (!prog.isConnected) { if (pvAc) pvAc.abort(); return; }
       if (drag) return;

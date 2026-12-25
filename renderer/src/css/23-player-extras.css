@@ -37,3 +37,11 @@
   .sub-modal .px-fontnote { font-size: var(--fs-11); color: var(--text-faint, var(--text-dim)); margin-top: 6px; }
   .sub-modal .px-fontnote:empty { display: none; }
   @media (max-width: 620px) { .sub-modal .px-grid { grid-template-columns: 1fr; } }
+  /* Sticky unread-messages pill when scrolled up in live/merged chat */
+  .dk-chat-new-pill {
+    position: sticky; bottom: 8px; display: block; margin: 6px auto 0; padding: 5px 12px; border-radius: 999px;
+    border: 1px solid var(--focus); background: color-mix(in srgb, var(--bg-raised) 96%, var(--focus) 4%);
+    color: var(--focus-ink, var(--focus)); font: 600 var(--fs-11_5)/1.2 var(--font-ui);
+    box-shadow: 0 4px 14px rgba(0,0,0,.4); cursor: pointer; z-index: 6; white-space: nowrap;
+  }
+  .dk-chat-new-pill:hover { background: var(--focus); color: var(--on-accent, #0c0e12); }

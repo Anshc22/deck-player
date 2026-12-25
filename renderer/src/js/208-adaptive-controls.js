@@ -185,10 +185,13 @@
   document.addEventListener('keydown',e => {
     if(e.isComposing || e.keyCode===229) return;
     if(e.key==='Escape' && !e._deckDialogClosing && !DU.menu) { const top=uaTopDialog(); if(top) {
-      // A search field in front of a long list clears itself first: the
-      // dialog stays open until the field is empty.
+      // A search field in front of a long list clears itself first, and active inline
+      // rename forms / open context menus own Escape before the outer dialog closes.
       const field=e.target?.closest?.('.deck-select-search-wrap');
       if(field && field.querySelector('.deck-select-search')?.value) return;
+      if(e.target?.closest?.('#tvRenameForm') || top.querySelector('#tvRenameInput')) return;
+      if(e.target?.id==='trQ' && e.target.value) return;
+      if(document.querySelector('.deck-ctx-menu')) return;
       e.preventDefault();e.stopImmediatePropagation();uaClose(top);return;} }
     if(e.key!=='Tab') return;
     if(e.defaultPrevented) return;

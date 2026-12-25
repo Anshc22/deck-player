@@ -300,10 +300,13 @@
       return false;
     }
     if (document.body.classList.contains('theater')) {
-      // Global theater hides the library, which defeats the point.
-      document.body.classList.remove('theater');
-      const tb = document.getElementById('theaterBtn');
-      if (tb) tb.classList.remove('active');
+      // Global theater hides the library, which defeats the point. Exit via toggleTheater() so theater/home sizes stay in sync.
+      if (typeof toggleTheater === 'function') toggleTheater();
+      else {
+        document.body.classList.remove('theater');
+        const tb = document.getElementById('theaterBtn');
+        if (tb) tb.classList.remove('active');
+      }
     }
     if (!slots[i]) {
       // Otherwise the grid collapses onto an empty frame and hides every stream.

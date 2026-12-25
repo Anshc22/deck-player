@@ -264,9 +264,12 @@ function create({ app, BrowserWindow, screen, ipcMain, getMainWindow, getSetting
     try {
       const height = data.actions.length ? 180 : 146;
       const position = data.position ? placementOf(data.position) : currentPosition();
+      const st = (typeof getSettings === 'function' ? getSettings() : {}) || {};
+      const themeName = String(st.theme || '').toLowerCase();
+      const lightTheme = /^(day|paper|arctic|snow|cream|linen|ivory|sand|pearl|chalk|light|alabaster|porcelain|frost|mist|cloud|latte|parchment|solarized-light|github-light|catppuccin-latte)/i.test(themeName) || /\blight\b/i.test(themeName);
       win = new BrowserWindow({
         ...positions(anchorArea(), [height], 370, position)[0], show: false, frame: false,
-        title: 'Deck notification', backgroundColor: '#202231', resizable: false,
+        title: 'Deck notification', backgroundColor: lightTheme ? '#f8f9fc' : '#202231', resizable: false,
         minimizable: false, maximizable: false, skipTaskbar: true, alwaysOnTop: true,
         autoHideMenuBar: true,
         webPreferences: { preload: path.join(__dirname, 'notification-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
@@ -282,7 +285,7 @@ function create({ app, BrowserWindow, screen, ipcMain, getMainWindow, getSetting
       if (win.isDestroyed() || quitting) return true;
       // The popup paints its own "Close all" from the same snapshot, so it is
       // correct the moment it appears; later changes arrive on deck-alert-count.
-      win.webContents.send('deck-alert-data', { ...data, total: countAll() });
+      win.webContents.send('deck-alert-data', { ...data, lightTheme, total: countAll() });
       entry.ready = true;
       relayout();
       if (win.isDestroyed()) return true;

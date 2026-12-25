@@ -27,6 +27,7 @@ window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('notice').addEventListener('click', () => action('open'));
   document.addEventListener('keydown', event => { if (event.key === 'Escape') action('close'); });
   ipcRenderer.on('deck-alert-data', (_event, data) => {
+    document.documentElement.dataset.theme = data && data.lightTheme ? 'light' : 'dark';
     document.getElementById('title').textContent = data.title;
     document.getElementById('body').textContent = data.body;
     const icon = document.getElementById('icon');

@@ -68,9 +68,10 @@
   let __rkWatchWired = false;
   let __rkLastInteract = 0;
   const __rkMarkInteract = () => { __rkLastInteract = Date.now(); };
+  const __rkMarkScroll = () => { const now = Date.now(); __rkLastInteract = now; window.__deckLastScrollAt = now; };
   try {
-    document.addEventListener('wheel', __rkMarkInteract, { passive: true, capture: true });
-    document.addEventListener('scroll', __rkMarkInteract, { passive: true, capture: true });
+    document.addEventListener('wheel', __rkMarkScroll, { passive: true, capture: true });
+    document.addEventListener('scroll', __rkMarkScroll, { passive: true, capture: true });
     document.addEventListener('pointerdown', __rkMarkInteract, { passive: true, capture: true });
     document.addEventListener('keydown', __rkMarkInteract, { passive: true, capture: true });
   } catch (_) {}
@@ -92,7 +93,7 @@
       const lib = document.getElementById('library');
       if (lib && lib.classList.contains('collapsed') && !document.body.classList.contains('popout')) return true;
     }
-    return false;
+    return el.offsetParent === null;
   }
   let __rkBypass = false;
   function __rkFlushVisible() {
@@ -130,6 +131,11 @@
     const fn = __rkGateRegistry.get(name);
     return fn ? fn(triggerFn) : false;
   };
+  window.__rkRunBypass = function(fn) {
+    const prev = __rkBypass;
+    __rkBypass = true;
+    try { return fn(); } finally { __rkBypass = prev; }
+  };
   function deckKeepIfSame(orig, getEl, getItems, opts) {
     if (typeof orig !== 'function') return orig;
     const pend = new WeakMap();
@@ -139,7 +145,14 @@
     let lastRunAt = 0;
     let lastSig = '';
     let lastDataSig = '';
-    const itemsSig = (items) => {
+    const itemsSig = (el, items) => {
+      if (el && el.id === 'continueList' && typeof loadResumeMap === 'function') {
+        try {
+          const m = loadResumeMap() || {};
+          const keys = Object.keys(m);
+          return 'c:' + keys.length + '|' + keys.join('|');
+        } catch (_) { return ''; }
+      }
       if (!Array.isArray(items)) return '';
       let s = String(items.length) + ':' + (typeof ytQueueIndex === 'number' ? ytQueueIndex : '');
       for (let i = 0; i < items.length; i++) s += '|' + (items[i] && items[i].url ? items[i].url : '');
@@ -237,7 +250,7 @@
       const el = getEl();
       let items = null;
       try { items = getItems ? getItems() : null; } catch (e) { if (typeof deckWarn === 'function') deckWarn('103-render-keep:111', e); }
-      lastSig = itemsSig(items);
+      lastSig = itemsSig(el, items);
       lastDataSig = dataSig(el, items);
       lastRunAt = Date.now();
       if (!el || (typeof deckBootDone !== 'undefined' && !deckBootDone) || !el.childNodes.length) {
@@ -280,7 +293,7 @@
         if (dSig && lastDataSig && dSig === lastDataSig) {
           return true;
         }
-        const sig = itemsSig(curItems);
+        const sig = itemsSig(el, curItems);
         const sameStruct = !!lastSig && sig === lastSig;
         if (sameStruct && deferOnOverlay && __rkOverlayOpen()) {
           let entry = __rkDeferred.get(el);

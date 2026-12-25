@@ -142,19 +142,19 @@
     const feedBtns = site.feeds.map(f => '<button type="button" class="pin-btn" data-sf-feed="' + f.id + '">' + f.label + '</button>').join('');
     host.innerHTML =
       '<div class="sf-header"><b>' + escHtml(site.label) + ' feed</b><span class="sf-status" role="status"></span>' +
-      '<button type="button" class="pin-btn" data-sf="expand" title="Expand">⛶</button>' +
-      '<button type="button" class="pin-btn" data-sf="popout" title="Open in separate window">↗</button>' +
+      '<button type="button" class="pin-btn" data-sf="expand" aria-label="Expand ' + escHtml(site.label) + ' feed" aria-pressed="false" title="Expand">⛶</button>' +
+      '<button type="button" class="pin-btn" data-sf="popout" aria-label="Pop out ' + escHtml(site.label) + ' feed" title="Open in separate window">↗</button>' +
       '<button type="button" class="pin-btn" data-sf="slot" title="Open in a stream slot">To slot</button>' +
-      '<button type="button" class="pin-btn" data-sf="close" aria-label="Close ' + site.label + ' feed">×</button></div>' +
+      '<button type="button" class="pin-btn" data-sf="close" aria-label="Close ' + escHtml(site.label) + ' feed">×</button></div>' +
       '<div class="sf-bar">' + feedBtns + '<span class="sf-spacer"></span>' +
-      '<button type="button" class="pin-btn" data-sf="theme" aria-pressed="false" title="Appearance">Dark</button>' +
-      '<button type="button" class="pin-btn" data-sf="back" title="Back">‹</button>' +
-      '<button type="button" class="pin-btn" data-sf="forward" title="Forward">›</button>' +
-      '<button type="button" class="pin-btn" data-sf="reload" title="Reload">↻</button>' +
-      '<button type="button" class="pin-btn" data-sf="more" title="More">⋯</button></div>' +
-      '<div class="sf-find" hidden><input type="search" class="sf-find-input" aria-label="Find in ' + site.label + '" placeholder="Find in page…"><span class="sf-find-count"></span>' +
-      '<button type="button" class="pin-btn" data-sf-find="prev" title="Previous">↑</button><button type="button" class="pin-btn" data-sf-find="next" title="Next">↓</button>' +
-      '<button type="button" class="pin-btn" data-sf-find="close" title="Close find">×</button></div>' +
+      '<button type="button" class="pin-btn" data-sf="theme" aria-label="' + escHtml(site.label) + ' appearance" aria-pressed="false" title="Appearance">Dark</button>' +
+      '<button type="button" class="pin-btn" data-sf="back" aria-label="Back" title="Back">‹</button>' +
+      '<button type="button" class="pin-btn" data-sf="forward" aria-label="Forward" title="Forward">›</button>' +
+      '<button type="button" class="pin-btn" data-sf="reload" aria-label="Reload" title="Reload">↻</button>' +
+      '<button type="button" class="pin-btn" data-sf="more" aria-label="More ' + escHtml(site.label) + ' options" aria-haspopup="menu" title="More">⋯</button></div>' +
+      '<div class="sf-find" hidden><input type="search" class="sf-find-input" aria-label="Find in ' + escHtml(site.label) + '" placeholder="Find in page…"><span class="sf-find-count"></span>' +
+      '<button type="button" class="pin-btn" data-sf-find="prev" aria-label="Previous match" title="Previous">↑</button><button type="button" class="pin-btn" data-sf-find="next" aria-label="Next match" title="Next">↓</button>' +
+      '<button type="button" class="pin-btn" data-sf-find="close" aria-label="Close find" title="Close find">×</button></div>' +
       '<div class="sf-stage"><div class="sf-signin" hidden><p>Sign in to ' + site.label + ' in Deck — it stays in its own cookie jar on this PC.</p>' +
       '<div class="sf-signin-acts"><button type="button" class="pin-btn primary" data-sf="signin">Sign in</button><button type="button" class="pin-btn" data-sf="skip">Browse without signing in</button></div></div></div>';
     const stage = document.getElementById('stage');
@@ -295,6 +295,7 @@
   }
   function sfHide(key) {
     const st = sfState(key);
+    if (st.poll) { clearInterval(st.poll); st.poll = null; }
     if (st.host) st.host.classList.remove('sf-expanded');
     sfSetGuestMuted(key, true);
     sfSaveCurrent(key);
@@ -463,7 +464,15 @@
     menu.style.top = Math.max(8, top) + 'px';
     document.addEventListener('mousedown', outside, true);
     const first = menu.querySelector('button'); if (first) first.focus();
-    menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { close(); } });
+    menu.addEventListener('keydown', (e) => {
+      const items = Array.from(menu.querySelectorAll('button.ctx-item'));
+      const cur = items.indexOf(document.activeElement);
+      if (e.key === 'Escape') { e.preventDefault(); close(); if (anchor && anchor.focus) anchor.focus(); }
+      else if (e.key === 'ArrowDown' && items.length) { e.preventDefault(); items[(cur + 1) % items.length].focus(); }
+      else if (e.key === 'ArrowUp' && items.length) { e.preventDefault(); items[(cur - 1 + items.length) % items.length].focus(); }
+      else if (e.key === 'Home' && items.length) { e.preventDefault(); items[0].focus(); }
+      else if (e.key === 'End' && items.length) { e.preventDefault(); items[items.length - 1].focus(); }
+    });
   }
   function sfAction(key, action, btn) {
     const st = sfState(key), site = SF_SITES[key];
@@ -472,8 +481,13 @@
       try { url = st.wv ? st.wv.getURL() : ''; } catch (_) {}
       if (!url) url = sfFeedUrl(key, sfMode(key) === 'keep' ? 'following' : sfMode(key));
       try {
-        if (window.deck && typeof window.deck.socialFeedSignin === 'function') window.deck.socialFeedSignin(key);
-        else sfExternal(url);
+        if (window.deck && typeof window.deck.socialFeedLogin === 'function' && st.signedIn === false) {
+          window.deck.socialFeedLogin(key);
+        } else if (typeof deckOpenSecondWindow === 'function' && window.deck && typeof window.deck.openPanelWindow === 'function' && typeof DECK_PANELS !== 'undefined' && DECK_PANELS[key]) {
+          deckOpenPanel(key);
+        } else {
+          sfExternal(url);
+        }
       } catch (e) { sfExternal(url); }
       return;
     }

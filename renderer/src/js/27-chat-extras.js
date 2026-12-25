@@ -783,7 +783,7 @@
   function deckChatScrollInfo(sc) {
     let st = deckChatScrollState.get(sc);
     if (!st) {
-      st = { paused: false, top: sc.scrollTop, inputUntil: 0, dragging: false };
+      st = { paused: false, unread: 0, top: sc.scrollTop, inputUntil: 0, dragging: false };
       deckChatScrollState.set(sc, st);
       deckChatObservedScrollers.add(sc);
       if (deckChatResizeObserver) deckChatResizeObserver.observe(sc);
@@ -791,7 +791,34 @@
     return st;
   }
   function deckChatIsReading(sc) {
-    return !!(sc && sc.isConnected && deckChatPointerInside && deckChatScrollInfo(sc).paused);
+    return !!(sc && sc.isConnected && deckChatScrollInfo(sc).paused);
+  }
+  function deckChatNewMsgPill(sc, delta) {
+    if (!sc || !sc.isConnected) return;
+    const st = deckChatScrollInfo(sc);
+    if (!st.paused) {
+      st.unread = 0;
+      const old = sc.querySelector(':scope > .dk-chat-new-pill');
+      if (old) old.remove();
+      return;
+    }
+    st.unread = Math.min(999, (st.unread || 0) + (Number(delta) || 0));
+    let pill = sc.querySelector(':scope > .dk-chat-new-pill');
+    if (!pill) {
+      pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'dk-chat-new-pill';
+      pill.setAttribute('data-keep-action-label', '');
+      pill.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        deckChatResume(sc);
+      });
+      sc.appendChild(pill);
+    }
+    pill.textContent = st.unread > 0
+      ? ((st.unread > 99 ? '99+' : String(st.unread)) + ' new message' + (st.unread === 1 ? '' : 's') + ' ↓')
+      : 'Jump to latest ↓';
   }
   function deckChatPinLatest(sc) {
     if (!sc || !sc.isConnected || deckChatIsReading(sc)) return;
@@ -827,8 +854,8 @@
   function deckChatResume(sc) {
     if (sc) {
       const st = deckChatScrollInfo(sc);
-      st.paused = false; st.inputUntil = 0; st.dragging = false;
-      sc.querySelectorAll('.vod-chat-paused').forEach(el => el.remove());
+      st.paused = false; st.unread = 0; st.inputUntil = 0; st.dragging = false;
+      sc.querySelectorAll('.vod-chat-paused, .dk-chat-new-pill').forEach(el => el.remove());
     }
     deckChatRenderViews();
     deckChatPinLatest(sc);
@@ -949,21 +976,19 @@
       cb.addEventListener('mousemove', pointer);
       const leave = () => {
         deckChatPointerInside = false;
-        let reading = false;
         for (const sc of deckChatObservedScrollers) {
           const st = deckChatScrollInfo(sc);
-          reading = reading || (sc.isConnected && st.paused);
-          st.paused = false; st.inputUntil = 0; st.dragging = false;
-          sc.querySelectorAll('.vod-chat-paused').forEach(el => el.remove());
+          st.dragging = false;
         }
-        if (reading) deckChatRenderViews();
-        deckChatScheduleFollow();
       };
       cb.addEventListener('mouseleave', leave);
       window.addEventListener('blur', leave);
       document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
       const upward = (sc, st) => {
-        if (sc.scrollTop > 0 && sc.scrollHeight - sc.clientHeight > 2) st.paused = true;
+        if (sc.scrollTop > 0 && sc.scrollHeight - sc.clientHeight > 2) {
+          st.paused = true;
+          deckChatNewMsgPill(sc, 0);
+        }
       };
       cb.addEventListener('wheel', e => {
         pointer(e);
@@ -997,7 +1022,10 @@
         if (!sc.matches || !sc.matches(DECK_CHAT_SCROLLERS)) return;
         const st = deckChatScrollInfo(sc), top = sc.scrollTop;
         const gap = sc.scrollHeight - top - sc.clientHeight;
-        if (deckChatPointerInside && (st.dragging || st.inputUntil > performance.now()) && top < st.top - 1 && gap > 2) st.paused = true;
+        if (deckChatPointerInside && (st.dragging || st.inputUntil > performance.now()) && top < st.top - 1 && gap > 2) {
+          st.paused = true;
+          deckChatNewMsgPill(sc, 0);
+        }
         st.top = top;
         if (st.paused && gap <= 2) deckChatResume(sc);
         else if (!deckChatIsReading(sc)) deckChatScheduleFollow();

@@ -93,7 +93,7 @@
   const urlHistoryList = document.getElementById('urlHistory');
   const settingsModal = document.getElementById('settingsModal');
 
-  const slots = [null, null, null, null, null, null, null, null, null];
+  const slots = Array(MAX_SLOTS).fill(null);
   let activeSlot = 0;
   let layoutCount = 1;
   let chatMode = 'side';

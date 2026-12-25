@@ -16,6 +16,42 @@ const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 
 const UDP_DISCOVERY_PORT = 41973;
+const MAX_UDP_PEERS = 64;
+const UDP_PEER_TTL_MS = 10 * 60 * 1000;
+const ENC_TOKEN_PREFIX = 'enc:';
+
+function isPrivateLanHost(rawHost) {
+  const h = String(rawHost || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h) return false;
+  if (h === 'localhost' || h === '127.0.0.1' || h === '::1') return true;
+  if (/\.(?:local|lan|home|internal|ts\.net)$/i.test(h)) return true;
+  const m4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (m4) {
+    const a = Number(m4[1]), b = Number(m4[2]), c = Number(m4[3]), d = Number(m4[4]);
+    if (a > 255 || b > 255 || c > 255 || d > 255) return false;
+    if (a === 10 || a === 127) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // Tailscale / CGNAT
+    if (a === 169 && b === 254) return true;
+    return false;
+  }
+  if (/^(?:fc|fd|fe[89ab])[0-9a-f]{2}:/i.test(h)) return true;
+  return false;
+}
+
+function unlinkWithRetry(filePath, tries = 4) {
+  if (!filePath) return;
+  try {
+    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    return;
+  } catch (err) {
+    if (tries > 1 && err && (err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES')) {
+      const t = setTimeout(() => unlinkWithRetry(filePath, tries - 1), 120);
+      if (t.unref) t.unref();
+    }
+  }
+}
 const MEDIA_EXT = new Set([
   'mp4', 'm4v', 'mkv', 'webm', 'mov', 'avi', 'ts', 'm2ts', 'mpg', 'mpeg', 'wmv', 'flv', 'ogv', '3gp',
   'mp3', 'm4a', 'm4b', 'aac', 'flac', 'ogg', 'oga', 'opus', 'wav', 'wma'
@@ -101,12 +137,18 @@ function getLanIps() {
   return Array.from(new Set([...preferred, ...secondary]));
 }
 
-function findSidecarSubtitles(videoPath) {
+function findSidecarSubtitles(videoPath, dirCache) {
   try {
     const dir = path.dirname(videoPath);
     const ext = path.extname(videoPath);
     const stem = path.basename(videoPath, ext).toLowerCase();
-    const entries = fs.readdirSync(dir);
+    let entries;
+    if (dirCache && dirCache.has(dir)) {
+      entries = dirCache.get(dir);
+    } else {
+      entries = fs.readdirSync(dir);
+      if (dirCache) dirCache.set(dir, entries);
+    }
     const out = [];
     for (const name of entries) {
       const e = fileExt(name);
@@ -205,6 +247,9 @@ function createLanMedia(opts) {
   const listenPort = Number.isInteger(o.port) ? o.port : 0;
   const enableUdp = o.enableUdp !== false && !o.disableUdp;
   const onProgress = typeof o.onProgress === 'function' ? o.onProgress : () => {};
+  const makeThumbFn = typeof o.makeThumb === 'function' ? o.makeThumb : null;
+  const thumbCacheDir = o.thumbCacheDir || path.join(userDataDir, 'local-thumbs');
+  const nativeImageRef = o.nativeImage || null;
   const requireSyncAccount = !!o.requireSyncAccount;
   const getSyncAccount = typeof o.getSyncAccount === 'function'
     ? o.getSyncAccount
@@ -225,17 +270,40 @@ function createLanMedia(opts) {
       return { signedIn: false, userId: '', email: '', accountTag: '' };
     }
   }
+  const safeStore = o.safeStorage || null;
+  function encodeToken(raw) {
+    try {
+      if (safeStore && typeof safeStore.isEncryptionAvailable === 'function' && safeStore.isEncryptionAvailable()) {
+        return ENC_TOKEN_PREFIX + safeStore.encryptString(String(raw || '')).toString('base64');
+      }
+    } catch (_) {}
+    return String(raw || '');
+  }
+  function decodeToken(stored) {
+    const s = String(stored || '');
+    if (!s.startsWith(ENC_TOKEN_PREFIX)) return s;
+    try {
+      if (safeStore && typeof safeStore.isEncryptionAvailable === 'function' && safeStore.isEncryptionAvailable()) {
+        return safeStore.decryptString(Buffer.from(s.slice(ENC_TOKEN_PREFIX.length), 'base64'));
+      }
+    } catch (_) {}
+    return '';
+  }
+  function persistPeerFile(nameVal) {
+    try {
+      fs.mkdirSync(userDataDir, { recursive: true });
+      fs.writeFileSync(tokenFile, JSON.stringify({ peerId, token: encodeToken(token), deviceName: nameVal }, null, 2), { encoding: 'utf8', mode: 0o600 });
+    } catch (_) {}
+  }
   function setDeviceName(nextName) {
     const clean = String(nextName || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 40);
     liveDeviceName = clean || os.hostname() || 'This PC';
-    try {
-      fs.writeFileSync(tokenFile, JSON.stringify({ peerId, token, deviceName: liveDeviceName }, null, 2), 'utf8');
-    } catch (_) {}
+    persistPeerFile(liveDeviceName);
     broadcastBeacon();
     return { ok: true, deviceName: liveDeviceName };
   }
 
-  // Stable per-device peerId + secret token stored in userData
+  // Stable per-device peerId + secret token stored in userData (encrypted via safeStorage when available)
   const tokenFile = path.join(userDataDir, 'deck-lan-peer.json');
   let peerId = '';
   let token = '';
@@ -243,15 +311,15 @@ function createLanMedia(opts) {
     if (fs.existsSync(tokenFile)) {
       const saved = JSON.parse(fs.readFileSync(tokenFile, 'utf8'));
       if (saved && typeof saved.peerId === 'string' && saved.peerId.length >= 8) peerId = saved.peerId;
-      if (saved && typeof saved.token === 'string' && saved.token.length >= 32) token = saved.token;
+      if (saved && typeof saved.token === 'string') {
+        const dec = decodeToken(saved.token);
+        if (dec.length >= 32) token = dec;
+      }
     }
   } catch (_) {}
   if (!peerId) peerId = 'lan-' + crypto.randomBytes(8).toString('hex');
   if (!token) token = crypto.randomBytes(32).toString('hex');
-  try {
-    fs.mkdirSync(userDataDir, { recursive: true });
-    fs.writeFileSync(tokenFile, JSON.stringify({ peerId, token, deviceName }, null, 2), 'utf8');
-  } catch (_) {}
+  persistPeerFile(liveDeviceName);
 
   const catalogById = new Map(); // fileId -> { id, path, url, fileName, ext, size, mtimeMs, title, show, season, episode, epTag, quality, subs }
   const udpPeers = new Map();    // peerId -> { deviceName, peerId, ips, port, fileCount, lastSeenAt }
@@ -266,6 +334,7 @@ function createLanMedia(opts) {
   function registerCatalog(entries) {
     const list = Array.isArray(entries) ? entries : [];
     const next = new Map();
+    const dirCache = new Map();
     for (let i = 0; i < list.length && next.size < 2000; i++) {
       const it = list[i];
       if (!it) continue;
@@ -279,7 +348,7 @@ function createLanMedia(opts) {
       if (!st || !st.isFile()) continue;
       const id = crypto.createHash('sha256').update(resolved.toLowerCase()).digest('hex').slice(0, 20);
       if (next.has(id)) continue;
-      const subs = findSidecarSubtitles(resolved);
+      const subs = findSidecarSubtitles(resolved, dirCache);
       next.set(id, {
         id,
         path: resolved,
@@ -397,13 +466,15 @@ function createLanMedia(opts) {
         return;
       }
       const fileSize = st.size;
+      const etag = `"${fileSize}-${Math.floor(st.mtimeMs || 0)}"`;
       const mime = MIME_BY_EXT[entry.ext] || 'application/octet-stream';
-      const rangeHeader = req.headers.range;
+      const ifRange = String(req.headers['if-range'] || '').trim();
+      const rangeHeader = (!ifRange || ifRange === etag) ? req.headers.range : '';
 
       if (rangeHeader) {
         const range = parseRangeHeader(rangeHeader, fileSize);
         if (!range || range.invalid) {
-          res.writeHead(416, { 'Content-Range': 'bytes */' + fileSize });
+          res.writeHead(416, { 'Content-Range': 'bytes */' + fileSize, 'ETag': etag });
           res.end();
           return;
         }
@@ -413,6 +484,7 @@ function createLanMedia(opts) {
           'Content-Length': chunkSize,
           'Content-Range': `bytes ${range.start}-${range.end}/${fileSize}`,
           'Accept-Ranges': 'bytes',
+          'ETag': etag,
           'Cache-Control': 'no-store'
         });
         if (req.method === 'HEAD') { res.end(); return; }
@@ -427,6 +499,7 @@ function createLanMedia(opts) {
         'Content-Type': mime,
         'Content-Length': fileSize,
         'Accept-Ranges': 'bytes',
+        'ETag': etag,
         'Cache-Control': 'no-store'
       });
       if (req.method === 'HEAD') { res.end(); return; }
@@ -443,12 +516,22 @@ function createLanMedia(opts) {
       let wantedName = '';
       try { wantedName = decodeURIComponent(subMatch[2]); } catch (_) { wantedName = subMatch[2]; }
       const sub = entry && Array.isArray(entry.subs) ? entry.subs.find(s => s.name === wantedName) : null;
-      if (!sub || !fs.existsSync(sub.fullPath)) {
+      if (!sub || !sub.fullPath) {
         res.writeHead(404);
         res.end();
         return;
       }
-      const st = fs.statSync(sub.fullPath);
+      let st;
+      try { st = fs.statSync(sub.fullPath); } catch (_) {
+        res.writeHead(404);
+        res.end();
+        return;
+      }
+      if (!st.isFile()) {
+        res.writeHead(404);
+        res.end();
+        return;
+      }
       res.writeHead(200, {
         'Content-Type': MIME_BY_EXT[sub.ext] || 'text/plain; charset=utf-8',
         'Content-Length': st.size,
@@ -457,7 +540,40 @@ function createLanMedia(opts) {
       if (req.method === 'HEAD') { res.end(); return; }
       const stream = fs.createReadStream(sub.fullPath);
       req.on('close', () => { try { stream.destroy(); } catch (_) {} });
+      stream.on('error', () => { try { res.end(); } catch (_) {} });
       stream.pipe(res);
+      return;
+    }
+
+    const thumbMatch = /^\/lan\/thumb\/([a-f0-9]{16,32})(?:\.jpe?g)?$/i.exec(u.pathname);
+    if (thumbMatch) {
+      const entry = catalogById.get(thumbMatch[1]);
+      if (!entry || !makeThumbFn) {
+        res.writeHead(404);
+        res.end();
+        return;
+      }
+      Promise.resolve(makeThumbFn(entry.path, thumbCacheDir, nativeImageRef))
+        .then((r) => {
+          if (res.writableEnded || res.destroyed) return;
+          if (!r || !r.ok || typeof r.data !== 'string') {
+            res.writeHead(404);
+            res.end();
+            return;
+          }
+          const b64 = r.data.replace(/^data:image\/[^;]+;base64,/i, '');
+          const buf = Buffer.from(b64, 'base64');
+          if (!buf.length) { res.writeHead(404); res.end(); return; }
+          res.writeHead(200, {
+            'Content-Type': 'image/jpeg',
+            'Content-Length': buf.length,
+            'Cache-Control': 'private, max-age=3600'
+          });
+          res.end(req.method === 'HEAD' ? undefined : buf);
+        })
+        .catch(() => {
+          if (!res.writableEnded && !res.destroyed) { res.writeHead(404); res.end(); }
+        });
       return;
     }
 
@@ -494,15 +610,28 @@ function createLanMedia(opts) {
         try {
           const data = JSON.parse(msg.toString('utf8'));
           if (!data || data.app !== 'deck-lan-v1' || !data.peerId || data.peerId === peerId) return;
-          const ips = Array.from(new Set([rinfo && rinfo.address, ...(Array.isArray(data.ips) ? data.ips : [])].filter(Boolean)));
-          udpPeers.set(data.peerId, {
-            peerId: String(data.peerId),
-            deviceName: String(data.deviceName || 'Deck PC'),
-            arch: String(data.arch || ''),
-            ips,
+          const pid = String(data.peerId).slice(0, 64);
+          const now = Date.now();
+          for (const [k, v] of udpPeers.entries()) {
+            if (!v || (now - (v.lastSeenAt || 0)) > UDP_PEER_TTL_MS) udpPeers.delete(k);
+          }
+          if (!udpPeers.has(pid) && udpPeers.size >= MAX_UDP_PEERS) {
+            let oldestKey = null, oldestAt = Infinity;
+            for (const [k, v] of udpPeers.entries()) {
+              if ((v.lastSeenAt || 0) < oldestAt) { oldestAt = v.lastSeenAt || 0; oldestKey = k; }
+            }
+            if (oldestKey) udpPeers.delete(oldestKey);
+          }
+          const ips = Array.from(new Set([rinfo && rinfo.address, ...(Array.isArray(data.ips) ? data.ips : [])].filter(ip => isPrivateLanHost(ip))));
+          if (!ips.length) return;
+          udpPeers.set(pid, {
+            peerId: pid,
+            deviceName: String(data.deviceName || 'Deck PC').slice(0, 60),
+            arch: String(data.arch || '').slice(0, 20),
+            ips: ips.slice(0, 8),
             port: Number(data.port) || 0,
             fileCount: Number(data.fileCount) || 0,
-            lastSeenAt: Date.now()
+            lastSeenAt: now
           });
         } catch (_) {}
       });
@@ -709,28 +838,39 @@ function createLanMedia(opts) {
     const o = opts || {};
     const transferId = o.transferId || ('dl-' + Date.now().toString(36));
     const partPath = destPath + '.part';
+    const etagPath = destPath + '.part.etag';
     return new Promise((resolve, reject) => {
       fs.mkdirSync(path.dirname(destPath), { recursive: true });
       let existingBytes = 0;
+      let savedEtag = '';
       try {
         if (fs.existsSync(partPath)) {
           const st = fs.statSync(partPath);
           if (st.isFile() && st.size > 0 && (!expectedSize || st.size < expectedSize)) {
             existingBytes = st.size;
+            try { if (fs.existsSync(etagPath)) savedEtag = String(fs.readFileSync(etagPath, 'utf8') || '').trim(); } catch (_) {}
           } else {
             fs.unlinkSync(partPath);
+            unlinkWithRetry(etagPath);
           }
         }
       } catch (_) { existingBytes = 0; }
 
       let u;
       try { u = new URL(urlStr); } catch (e) { return reject(e); }
+      if (!/^https?:$/i.test(u.protocol) || !isPrivateLanHost(u.hostname)) {
+        return reject(new Error('Refused non-LAN peer transfer URL.'));
+      }
 
       const headers = { 'X-Deck-Token': tokenStr };
       const acctTag = o.accountTag || getAccountInfo().accountTag;
       if (acctTag) headers['X-Deck-Account'] = acctTag;
-      if (existingBytes > 0) headers.Range = `bytes=${existingBytes}-`;
+      if (existingBytes > 0) {
+        headers.Range = `bytes=${existingBytes}-`;
+        if (savedEtag) headers['If-Range'] = savedEtag;
+      }
 
+      const transferState = { req: null, writeStream: null, partPath, etagPath, cancelled: false, fileId: o.fileId || '' };
       let settled = false;
       const finish = (err, val) => {
         if (settled) return;
@@ -748,19 +888,28 @@ function createLanMedia(opts) {
         headers,
         timeout: 15000
       }, (res) => {
+        if (res.statusCode === 416 && existingBytes > 0 && !o._retried416) {
+          res.resume();
+          unlinkWithRetry(partPath);
+          unlinkWithRetry(etagPath);
+          activeTransfers.delete(transferId);
+          settled = true;
+          downloadBinaryFile(urlStr, tokenStr, destPath, expectedSize, Object.assign({}, o, { _retried416: true })).then(resolve, reject);
+          return;
+        }
         if (res.statusCode !== 200 && res.statusCode !== 206) {
           res.resume();
           return finish(new Error('HTTP ' + res.statusCode + ' from peer'));
         }
+        const respEtag = String(res.headers.etag || '').trim();
+        if (respEtag) { try { fs.writeFileSync(etagPath, respEtag, 'utf8'); } catch (_) {} }
         const resuming = res.statusCode === 206 && existingBytes > 0;
         const startOffset = resuming ? existingBytes : 0;
         const cl = Number(res.headers['content-length']) || 0;
         const totalBytes = cl > 0 ? (startOffset + cl) : (Number(expectedSize) || 0);
 
         const ws = fs.createWriteStream(partPath, { flags: resuming ? 'a' : 'w' });
-        const state = activeTransfers.get(transferId) || {};
-        state.writeStream = ws;
-        activeTransfers.set(transferId, state);
+        transferState.writeStream = ws;
 
         let received = startOffset;
         let lastEmit = 0;
@@ -768,6 +917,7 @@ function createLanMedia(opts) {
         let bytesSinceStart = 0;
 
         const emit = (force) => {
+          if (transferState.cancelled) return;
           const now = Date.now();
           if (!force && now - lastEmit < 150) return;
           lastEmit = now;
@@ -796,15 +946,25 @@ function createLanMedia(opts) {
           emit(false);
         });
 
+        ws.on('close', () => {
+          if (transferState.cancelled) {
+            unlinkWithRetry(partPath);
+            finish(new Error('Cancelled'));
+          }
+        });
+
         ws.on('error', (err) => {
           try { req.destroy(); } catch (_) {}
+          if (transferState.cancelled) {
+            unlinkWithRetry(partPath);
+            return finish(new Error('Cancelled'));
+          }
           finish(err);
         });
 
         ws.on('finish', () => {
-          const stRef = activeTransfers.get(transferId);
-          if (stRef && stRef.cancelled) {
-            try { fs.unlinkSync(partPath); } catch (_) {}
+          if (transferState.cancelled) {
+            unlinkWithRetry(partPath);
             return finish(new Error('Cancelled'));
           }
           if (totalBytes > 0 && received !== totalBytes) {
@@ -813,6 +973,7 @@ function createLanMedia(opts) {
           try {
             if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
             fs.renameSync(partPath, destPath);
+            unlinkWithRetry(etagPath);
           } catch (err) {
             return finish(err);
           }
@@ -821,25 +982,33 @@ function createLanMedia(opts) {
 
         res.on('error', (err) => {
           try { ws.destroy(); } catch (_) {}
+          if (transferState.cancelled) {
+            unlinkWithRetry(partPath);
+            return finish(new Error('Cancelled'));
+          }
           finish(err);
         });
         res.on('aborted', () => {
           try { ws.destroy(); } catch (_) {}
+          if (transferState.cancelled) {
+            unlinkWithRetry(partPath);
+            return finish(new Error('Cancelled'));
+          }
           finish(new Error('Connection interrupted — click Save again to resume.'));
         });
 
         res.pipe(ws);
       });
 
-      activeTransfers.set(transferId, { req, writeStream: null, partPath, cancelled: false, fileId: o.fileId || '' });
+      transferState.req = req;
+      activeTransfers.set(transferId, transferState);
 
       req.on('timeout', () => {
         req.destroy(new Error('Transfer timed out — click Save again to resume.'));
       });
       req.on('error', (err) => {
-        const stRef = activeTransfers.get(transferId);
-        if (stRef && stRef.cancelled) {
-          try { fs.unlinkSync(partPath); } catch (_) {}
+        if (transferState.cancelled) {
+          if (!transferState.writeStream) unlinkWithRetry(partPath);
           return finish(new Error('Cancelled'));
         }
         finish(err);
@@ -922,13 +1091,18 @@ function createLanMedia(opts) {
   }
 
   function cancelDownload(transferId) {
-    const st = activeTransfers.get(String(transferId || ''));
+    const id = String(transferId || '');
+    const st = activeTransfers.get(id);
     if (!st) return { ok: false, error: 'Transfer not active' };
     st.cancelled = true;
     try { if (st.req) st.req.destroy(); } catch (_) {}
-    try { if (st.writeStream) st.writeStream.destroy(); } catch (_) {}
-    try { if (st.partPath && fs.existsSync(st.partPath)) fs.unlinkSync(st.partPath); } catch (_) {}
-    activeTransfers.delete(String(transferId || ''));
+    if (st.writeStream) {
+      try { st.writeStream.once('close', () => { unlinkWithRetry(st.partPath); unlinkWithRetry(st.etagPath); }); } catch (_) {}
+      try { st.writeStream.destroy(); } catch (_) {}
+    } else {
+      unlinkWithRetry(st.partPath);
+      unlinkWithRetry(st.etagPath);
+    }
     return { ok: true };
   }
 
@@ -975,6 +1149,10 @@ function register(ipcMain, electron, deps) {
   const lan = createLanMedia({
     userDataDir: app.getPath('userData'),
     deviceName: initialDeviceName,
+    safeStorage: electron && electron.safeStorage ? electron.safeStorage : null,
+    makeThumb: deps && typeof deps.makeThumb === 'function' ? deps.makeThumb : null,
+    nativeImage: electron && electron.nativeImage ? electron.nativeImage : null,
+    thumbCacheDir: path.join(app.getPath('userData'), 'local-thumbs'),
     requireSyncAccount: !!getSyncAccount,
     getSyncAccount: getSyncAccount || undefined,
     resolve: deps && deps.resolve,
@@ -1031,7 +1209,8 @@ function register(ipcMain, electron, deps) {
     }
   });
   ipcMain.handle('lan-download-start', async (_e, params) => {
-    const p = Object.assign({}, params || {}, { destDir: (params && params.destDir) || getTransfersDir() });
+    // Always confine IPC transfers to the configured Transfers folder (ignore arbitrary destDir from renderer).
+    const p = Object.assign({}, params || {}, { destDir: getTransfersDir() });
     return await lan.downloadFromPeer(p);
   });
   ipcMain.handle('lan-download-cancel', async (_e, transferId) => lan.cancelDownload(transferId));

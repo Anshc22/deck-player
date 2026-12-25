@@ -159,8 +159,10 @@
     return b;
   };
   async function cpRoomTick() {
+    if (document.hidden || deckAppHidden) return;
     if (typeof DECK25_SECONDARY !== 'undefined' && DECK25_SECONDARY) return;
-    const chatVisible = !!(document.getElementById('vodMerged') || (typeof chatPanel !== 'undefined' && chatPanel && !chatPanel.hidden && !document.body.classList.contains('chat-hidden')));
+    const chatHidden = !!(typeof stage !== 'undefined' && stage && stage.classList.contains('chat-hidden'));
+    const chatVisible = !!(document.getElementById('vodMerged') || (typeof chatPanel !== 'undefined' && chatPanel && !chatPanel.hidden && !chatHidden));
     if (!chatVisible && !cpLogOn()) return;
     try {
       const want = [];

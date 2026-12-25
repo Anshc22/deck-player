@@ -206,7 +206,8 @@
     paintSlot();
     bar.querySelector('#pbSlot').addEventListener('click', () => {
       try {
-        const next = ((typeof activeSlot === 'number' ? activeSlot : 0) + 1) % MAX_SLOTS;
+        const nSlots = Math.max(1, Math.min(MAX_SLOTS, typeof layoutCount === 'number' && layoutCount > 0 ? layoutCount : MAX_SLOTS));
+        const next = ((typeof activeSlot === 'number' ? activeSlot : 0) + 1) % nSlots;
         if (typeof setActiveSlot === 'function') setActiveSlot(next);
         deckPanelRemote({ type: 'slot', slot: next });
         paintSlot();

@@ -236,20 +236,59 @@
   }
   function deckTogglePlayback() {
     pausedGlobal = !pausedGlobal;
+    const wantPlay = !pausedGlobal;
     deckMarkUserPaused(pausedGlobal);
-    if (syncPlay) {
-      postToAll(pausedGlobal ? 'pauseVideo' : 'playVideo');
-    } else {
-      const iframe = screens[activeSlot] && screens[activeSlot].querySelector('iframe');
-      if (iframe) {
+    const flashSlotOsd = (i) => {
+      try {
+        const sc = screens[i];
+        const m = sc && sc.querySelector('video, audio');
+        if (m && typeof plOsd === 'function') { plOsd(m, wantPlay ? '▶ Playing' : '⏸ Paused'); return; }
+        const fr = frames[i];
+        if (!fr) return;
+        let osd = fr.querySelector('.dk-play-osd');
+        if (!osd) {
+          osd = document.createElement('div');
+          osd.className = 'dk-play-osd';
+          osd.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:8px 16px;border-radius:999px;background:rgba(12,14,18,.78);color:#fff;font:600 14px/1.2 var(--font-ui);pointer-events:none;z-index:20;opacity:0;transition:opacity .16s ease;';
+          fr.appendChild(osd);
+        }
+        osd.textContent = wantPlay ? '▶ Playing' : '⏸ Paused';
+        osd.style.opacity = '1';
+        clearTimeout(osd._t);
+        osd._t = setTimeout(() => { osd.style.opacity = '0'; }, 750);
+      } catch (_) {}
+    };
+    const toggleOne = (i) => {
+      if (typeof dkSlotPlay === 'function') {
+        try { if (dkSlotPlay(i, wantPlay)) { flashSlotOsd(i); return; } } catch (_) {}
+      }
+      const sc = screens[i];
+      if (!sc) return;
+      const media = sc.querySelector('video, audio');
+      if (media) {
+        try {
+          if (wantPlay) { const pr = media.play(); if (pr && pr.catch) pr.catch(() => {}); }
+          else media.pause();
+          flashSlotOsd(i);
+        } catch (_) {}
+        return;
+      }
+      const iframe = sc.querySelector('iframe');
+      if (iframe && iframe.contentWindow) {
         try {
           iframe.contentWindow.postMessage(JSON.stringify({
-            event: 'command', func: pausedGlobal ? 'pauseVideo' : 'playVideo', args: []
+            event: 'command', func: wantPlay ? 'playVideo' : 'pauseVideo', args: []
           }), '*');
+          flashSlotOsd(i);
         } catch (e) { if (typeof deckWarn === 'function') deckWarn('17-shortcuts-changelog-logs:172', e); }
       }
+    };
+    if (syncPlay) {
+      for (let i = 0; i < layoutCount; i++) if (slots[i]) toggleOne(i);
+    } else {
+      toggleOne(activeSlot);
     }
-    return !pausedGlobal;
+    return wantPlay;
   }
   function deckRunAction(id) {
     try {
@@ -260,7 +299,16 @@
         const idx = +m[2] - 1;
         if (typeof recent === 'undefined' || !recent[idx]) return false;
         if (typeof input !== 'undefined' && input) input.value = recent[idx].url;
-        loadUrl(recent[idx].url, m[1] === 'next' ? Math.min(activeSlot + 1, layoutCount - 1) : activeSlot);
+        let targetSlot = activeSlot;
+        if (m[1] === 'next') {
+          if (layoutCount === 1 && slots[0] && typeof setLayoutCount === 'function') {
+            setLayoutCount(2);
+            targetSlot = 1;
+          } else {
+            targetSlot = (activeSlot + 1) % Math.max(1, layoutCount);
+          }
+        }
+        loadUrl(recent[idx].url, targetSlot);
         return true;
       }
       m = /^mute-([1-9])$/.exec(id || '');
@@ -737,16 +785,17 @@
       bd.querySelector('#cheatSortAz').addEventListener('click', () => {
         if (typeof deckActionsSortAzSet === 'function') deckActionsSortAzSet(!deckActionsSortAz());
       });
+      const onKey = (e) => {
+        if (e && e.key === 'Escape') close();
+      };
       const close = () => {
+        try { document.removeEventListener('keydown', onKey, true); } catch (_e) {}
         try { window.removeEventListener('deck-actions-sort-changed', syncCheat); } catch (_e) { deckDebugCatch('17-shortcuts-changelog-logs', _e); }
         try { bd.remove(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('17-shortcuts-changelog-logs:452', e); }
       };
       window.addEventListener('deck-actions-sort-changed', syncCheat);
       bd.querySelector('#cheatClose').addEventListener('click', close);
       bd.addEventListener('click', (e) => { if (e.target === bd) close(); });
-      const onKey = (e) => {
-        if (e && e.key === 'Escape') { close(); document.removeEventListener('keydown', onKey, true); }
-      };
       document.addEventListener('keydown', onKey, true);
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('17-shortcuts-changelog-logs:459', e); }
   }

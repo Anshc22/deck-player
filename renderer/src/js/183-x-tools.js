@@ -7,7 +7,8 @@
     communities: ['Communities', '/i/communities'], compose: ['Write a post', '/compose/post'], settings: ['X settings', '/settings/account']
   };
   function xfToolsMarkup() {
-    return '<div class="xf-destinations"><select data-xf-destination aria-label="Go to X section"><option value="">Go to…</option>' +
+    return '<div class="xf-tools-drawer" hidden>' +
+      '<div class="xf-destinations"><select data-xf-destination aria-label="Go to X section"><option value="">Go to…</option>' +
       Object.entries(XF_DESTINATIONS).map(([key, entry]) => '<option value="' + key + '">' + entry[0] + '</option>').join('') +
       '</select><button type="button" class="xf-btn" data-xf="saved" aria-expanded="false">Saved pages</button>' +
       '<button type="button" class="xf-btn" data-xf="find">Find</button></div>' +
@@ -16,6 +17,7 @@
       '<div class="xf-saved" hidden><div><select data-xf-shortcuts aria-label="Saved X pages"><option value="">No saved pages</option></select>' +
       '<button type="button" class="xf-btn" data-xf="save-page">Save current</button><button type="button" class="xf-btn" data-xf="remove-page">Remove</button></div>' +
       '<small>Shortcuts saved in Deck. X bookmarks are in Go to.</small></div>' +
+      '</div>' +
       '<form class="xf-find" hidden role="search" aria-label="Find in loaded X page"><input data-xf-find-text aria-label="Find text in loaded posts" placeholder="Find in loaded posts">' +
       '<span data-xf-find-result role="status"></span><button type="button" class="xf-btn" data-xf="find-prev" aria-label="Previous match">Previous</button><button type="submit" class="xf-btn">Next</button><button type="button" class="xf-btn" data-xf="find-close">Close find</button></form>' +
       '<div class="xf-feedback" hidden role="status"><span></span><button type="button" class="xf-btn" data-xf="retry">Retry</button></div>';
@@ -168,6 +170,16 @@
     xfSavedPaint();
   }
   function xfToolsAction(what) {
+    if (what === 'tools-toggle') {
+      const drawer = XFD.host && XFD.host.querySelector('.xf-tools-drawer');
+      const btn = XFD.host && XFD.host.querySelector('[data-xf="tools-toggle"]');
+      if (drawer) {
+        drawer.hidden = !drawer.hidden;
+        if (btn) { btn.classList.toggle('on', !drawer.hidden); btn.setAttribute('aria-expanded', String(!drawer.hidden)); }
+        if (!drawer.hidden) { const inp = drawer.querySelector('[data-xf-query]'); if (inp) inp.focus(); }
+      }
+      return true;
+    }
     if (what === 'expand') xfExpand(!XFD.host.classList.contains('xf-expanded'));
     else if (what === 'collapse') xfExpand(false);
     else if (what === 'saved') { const bar = XFD.host.querySelector('.xf-saved'); bar.hidden = !bar.hidden; XFD.host.querySelector('[data-xf="saved"]').setAttribute('aria-expanded', String(!bar.hidden)); xfSavedPaint(); }

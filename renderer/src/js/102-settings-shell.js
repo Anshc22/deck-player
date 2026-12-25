@@ -35,7 +35,7 @@
     shell.appendChild(modal);
     function sections() { return Array.from(modal.querySelectorAll(':scope > .settings-section')); }
     // Sections added or renamed by the audit get an icon too.
-    try { Object.assign(DECK_SECTION_ICONS, { 'ads': 'volume', 'subtitles': 'captions', 'streams': 'wifi', 'accounts': 'login', 'keyboard': 'keyboard', 'chat': 'chat', 'audio': 'headphones' }); deckApplyIcons(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('102-settings-shell:38', e); }
+    try { Object.assign(DECK_SECTION_ICONS, { 'ads': 'volume', 'subtitles': 'captions', 'streams': 'wifi', 'accounts': 'login', 'keyboard': 'keyboard', 'chat': 'chat', 'audio': 'headphones', 'cloud sync': 'sync' }); deckApplyIcons(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('102-settings-shell:38', e); }
     // Long one-sentence labels: a short name plus a dim hint line under it.
     // Splits at a trailing "(…)", else at " — " or ": ".
     function splitLabels() {
@@ -151,7 +151,7 @@
       ['Playback & Media', ['Playback', 'Audio', 'Video filters', 'Library', 'Live & channels', 'Screenshots & recordings']],
       ['Community & Feeds', ['Chat', 'Accounts', 'Integrations', 'Ads']],
       ['AI & Automation', ['AI', 'Automation', 'Notifications']],
-      ['Data & System', ['Backups', 'Date & time', 'Reliability', 'Updates & diagnostics']]
+      ['Data & System', ['Cloud sync', 'Backups', 'Date & time', 'Reliability', 'Updates & diagnostics']]
     ];
     function buildNav() {
       const raw = sections();

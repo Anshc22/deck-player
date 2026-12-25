@@ -672,28 +672,118 @@
     plSubRemember(v, next >= 0 ? ts[next] : 'off');
     plOsd(v, next >= 0 ? 'Subtitles: ' + ts[next].label : 'Subtitles off');
   }
-  // Delay: shift cues in place (G / H, like VLC). New tracks pick it up.
-  function plSubDelayGet(v) { return (v && v._plSubDelay) || 0; }
-  function plShiftTrack(tt, d) {
-    try { for (let k = 0; tt.cues && k < tt.cues.length; k++) { const c = tt.cues[k]; c.startTime = Math.max(0, c.startTime + d); c.endTime = Math.max(0.05, c.endTime + d); } } catch (e) { if (typeof deckWarn === 'function') deckWarn('107-local-player:516', e); }
+  // Delay: shift cues non-destructively from original timestamps (G / H / Shift+G, like VLC), persisted per file.
+  const PL_SUB_DELAY_KEY = 'deck_sub_delay_v1';
+  function plSubDelayKey(v) {
+    try {
+      const f = v && (v._plFile || (typeof activeSlot === 'number' && slots[activeSlot] && slots[activeSlot].url) || v.currentSrc || '');
+      return String(f || '').replace(/[?#].*$/, '').toLowerCase();
+    } catch (_) { return ''; }
+  }
+  function plSubDelayReadSaved(v) {
+    const k = plSubDelayKey(v);
+    if (!k) return 0;
+    try {
+      const map = JSON.parse(localStorage.getItem(PL_SUB_DELAY_KEY) || '{}') || {};
+      const val = Number(map[k]);
+      return Number.isFinite(val) ? Math.round(val * 1000) / 1000 : 0;
+    } catch (_) { return 0; }
+  }
+  function plSubDelaySave(v, sec) {
+    const k = plSubDelayKey(v);
+    if (!k) return;
+    try {
+      const map = JSON.parse(localStorage.getItem(PL_SUB_DELAY_KEY) || '{}') || {};
+      if (!sec) delete map[k];
+      else map[k] = sec;
+      const keys = Object.keys(map);
+      if (keys.length > 200) keys.slice(0, keys.length - 200).forEach(x => delete map[x]);
+      localStorage.setItem(PL_SUB_DELAY_KEY, JSON.stringify(map));
+    } catch (_) {}
+  }
+  function plSubDelayVideo(i) {
+    const idx = i == null ? activeSlot : i;
+    const pl = plVideo(idx);
+    if (pl) return pl;
+    try {
+      const v = screens[idx] && screens[idx].querySelector('video.nv-main, video');
+      const u = slots[idx] && slots[idx].url || '';
+      if (v && (v._plFile || /^file:/i.test(u) || /\/lan\/stream\//i.test(u) || v.querySelector('track') || (v.textTracks && v.textTracks.length))) return v;
+    } catch (_) {}
+    return null;
+  }
+  function plSubDelayGet(v) {
+    if (!v) return 0;
+    if (v._plSubDelay == null) v._plSubDelay = plSubDelayReadSaved(v);
+    return v._plSubDelay || 0;
+  }
+  function plShiftTrack(tt, totalDelay) {
+    try {
+      if (!tt || !tt.cues || !tt.cues.length) return false;
+      for (let k = 0; k < tt.cues.length; k++) {
+        const c = tt.cues[k];
+        if (c._plOrigStart == null) c._plOrigStart = c.startTime;
+        if (c._plOrigEnd == null) c._plOrigEnd = c.endTime;
+        c.startTime = Math.max(0, c._plOrigStart + totalDelay);
+        c.endTime = Math.max(c.startTime + 0.05, c._plOrigEnd + totalDelay);
+      }
+      return true;
+    } catch (e) { if (typeof deckWarn === 'function') deckWarn('107-local-player:516', e); return false; }
+  }
+  function plSubApplyTrackDelay(v, el) {
+    if (!v || !el || !el.track) return;
+    const target = plSubDelayGet(v);
+    if (el._plShift === target) return;
+    if (plShiftTrack(el.track, target)) el._plShift = target;
   }
   function plSubTrackAdded(v, el) {
+    if (!el || el._plDelayHooked) return;
+    el._plDelayHooked = true;
     el._plShift = 0;
-    el.addEventListener('load', () => {
-      const d = (v._plSubDelay || 0) - (el._plShift || 0);
-      if (d) { plShiftTrack(el.track, d); el._plShift = v._plSubDelay; }
+    const apply = () => {
+      plSubApplyTrackDelay(v, el);
       try { plCueLines(el.track); } catch (e) { if (typeof deckWarn === 'function') deckWarn('107-local-player:523', e); }
+    };
+    el.addEventListener('load', apply);
+    try {
+      if (el.track) el.track.addEventListener('cuechange', () => plSubApplyTrackDelay(v, el));
+    } catch (_) {}
+    if (el.readyState === 2) apply();
+  }
+  function plSubDelayApplyAll(v) {
+    if (!v) return;
+    const target = plSubDelayGet(v);
+    const seen = new Set();
+    v.querySelectorAll('track').forEach((el) => {
+      if (el.track) seen.add(el.track);
+      if (el.readyState === 2 || (el.track && el.track.cues && el.track.cues.length)) plSubApplyTrackDelay(v, el);
     });
+    try {
+      if (v.textTracks) {
+        for (let k = 0; k < v.textTracks.length; k++) {
+          const tt = v.textTracks[k];
+          if (tt && !seen.has(tt) && tt.cues && tt.cues.length) plShiftTrack(tt, target);
+        }
+      }
+    } catch (_) {}
+    try { if (typeof v._subPaint === 'function') v._subPaint(); } catch (_) {}
+  }
+  function plSubDelaySet(v, nextSec) {
+    if (!v) return 0;
+    const clamped = Math.max(-60, Math.min(60, Math.round((Number(nextSec) || 0) * 1000) / 1000));
+    v._plSubDelay = Object.is(clamped, -0) ? 0 : clamped;
+    plSubDelaySave(v, v._plSubDelay);
+    plSubDelayApplyAll(v);
+    const ms = Math.round(v._plSubDelay * 1000);
+    plOsd(v, ms === 0 ? 'Subtitle delay reset (0 ms)' : ('Subtitle delay ' + (ms > 0 ? '+' : '') + ms + ' ms'));
+    return v._plSubDelay;
   }
   function plSubDelay(v, delta) {
-    if (!v) return;
-    v._plSubDelay = Math.round(((v._plSubDelay || 0) + delta) * 1000) / 1000;
-    v.querySelectorAll('track').forEach((el) => {
-      if (el.readyState !== 2) return;
-      const d = v._plSubDelay - (el._plShift || 0);
-      if (d) { plShiftTrack(el.track, d); el._plShift = v._plSubDelay; }
-    });
-    plOsd(v, 'Subtitle delay ' + (v._plSubDelay > 0 ? '+' : '') + Math.round(v._plSubDelay * 1000) + ' ms');
+    if (!v) return 0;
+    return plSubDelaySet(v, plSubDelayGet(v) + (Number(delta) || 0));
+  }
+  function plSubDelayReset(v) {
+    return plSubDelaySet(v, 0);
   }
   function plCueLines(tt) {
     const up = plCfg().subUp || 0;
@@ -1006,6 +1096,7 @@
   // shortcuts): defaults match the old hardcoded + / - / = keys.
   try {
     const plWhen = () => typeof plActive === 'function' && !!plActive() && plCfg().vlcKeys !== false;
+    const plSubWhen = () => plCfg().vlcKeys !== false && !!plSubDelayVideo(activeSlot);
     [
       { id: 'local-speed-up', label: 'Local player: speed up (+0.1)', def: 'shift+=', when: plWhen },
       { id: 'local-speed-down', label: 'Local player: speed down (-0.1)', def: '-', when: plWhen },
@@ -1014,8 +1105,9 @@
       { id: 'local-prev-file', label: 'Local player: previous file in folder', def: '', when: plWhen },
       { id: 'local-captions-cycle', label: 'Local player: cycle subtitle track', def: 'v', when: plWhen },
       { id: 'local-audio-cycle', label: 'Local player: cycle audio track (Shift+B)', def: 'shift+b', when: plWhen },
-      { id: 'local-sub-delay-down', label: 'Local player: subtitle delay -0.05s', def: 'g', when: plWhen },
-      { id: 'local-sub-delay-up', label: 'Local player: subtitle delay +0.05s', def: 'h', when: plWhen },
+      { id: 'local-sub-delay-down', label: 'Local player: subtitle delay -0.05s', def: 'g', when: plSubWhen },
+      { id: 'local-sub-delay-up', label: 'Local player: subtitle delay +0.05s', def: 'h', when: plSubWhen },
+      { id: 'local-sub-delay-reset', label: 'Local player: reset subtitle delay (0s)', def: 'shift+g', when: plSubWhen },
       { id: 'local-aspect-cycle', label: 'Local player: cycle aspect ratio', def: 'a', when: plWhen },
       { id: 'local-crop-cycle', label: 'Local player: cycle crop (Shift+C)', def: 'shift+c', when: plWhen },
       { id: 'local-zoom-cycle', label: 'Local player: cycle zoom', def: 'z', when: plWhen },
@@ -1066,7 +1158,7 @@
 
   // ——— playback menu (⚙), prev / next, speed, time left ———
   function plMenu(v, anchor) {
-    document.querySelectorAll('.pl-menu').forEach(m => m.remove());
+    document.querySelectorAll('.pl-menu').forEach(old => { try { if (typeof old._plCleanup === 'function') old._plCleanup(); } catch (_) {} old.remove(); });
     const g = v._plGeom || {}, adj = g.adj || {};
     const i = plSlotOf(v);
     const st = i >= 0 ? deckSlotAudio(i) : {};
@@ -1089,15 +1181,17 @@
       '<div class="pl-m-r"><span>Loop</span>' + sel('loop', [['off', 'Off'], ['one', 'This file'], ['folder', 'Whole folder']], v.loop ? 'one' : c.loop === 'folder' ? 'folder' : 'off') + '</div>' +
       '<label class="pl-m-r"><span>Play the next file in the folder</span><input type="checkbox" data-k="autoNext"' + (c.autoNext !== false ? ' checked' : '') + '></label>' +
       '<div class="pl-m-btns"><button type="button" data-a="subs">Subtitles &amp; audio…</button><button type="button" data-a="info">Media info</button><button type="button" data-a="jump">Go to time…</button><button type="button" data-a="reset">Reset picture</button></div>' +
-      '<div class="pl-m-keys">Keys: Space · ← → seek · ↑ ↓ volume · F fullscreen · N next · V subtitles · Shift+B audio · B marker · G / H sub delay · A aspect · C crop · Ctrl+I info</div>';
+      '<div class="pl-m-keys">Keys: Space · ← → seek · ↑ ↓ volume · F fullscreen · N next · V subtitles · Shift+B audio · B marker · G / H sub delay · A aspect · Shift+C crop · Ctrl+I info</div>';
     const wrap = v.closest('.nv-wrap');
     wrap.appendChild(m);
     if(typeof deckControlsGroup==='function'){
       deckControlsGroup(m,'deckPlaybackPicture','Picture adjustments',[...m.querySelectorAll('.pl-m-r')].filter(row=>row.querySelector('[data-k=crop],[data-k=zoom],[data-adj]')).concat(m.querySelector('[data-a=reset]')));
       deckControlsGroup(m,'deckPlaybackBehavior','More playback controls',[...m.querySelectorAll(':scope > .pl-m-r')].filter(row=>row.querySelector('[data-k=loop],[data-k=autoNext],[data-sd]')).concat([...m.querySelectorAll('[data-a=info],[data-a=jump],.pl-m-keys')]));
     }
-    const close = (e) => { if (!m.contains(e.target) && e.target !== anchor) { m.remove(); document.removeEventListener('mousedown', close, true); } };
-    setTimeout(() => document.addEventListener('mousedown', close, true), 0);
+    const close = (e) => { if (!m.isConnected || (!m.contains(e.target) && e.target !== anchor)) { cleanup(); m.remove(); } };
+    const cleanup = () => { document.removeEventListener('mousedown', close, true); };
+    m._plCleanup = cleanup;
+    setTimeout(() => { if (m.isConnected) document.addEventListener('mousedown', close, true); }, 0);
     m.addEventListener('click', (e) => e.stopPropagation());
     m.addEventListener('change', (e) => {
       const k = e.target.dataset.k;
@@ -1128,6 +1222,7 @@
     m.querySelector('.pl-m-btns').addEventListener('click', (e) => {
       const a = e.target.closest('button') && e.target.closest('button').dataset.a;
       if (!a) return;
+      cleanup();
       m.remove();
       if (a === 'subs') { subOpen(i); }
       else if (a === 'info') plInfo(v);
@@ -1269,7 +1364,16 @@
     const PL_IDS = { 'play-pause': ' ', 'fullscreen': 'f', 'captions-toggle': 'c' };
     deckRunAction = function(id) {
       try {
-        if ((id === 'local-speed-up' || id === 'local-speed-down' || id === 'local-speed-reset' || id === 'local-next-file' || id === 'local-prev-file' || id === 'local-captions-cycle' || id === 'local-audio-cycle' || id === 'local-sub-delay-down' || id === 'local-sub-delay-up' || id === 'local-aspect-cycle' || id === 'local-crop-cycle' || id === 'local-zoom-cycle' || id === 'local-frame-step') && plCfg().vlcKeys !== false && plActive()) {
+        if ((id === 'local-sub-delay-down' || id === 'local-sub-delay-up' || id === 'local-sub-delay-reset') && plCfg().vlcKeys !== false) {
+          const sv = plSubDelayVideo(activeSlot);
+          if (sv) {
+            if (id === 'local-sub-delay-down') plSubDelay(sv, -0.05);
+            else if (id === 'local-sub-delay-up') plSubDelay(sv, 0.05);
+            else if (id === 'local-sub-delay-reset') plSubDelayReset(sv);
+            return true;
+          }
+        }
+        if ((id === 'local-speed-up' || id === 'local-speed-down' || id === 'local-speed-reset' || id === 'local-next-file' || id === 'local-prev-file' || id === 'local-captions-cycle' || id === 'local-audio-cycle' || id === 'local-aspect-cycle' || id === 'local-crop-cycle' || id === 'local-zoom-cycle' || id === 'local-frame-step') && plCfg().vlcKeys !== false && plActive()) {
           const pa = plActive(), v = pa.v, i = pa.i;
           if (id === 'local-speed-up') plSpeed(v, (v.playbackRate || 1) + 0.1);
           else if (id === 'local-speed-down') plSpeed(v, (v.playbackRate || 1) - 0.1);
@@ -1278,8 +1382,6 @@
           else if (id === 'local-prev-file') plStep(i, -1);
           else if (id === 'local-captions-cycle') plCycleSub(i);
           else if (id === 'local-audio-cycle') { const at = subAudioTracks(i); if (at.length < 2) plOsd(v, 'Only one audio track'); else subAudioSet(i, at[(at.findIndex(x => x.on) + 1) % at.length].i); }
-          else if (id === 'local-sub-delay-down') plSubDelay(v, -0.05);
-          else if (id === 'local-sub-delay-up') plSubDelay(v, 0.05);
           else if (id === 'local-aspect-cycle') { const n = plCycle(PL_ASPECTS, (v._plGeom || {}).aspect); plGeomSet(v, { aspect: n }, 'Aspect ratio: ' + (n === 'default' ? 'Default' : n)); }
           else if (id === 'local-crop-cycle') { const n = plCycle(PL_CROPS, (v._plGeom || {}).crop); plGeomSet(v, { crop: n }, 'Crop: ' + (n === 'none' ? 'None' : n)); }
           else if (id === 'local-zoom-cycle') { const L = [1, 1.25, 1.5, 2]; const n = L[(L.indexOf((v._plGeom || {}).zoom || 1) + 1) % L.length]; plGeomSet(v, { zoom: n }, 'Zoom ' + Math.round(n * 100) + '%'); }

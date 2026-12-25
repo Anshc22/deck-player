@@ -27,7 +27,12 @@
       const s = i >= 0 ? slots[i] : null;
       if (!s) return;
       const em = (function() { try { return !!effectiveMuted(i); } catch (e) { return !!s.muted; } })();
-      b.textContent = em ? '🔇' : '🔊';
+      b.setAttribute('data-no-action-icon', '');
+      const icoKey = em ? 'volumeMute' : 'volume';
+      if (b.dataset.muteIco !== icoKey) {
+        b.dataset.muteIco = icoKey;
+        b.innerHTML = typeof deckIcon === 'function' ? deckIcon(icoKey) : (em ? '🔇' : '🔊');
+      }
       b.classList.toggle('muted', em);
       b.setAttribute('aria-pressed',String(!!s.muted));
       b.setAttribute('aria-label',(s.muted ? 'Unmute' : 'Mute')+' slot '+(i+1));
@@ -53,7 +58,7 @@
         const bar = wrap.querySelector('.nv-bar');
         if (bar && !bar.querySelector('.nv-mute')) {
           const b = document.createElement('button');
-          b.type = 'button'; b.className = 'nv-mute'; b.textContent = '🔊'; b.title = 'Mute (M)';
+          b.type = 'button'; b.className = 'nv-mute'; b.setAttribute('data-no-action-icon', ''); b.dataset.muteIco = 'volume'; b.innerHTML = typeof deckIcon === 'function' ? deckIcon('volume') : '🔊'; b.title = 'Mute (M)';
           b.addEventListener('click',e => {
             e.stopPropagation();
             // Resolve the current owner after a player is moved or swapped.
@@ -346,7 +351,7 @@
   const PC_POPS = [
     { get: () => slotPopupEl, close: () => closeSlotPopup() },
     { get: () => (typeof deckSlotMenuEl !== 'undefined' ? deckSlotMenuEl : null), close: () => deckCloseSlotMenu() },
-    { get: () => document.querySelector('.pl-menu'), close: (m) => m.remove() }
+    { get: () => document.querySelector('.pl-menu'), close: (m) => { try { if (typeof m._plCleanup === 'function') m._plCleanup(); } catch (_) {} m.remove(); } }
   ];
   let pcSwallowUntil = 0;
   window.addEventListener('mousedown', (e) => {

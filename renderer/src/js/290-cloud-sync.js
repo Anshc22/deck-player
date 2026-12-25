@@ -791,6 +791,21 @@
     if (bw && s.stats) {
       bw.textContent = 'This month (' + s.stats.monthKey + '): ↑ ' + csFmtBytes(s.stats.bytesUp) + ' · ↓ ' + csFmtBytes(s.stats.bytesDown) + ' of 5 GB free cap';
     }
+    const bucketsEl = document.getElementById('csBuckets');
+    if (bucketsEl) {
+      const entries = Object.entries(s.buckets || {}).filter(([, v]) => v && (v.revision > 0 || v.byteSize > 0));
+      if (entries.length) {
+        entries.sort((a, b) => (b[1].byteSize || 0) - (a[1].byteSize || 0));
+        bucketsEl.innerHTML = entries.map(([name, meta]) =>
+          '<span class="cs-bucket-chip" title="Bucket ' + escHtml(name) + ' · rev ' + (meta.revision || 0) + '">' +
+          '<b>' + escHtml(name.replace(/_/g, ' ')) + '</b>' + (meta.byteSize > 0 ? (' ' + escHtml(csFmtBytes(meta.byteSize))) : '') +
+          ' <small>r' + (meta.revision || 0) + '</small></span>'
+        ).join('');
+        bucketsEl.hidden = false;
+      } else {
+        bucketsEl.hidden = true;
+      }
+    }
     if (authBox) authBox.hidden = !s.configured || s.signedIn;
     if (signedBox) signedBox.hidden = !s.signedIn;
     if (signedEmail) signedEmail.textContent = s.email || s.userId || 'Signed in';
@@ -1072,10 +1087,10 @@
           });
         }
       }
-      if (typeof DECK_PALETTE_EXTRA !== 'undefined' && Array.isArray(DECK_PALETTE_EXTRA)) {
-        DECK_PALETTE_EXTRA.push({
-          title: 'Cloud sync: Sync now (Supabase)',
-          category: 'Backups',
+      if (typeof deckPaletteExtra !== 'undefined' && Array.isArray(deckPaletteExtra)) {
+        deckPaletteExtra.push({
+          label: 'Cloud sync: Sync now (Supabase)',
+          hay: 'cloud sync supabase backups push pull devices',
           run: () => csRunSync({ force: false })
         });
       }

@@ -32,9 +32,18 @@
     const lanStreamThumbMap = new Map();  // active http://.../lan/stream/... url -> real raster/http thumbnail URL
     const activeDownloads = new Map(); // transferId -> { transferId, key, fileId, fileName, title, peerName, status, pct, speedBps, etaSec, received, total, error, destUrl }
     let activeCtxMenu = null;
+    let activeCtxSub = null;
     let activeCtxTargetEl = null;
 
+    function tvCloseCtxSub() {
+      if (!activeCtxSub) return;
+      const s = activeCtxSub;
+      activeCtxSub = null;
+      try { s.remove(); } catch (_) {}
+    }
+
     function tvCloseCtxMenu() {
+      tvCloseCtxSub();
       if (activeCtxTargetEl) {
         try { activeCtxTargetEl.classList.remove('ctx-active'); } catch (_) {}
         activeCtxTargetEl = null;
@@ -44,6 +53,55 @@
       activeCtxMenu = null;
       try { if (typeof m._cleanup === 'function') m._cleanup(); } catch (_) {}
       try { m.remove(); } catch (_) {}
+    }
+
+    function tvOpenCtxSub(anchorBtn, subItems) {
+      tvCloseCtxSub();
+      const list = Array.isArray(subItems) ? subItems.filter(Boolean) : [];
+      if (!list.length || !anchorBtn || !anchorBtn.isConnected) return null;
+      const sub = document.createElement('div');
+      sub.className = 'deck-ctx-menu ctx-submenu tv-ctx-menu tv-ctx-sub';
+      sub.setAttribute('role', 'menu');
+      sub.tabIndex = -1;
+      list.forEach((entry) => {
+        if (entry.sep) {
+          const sep = document.createElement('div');
+          sep.className = 'ctx-sep';
+          sep.setAttribute('role', 'separator');
+          sub.appendChild(sep);
+          return;
+        }
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ctx-item' + (entry.danger ? ' ctx-danger' : '');
+        b.setAttribute('role', 'menuitem');
+        b.setAttribute('data-no-action-icon', '');
+        if (entry.disabled) b.disabled = true;
+        if (entry.title) b.title = entry.title;
+        const icHtml = (entry.icon && typeof deckIcon === 'function') ? deckIcon(entry.icon) : '';
+        const hintHtml = entry.hint ? '<em>' + escHtml(entry.hint) + '</em>' : '';
+        b.innerHTML = icHtml + '<span>' + escHtml(entry.label) + '</span>' + hintHtml;
+        b.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          tvCloseCtxMenu();
+          if (typeof entry.run === 'function') entry.run();
+        });
+        sub.appendChild(b);
+      });
+      (activeCtxMenu || document.body).appendChild(sub);
+      const ar = anchorBtn.getBoundingClientRect();
+      const sr = sub.getBoundingClientRect();
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 720;
+      let left = ar.right + 4;
+      if (left + sr.width > vw - 8) left = Math.max(8, ar.left - sr.width - 4);
+      const top = Math.max(8, Math.min(ar.top - 4, vh - sr.height - 8));
+      sub.style.left = left + 'px';
+      sub.style.top = top + 'px';
+      sub._anchor = anchorBtn;
+      activeCtxSub = sub;
+      return sub;
     }
 
     function tvOpenCtxMenu(x, y, opts) {
@@ -89,22 +147,37 @@
           m.appendChild(sep);
           return;
         }
+        const hasSub = Array.isArray(entry.subItems) && entry.subItems.length > 0;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'ctx-item' + (entry.danger ? ' ctx-danger' : '');
+        btn.className = 'ctx-item' + (entry.danger ? ' ctx-danger' : '') + (hasSub ? ' ctx-sub' : '');
         btn.setAttribute('role', 'menuitem');
         btn.setAttribute('data-no-action-icon', '');
+        if (hasSub) btn.setAttribute('aria-haspopup', 'menu');
         if (entry.disabled) btn.disabled = true;
         if (entry.title) btn.title = entry.title;
         const icHtml = (entry.icon && typeof deckIcon === 'function') ? deckIcon(entry.icon) : '';
         const hintHtml = entry.hint ? '<em>' + escHtml(entry.hint) + '</em>' : '';
         btn.innerHTML = icHtml + '<span>' + escHtml(entry.label) + '</span>' + hintHtml;
-        btn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          tvCloseCtxMenu();
-          if (typeof entry.run === 'function') entry.run();
-        });
+        if (hasSub) {
+          btn._subItems = entry.subItems;
+          btn.addEventListener('mouseenter', () => tvOpenCtxSub(btn, entry.subItems));
+          btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const sub = tvOpenCtxSub(btn, entry.subItems);
+            const first = sub && sub.querySelector('.ctx-item:not(:disabled)');
+            if (first) first.focus({ preventScroll: true });
+          });
+        } else {
+          btn.addEventListener('mouseenter', () => tvCloseCtxSub());
+          btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            tvCloseCtxMenu();
+            if (typeof entry.run === 'function') entry.run();
+          });
+        }
         m.appendChild(btn);
       });
 
@@ -120,17 +193,42 @@
         try { activeCtxTargetEl.classList.add('ctx-active'); } catch (_) {}
       }
 
-      const onDown = (e) => { if (!m.contains(e.target)) tvCloseCtxMenu(); };
+      const onDown = (e) => {
+        if (m.contains(e.target) || (activeCtxSub && activeCtxSub.contains(e.target))) return;
+        tvCloseCtxMenu();
+      };
       const onScroll = () => tvCloseCtxMenu();
       const onKey = (e) => {
         if (!m.isConnected) { tvCloseCtxMenu(); return; }
+        const inSub = !!(activeCtxSub && activeCtxSub.contains(document.activeElement));
         if (e.key === 'Escape') {
           e.preventDefault();
           e.stopImmediatePropagation();
-          tvCloseCtxMenu();
+          if (activeCtxSub) {
+            const anc = activeCtxSub._anchor;
+            tvCloseCtxSub();
+            if (anc && anc.isConnected) anc.focus({ preventScroll: true });
+          } else {
+            tvCloseCtxMenu();
+          }
           return;
         }
-        const btns = Array.from(m.querySelectorAll('.ctx-item:not(:disabled)'));
+        if (e.key === 'ArrowRight' && !inSub && document.activeElement && document.activeElement._subItems) {
+          e.preventDefault();
+          const sub = tvOpenCtxSub(document.activeElement, document.activeElement._subItems);
+          const first = sub && sub.querySelector('.ctx-item:not(:disabled)');
+          if (first) first.focus({ preventScroll: true });
+          return;
+        }
+        if (e.key === 'ArrowLeft' && inSub) {
+          e.preventDefault();
+          const anc = activeCtxSub && activeCtxSub._anchor;
+          tvCloseCtxSub();
+          if (anc && anc.isConnected) anc.focus({ preventScroll: true });
+          return;
+        }
+        const scope = inSub ? activeCtxSub : m;
+        const btns = Array.from(scope.querySelectorAll('.ctx-item:not(:disabled)'));
         if (!btns.length) return;
         const idx = btns.indexOf(document.activeElement);
         if (e.key === 'ArrowDown') {
@@ -261,15 +359,20 @@
       const urls = new Set((items || []).map(it => it && it.url ? String(it.url).toLowerCase() : '').filter(Boolean));
       if (!urls.size) return 0;
 
-      // Remove from ytQueue
+      // Remove from ytQueue and keep ytQueueIndex pointing at the same item (or clamped)
       try {
         if (typeof ytQueue !== 'undefined' && Array.isArray(ytQueue)) {
           const before = ytQueue.length;
+          const curUrl = (typeof ytQueueIndex === 'number' && ytQueue[ytQueueIndex]) ? ytQueue[ytQueueIndex].url : '';
           for (let i = ytQueue.length - 1; i >= 0; i--) {
             const q = ytQueue[i];
             if (q && q.url && urls.has(String(q.url).toLowerCase())) ytQueue.splice(i, 1);
           }
           if (ytQueue.length !== before) {
+            if (typeof ytQueueIndex === 'number') {
+              const ni = curUrl ? ytQueue.findIndex(q => q && q.url === curUrl) : -1;
+              ytQueueIndex = ni >= 0 ? ni : Math.max(0, Math.min(ytQueueIndex, ytQueue.length - 1));
+            }
             if (typeof saveQueue === 'function') saveQueue();
             if (typeof renderQueue === 'function') renderQueue();
           }
@@ -568,8 +671,13 @@
         if (sb) sb.click();
         setTimeout(() => {
           const navItems = Array.from(document.querySelectorAll('#settingsModal .set-nav-item'));
-          const hit = navItems.find(b => /cloud\s*sync/i.test(b.textContent || ''));
+          const hit = navItems.find(b => /cloud\s*sync/i.test(b.textContent || ''))
+            || navItems.find(b => /backups/i.test(b.textContent || ''));
           if (hit) hit.click();
+          setTimeout(() => {
+            const cs = document.getElementById('csStatus') || document.getElementById('csProjectUrl') || document.querySelector('#settingsModal [id^="cs"]');
+            if (cs && typeof cs.scrollIntoView === 'function') cs.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 80);
         }, 120);
       } catch (_) {}
     }
@@ -718,12 +826,13 @@
       }
 
       const cleanShowName = (raw) => String(raw || '')
+        .replace(/^(?:www\.?\s*)?(?:1tamilmv|tamilmv|tamilblasters|yts|rarbg|eztv|ettv|tgx|psa|pahe|mkvcage|mkvking|galaxy(?:rg|tv)|moviesmod|hdhub4u|vegamovies|filmyzilla|katmoviehd|bollyflix|mkvmoviespoint)[a-z0-9.\-]*[\s\-–—._*]*/gi, ' ')
         .replace(/\[[^\]]*\]/g, ' ')
         .replace(/\((?:19|20)\d{2}\)/g, ' ')
-        .replace(/[._]+/g, ' ')
+        .replace(/[._*]+/g, ' ')
         .replace(/\b(?:2160p|1080p|720p|480p|4k|uhd|hdr10?|bluray|blu-ray|bdrip|brrip|webrip|web-dl|hdtv|dvdrip|remux|x264|x265|h\.?264|h\.?265|hevc|av1|complete|repack|proper).*$/i, '')
         .replace(/\b(?:19|20)\d{2}\b\s*$/g, '')
-        .replace(/^[\s\-–—:]+|[\s\-–—:]+$/g, '')
+        .replace(/^[\s\-–—:*|]+|[\s\-–—:*|]+$/g, '')
         .replace(/\s{2,}/g, ' ').trim();
 
       show = cleanShowName(show);
@@ -794,13 +903,17 @@
               thumb: (ep.image && (ep.image.medium || ep.image.original)) || ''
             };
           });
+          const rawSummary = String(d.summary || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+          const trimmedSummary = rawSummary.length <= 320
+            ? rawSummary
+            : (rawSummary.slice(0, 320).replace(/\s+\S*$/, '').replace(/[,;:\s]+$/, '') + '…');
           const data = {
             name: d.name,
             premiered: d.premiered ? d.premiered.slice(0, 4) : '',
             rating: d.rating && d.rating.average ? d.rating.average : null,
             genres: Array.isArray(d.genres) ? d.genres.slice(0, 3) : [],
             poster: (d.image && (d.image.medium || d.image.original)) || '',
-            summary: String(d.summary || '').replace(/<[^>]+>/g, '').trim().slice(0, 220),
+            summary: trimmedSummary,
             episodes
           };
           const next = tvCacheRead();
@@ -969,6 +1082,13 @@
         '?token=' + encodeURIComponent(peer.token) + (acct ? ('&acct=' + encodeURIComponent(acct)) : '');
     }
 
+    function tvBuildLanThumbUrl(peer, remoteItem) {
+      if (!peer || !remoteItem || !peer.ip || !peer.port || !remoteItem.id || !peer.token) return '';
+      const acct = peer.accountTag || (lanState.selfInfo && lanState.selfInfo.accountTag) || '';
+      return 'http://' + peer.ip + ':' + peer.port + '/lan/thumb/' + encodeURIComponent(remoteItem.id) + '.jpg' +
+        '?token=' + encodeURIComponent(peer.token) + (acct ? ('&acct=' + encodeURIComponent(acct)) : '');
+    }
+
     async function tvAttachRemoteSubtitle(slotIdx, streamUrl, peer, remoteItem) {
       if (!remoteItem || !Array.isArray(remoteItem.subs) || !remoteItem.subs.length) return;
       if (typeof subAttachText !== 'function') return;
@@ -1060,7 +1180,7 @@
       const episode = (item && item.episode != null) ? item.episode : match.item.episode;
       const epTag = (item && item.epTag) || match.item.epTag || (season != null && episode != null ? ('S' + String(season).padStart(2, '0') + 'E' + String(episode).padStart(2, '0')) : '');
       const originUrl = (item && item.url) || match.item.url || '';
-      const initialThumb = tvLookupCachedThumb(showName, epTag, originUrl);
+      const initialThumb = tvLookupCachedThumb(showName, epTag, originUrl) || tvBuildLanThumbUrl(match.peer, match.item);
 
       lanStreamOriginMap.set(streamUrl, {
         originUrl,
@@ -1151,6 +1271,7 @@
           txt.textContent = parts.join(' · ');
         }
       });
+      if (typeof activeModalRoot._updateBatchBar === 'function') activeModalRoot._updateBatchBar();
     }
 
     async function tvStartLanDownload(item, match) {
@@ -1436,7 +1557,7 @@
         '<div class="modal tv-lib-modal" role="dialog" aria-modal="true" aria-label="TV and Local Media Library" tabindex="-1">' +
           '<div class="tv-lib-head deck-dialog-header">' +
             '<div class="tv-lib-title">' + (typeof deckIcon === 'function' ? deckIcon('tvSeries') : '') + '<h2>TV &amp; Local Library</h2><span class="tv-lib-stats" id="tvLibStats"></span></div>' +
-            '<input type="search" id="tvLibSearch" class="tv-lib-search" placeholder="Filter shows, episodes, movies…" autocomplete="off">' +
+            '<input type="search" id="tvLibSearch" class="tv-lib-search" aria-label="Filter shows, episodes, and movies" placeholder="Filter shows, episodes, movies…" autocomplete="off">' +
             '<button type="button" class="tv-lib-filter" id="tvLibHereOnly" aria-pressed="false" title="Show only files saved on this device" data-keep-action-label="">This device only</button>' +
             '<button type="button" class="tv-lib-add" id="tvLibAddBtn" data-keep-action-label="">Add local files</button>' +
             '<button type="button" class="modal-x" id="tvLibClose" data-modal-x="" aria-label="Close" title="Close (Esc)">×</button>' +
@@ -1462,6 +1583,9 @@
         if (e.key === 'Escape') {
           if (activeCtxMenu && activeCtxMenu.isConnected) {
             e.preventDefault(); e.stopPropagation(); tvCloseCtxMenu(); return;
+          }
+          if (editingDeviceTarget) {
+            e.preventDefault(); e.stopPropagation(); editingDeviceTarget = null; renderLanBar(); return;
           }
           e.preventDefault(); e.stopPropagation(); close();
         }
@@ -1548,7 +1672,7 @@
             '<span class="tv-peer-pill locked">' +
               '<b>Sign in to Cloud Sync</b><small>Stream &amp; transfer uses your Cloud Sync account to authenticate devices</small>' +
             '</span>' +
-            '<button type="button" class="tv-lan-btn primary" id="tvLanSignInBtn" data-keep-action-label="">Sign in…</button>';
+            '<button type="button" class="tv-lan-btn primary" id="tvLanSignInBtn" data-no-action-icon="" data-keep-action-label="">Sign in…</button>';
         } else {
           const acctChip = (self && self.accountEmail)
             ? '<span class="tv-peer-pill acct" title="Authenticated via your Cloud Sync account (' + escHtml(self.accountEmail) + ')">' +
@@ -1592,6 +1716,9 @@
           middleHtml = acctChip + (chipsHtml || (lanState.probing ? '<span class="tv-peer-pill checking">Checking your other devices…</span>' : '<span class="tv-peer-pill offline"><small>No other devices synced yet</small></span>'));
         }
 
+        // Do not clobber an active inline device rename input during background peer/poster refreshes.
+        const activeRenameInp = lanBar.querySelector('#tvRenameInput');
+        if (editingDeviceTarget && activeRenameInp && document.activeElement === activeRenameInp) return;
         const folderTip = lanState.transfersDir ? ('Saved files folder: ' + lanState.transfersDir) : 'Open downloaded files folder';
         lanBar.innerHTML =
           '<div class="tv-lan-peers">' +
@@ -1599,9 +1726,9 @@
             middleHtml +
           '</div>' +
           '<div class="tv-lan-utils">' +
-            (!signedOut ? '<button type="button" class="tv-lan-btn" id="tvLanRefreshBtn" data-keep-action-label=""' + (lanState.probing ? ' disabled' : '') + '>' + (lanState.probing ? 'Checking…' : '↻ Refresh') + '</button>' : '') +
-            '<button type="button" class="tv-lan-btn" id="tvLanOpenDirBtn" title="' + escHtml(folderTip) + '" data-keep-action-label="">Downloads folder</button>' +
-            '<button type="button" class="tv-lan-btn" id="tvLanPickDirBtn" title="Choose where saved episodes &amp; videos are stored" data-keep-action-label="">Change…</button>' +
+            (!signedOut ? '<button type="button" class="tv-lan-btn" id="tvLanRefreshBtn" data-no-action-icon="" data-keep-action-label=""' + (lanState.probing ? ' disabled' : '') + '>' + (lanState.probing ? 'Checking…' : '↻ Refresh') + '</button>' : '') +
+            '<button type="button" class="tv-lan-btn" id="tvLanOpenDirBtn" data-no-action-icon="" title="' + escHtml(folderTip) + '" data-keep-action-label="">Downloads folder</button>' +
+            '<button type="button" class="tv-lan-btn" id="tvLanPickDirBtn" data-no-action-icon="" title="Choose where saved episodes &amp; videos are stored" data-keep-action-label="">Change…</button>' +
           '</div>';
 
         const signInBtn = lanBar.querySelector('#tvLanSignInBtn');
@@ -1747,6 +1874,7 @@
           const streamBtn = document.createElement('button');
           streamBtn.type = 'button';
           streamBtn.className = 'tv-ep-stream';
+          streamBtn.setAttribute('data-no-action-icon', '');
           streamBtn.setAttribute('data-keep-action-label', '');
           streamBtn.title = 'Stream directly from ' + (match.peer.deviceName || 'other PC') + ' over Wi-Fi/LAN (0 disk space)';
           streamBtn.textContent = '▶ Stream';
@@ -1758,6 +1886,7 @@
           const saveBtn = document.createElement('button');
           saveBtn.type = 'button';
           saveBtn.className = 'tv-ep-save' + (dl && dl.status === 'error' ? ' retry' : '');
+          saveBtn.setAttribute('data-no-action-icon', '');
           saveBtn.setAttribute('data-keep-action-label', '');
           saveBtn.title = dl && dl.status === 'error'
             ? ('Previous transfer paused (' + (dl.error || 'interrupted') + ') — click to resume from where it stopped')
@@ -1786,33 +1915,116 @@
         return () => offBtn.click();
       }
 
+      function tvAllocateNewSlot() {
+        const maxS = typeof MAX_SLOTS === 'number' ? MAX_SLOTS : 16;
+        const vis = Math.max(1, Math.min(maxS, typeof layoutCount === 'number' ? layoutCount : 1));
+        let free = -1;
+        for (let k = vis; k < maxS; k++) {
+          if (!(slots[k] && slots[k].url)) { free = k; break; }
+        }
+        if (free < 0) {
+          for (let k = 0; k < maxS; k++) {
+            if (!(slots[k] && slots[k].url)) { free = k; break; }
+          }
+        }
+        if (free < 0) {
+          if (typeof deckToast === 'function') deckToast('All slots are in use. Close a slot or add this item to Media queue.', 'info');
+          return -1;
+        }
+        if (free >= vis) {
+          try { if (typeof deckReserveSlot === 'function') deckReserveSlot(free); } catch (_) {}
+          try {
+            const want = (typeof layoutAutoFit !== 'undefined' && layoutAutoFit && typeof minimalLayoutFor === 'function')
+              ? minimalLayoutFor(free + 1)
+              : (free + 1);
+            if (typeof setLayoutCount === 'function') setLayoutCount(Math.max(vis, want));
+            else if (typeof layoutCount === 'number') { layoutCount = Math.max(vis, want); if (typeof applyLayout === 'function') applyLayout(); }
+          } catch (_) {}
+        }
+        return free;
+      }
+
+      function tvPlayInTargetSlot(item, match, targetSlot, closeFn) {
+        let slotIdx = targetSlot;
+        if (slotIdx === 'new') {
+          slotIdx = tvAllocateNewSlot();
+          if (slotIdx < 0) return;
+        } else if (typeof slotIdx === 'number' && typeof layoutCount === 'number' && slotIdx >= layoutCount) {
+          try { if (typeof deckReserveSlot === 'function') deckReserveSlot(slotIdx); } catch (_) {}
+          try {
+            if (typeof setLayoutCount === 'function') setLayoutCount(slotIdx + 1);
+            else { layoutCount = slotIdx + 1; if (typeof applyLayout === 'function') applyLayout(); }
+          } catch (_) {}
+        }
+        if (typeof slotIdx !== 'number' || slotIdx < 0) slotIdx = typeof activeSlot === 'number' ? activeSlot : 0;
+        try { if (typeof setActiveSlot === 'function') setActiveSlot(slotIdx); } catch (_) {}
+        if (match) {
+          tvStartLanStream(item, match, closeFn, slotIdx);
+        } else {
+          tvRecordDeviceForUrl(item.url, { played: true });
+          try { if (typeof input !== 'undefined' && input) input.value = item.url; } catch (_) {}
+          loadUrl(item.url, slotIdx);
+          if (typeof closeFn === 'function') closeFn();
+        }
+      }
+
+      function tvBuildSlotSubItems(item, match, closeFn) {
+        const vis = Math.max(1, typeof layoutCount === 'number' ? layoutCount : 1);
+        const maxS = typeof MAX_SLOTS === 'number' ? MAX_SLOTS : 16;
+        const curActive = typeof activeSlot === 'number' ? activeSlot : 0;
+        const sub = [];
+        for (let n = 0; n < vis; n++) {
+          const busy = !!(slots[n] && slots[n].url);
+          let lbl = 'Slot ' + (n + 1);
+          if (busy) {
+            const rawName = String(slots[n].label || slots[n].kind || '').trim();
+            if (rawName) lbl += ' · ' + rawName.slice(0, 26);
+          }
+          if (n === curActive) lbl += ' (active)';
+          sub.push({
+            label: lbl,
+            icon: busy ? 'sync' : 'grid',
+            hint: busy ? 'busy' : 'empty',
+            run: () => tvPlayInTargetSlot(item, match, n, closeFn)
+          });
+        }
+        if (vis < maxS) {
+          sub.push({ sep: true });
+          sub.push({
+            label: 'New slot (Slot ' + (vis + 1) + ')',
+            icon: 'plus',
+            hint: 'adds slot',
+            run: () => tvPlayInTargetSlot(item, match, 'new', closeFn)
+          });
+        }
+        return sub;
+      }
+
       function openItemContextMenu(e, item, rowEl, headingOverride) {
         e.preventDefault();
         e.stopPropagation();
         const missing = item.presentHere === false;
         const match = missing ? item.remoteMatch : null;
+        const maxS = typeof MAX_SLOTS === 'number' ? MAX_SLOTS : 16;
+        const canNewSlot = (typeof layoutCount !== 'number' || layoutCount < maxS);
         const menuItems = [];
 
         if (!missing) {
           menuItems.push({
             label: item.pos > 10 && !item.watched ? 'Resume in active slot' : 'Play in active slot',
             icon: 'play',
-            run: () => {
-              tvRecordDeviceForUrl(item.url, { played: true });
-              loadUrl(item.url, activeSlot);
-              close();
-            }
+            run: () => tvPlayInTargetSlot(item, null, typeof activeSlot === 'number' ? activeSlot : 0, close)
           });
-          if (typeof layoutCount === 'number' && layoutCount > 1) {
-            const nextSlot = (activeSlot + 1) % layoutCount;
+          menuItems.push({
+            label: 'Play in slot…',
+            icon: 'play',
+            subItems: tvBuildSlotSubItems(item, null, close)
+          });
+          if (canNewSlot) {
             menuItems.push({
-              label: 'Play in Slot ' + (nextSlot + 1),
+              label: 'Open in new slot',
               icon: 'grid',
-              run: () => {
-                tvRecordDeviceForUrl(item.url, { played: true });
-                loadUrl(item.url, nextSlot);
-                close();
-              }
+              run: () => tvPlayInTargetSlot(item, null, 'new', close)
             });
           }
           if (window.DeckPlayQueue && typeof window.DeckPlayQueue.addMany === 'function') {
@@ -1856,12 +2068,16 @@
             hint: sz,
             run: () => tvStartLanStream(item, match, close)
           });
-          if (typeof layoutCount === 'number' && layoutCount > 1) {
-            const nextSlot = (activeSlot + 1) % layoutCount;
+          menuItems.push({
+            label: 'Stream in slot…',
+            icon: 'play',
+            subItems: tvBuildSlotSubItems(item, match, close)
+          });
+          if (canNewSlot) {
             menuItems.push({
-              label: 'Stream in Slot ' + (nextSlot + 1),
+              label: 'Stream in new slot',
               icon: 'grid',
-              run: () => tvStartLanStream(item, match, close, nextSlot)
+              run: () => tvPlayInTargetSlot(item, match, 'new', close)
             });
           }
           const dl = tvFindActiveDownloadForMatch(match);
@@ -1937,16 +2153,26 @@
 
         if (sh.nextEp) {
           const epTag = sh.nextEp.epTag || 'next episode';
+          const maxS = typeof MAX_SLOTS === 'number' ? MAX_SLOTS : 16;
+          const canNewSlot = (typeof layoutCount !== 'number' || layoutCount < maxS);
           if (sh.nextEp.presentHere !== false) {
             menuItems.push({
               label: (sh.nextEp.pct > 0 ? 'Resume ' : 'Play ') + epTag,
               icon: 'play',
-              run: () => {
-                tvRecordDeviceForUrl(sh.nextEp.url, { played: true });
-                loadUrl(sh.nextEp.url, activeSlot);
-                close();
-              }
+              run: () => tvPlayInTargetSlot(sh.nextEp, null, typeof activeSlot === 'number' ? activeSlot : 0, close)
             });
+            menuItems.push({
+              label: 'Play ' + epTag + ' in slot…',
+              icon: 'play',
+              subItems: tvBuildSlotSubItems(sh.nextEp, null, close)
+            });
+            if (canNewSlot) {
+              menuItems.push({
+                label: 'Open ' + epTag + ' in new slot',
+                icon: 'grid',
+                run: () => tvPlayInTargetSlot(sh.nextEp, null, 'new', close)
+              });
+            }
           } else if (sh.nextEp.remoteMatch) {
             const pName = tvDeviceDisplayName(sh.nextEp.remoteMatch.peer.deviceName, sh.nextEp.remoteMatch.peer.peerId, sh.nextEp.remoteMatch.peer.arch);
             menuItems.push({
@@ -1955,6 +2181,18 @@
               hint: pName,
               run: () => tvStartLanStream(sh.nextEp, sh.nextEp.remoteMatch, close)
             });
+            menuItems.push({
+              label: 'Stream ' + epTag + ' in slot…',
+              icon: 'play',
+              subItems: tvBuildSlotSubItems(sh.nextEp, sh.nextEp.remoteMatch, close)
+            });
+            if (canNewSlot) {
+              menuItems.push({
+                label: 'Stream ' + epTag + ' in new slot',
+                icon: 'grid',
+                run: () => tvPlayInTargetSlot(sh.nextEp, sh.nextEp.remoteMatch, 'new', close)
+              });
+            }
             menuItems.push({
               label: 'Save ' + epTag + ' to this PC',
               icon: 'download',
@@ -2092,7 +2330,37 @@
         });
       }
 
+      function tvUpdateBatchBar() {
+        if (!activeModalRoot || !activeModalRoot.isConnected) return;
+        const bar = activeModalRoot.querySelector('#tvBatchTransferBar');
+        const active = Array.from(activeDownloads.values()).filter(d => d && (d.status === 'starting' || d.status === 'downloading'));
+        if (!bar) return;
+        if (!active.length) { bar.hidden = true; return; }
+        let total = 0, received = 0, speed = 0;
+        active.forEach(d => {
+          total += Number(d.totalBytes || d.total || 0);
+          received += Number(d.receivedBytes || d.received || 0);
+          speed += Number(d.speedBps || 0);
+        });
+        const pct = total > 0 ? Math.min(100, Math.round((received / total) * 100)) : Math.round(active.reduce((a, d) => a + (Number(d.pct) || 0), 0) / active.length);
+        const fill = bar.querySelector('.tv-batch-fill');
+        const txt = bar.querySelector('.tv-batch-txt');
+        if (fill) fill.style.width = pct + '%';
+        if (txt) {
+          const parts = ['Saving ' + active.length + ' file' + (active.length === 1 ? '' : 's') + ' · ' + pct + '%'];
+          const spd = tvFmtSpeed(speed);
+          if (spd) parts.push(spd);
+          txt.textContent = parts.join(' · ');
+        }
+        bar.hidden = false;
+      }
+
       function render() {
+        if (typeof window.__deckLastScrollAt === 'number' && Date.now() - window.__deckLastScrollAt < 350 && body && body.childElementCount) {
+          clearTimeout(render._deferT);
+          render._deferT = setTimeout(() => { if (bd && bd.isConnected && bd.classList.contains('open')) render(); }, 400);
+          return;
+        }
         renderLanBar();
         const lib = tvCollectLocalLibrary();
         const presentTotal = lib.shows.reduce((a, s) => a + s.presentCount, 0) + lib.movies.filter(m => m.presentHere === true).length;
@@ -2102,6 +2370,21 @@
         if (streamableTotal > 0) devSuffix += ' · ' + streamableTotal + ' streamable';
         statsEl.textContent = lib.shows.length + ' series · ' + lib.movies.length + ' movies/videos' + devSuffix;
         body.innerHTML = '';
+
+        // Batch LAN transfer progress bar (shown whenever 1+ transfers are active)
+        const activeDls = Array.from(activeDownloads.values()).filter(d => d && (d.status === 'starting' || d.status === 'downloading'));
+        const batchBar = document.createElement('div');
+        batchBar.id = 'tvBatchTransferBar';
+        batchBar.className = 'tv-batch-bar';
+        batchBar.hidden = !activeDls.length;
+        batchBar.innerHTML =
+          '<div class="tv-batch-meta"><span class="tv-batch-txt"></span><button type="button" class="tv-ep-cancel" id="tvBatchCancelAll" data-no-action-icon="" data-keep-action-label="">Cancel all</button></div>' +
+          '<div class="tv-dl-track"><i class="tv-dl-fill tv-batch-fill" style="width:0%"></i></div>';
+        batchBar.querySelector('#tvBatchCancelAll').addEventListener('click', () => {
+          Array.from(activeDownloads.keys()).forEach(tid => tvCancelLanDownload(tid));
+        });
+        body.appendChild(batchBar);
+        if (activeDls.length) tvUpdateBatchBar();
 
         if (!lib.total) {
           body.innerHTML =
@@ -2145,10 +2428,11 @@
           hero.className = 'tv-hero';
           hero.innerHTML =
             '<div class="tv-hero-poster">' +
-              (meta && meta.poster ? '<img src="' + escHtml(meta.poster) + '" alt="" referrerpolicy="no-referrer">' : '<div class="tv-poster-ph">' + escHtml(sh.name.slice(0, 2).toUpperCase()) + '</div>') +
+              '<div class="tv-poster-ph">' + escHtml(sh.name.slice(0, 2).toUpperCase()) + '</div>' +
+              (meta && meta.poster ? '<img src="' + escHtml(meta.poster) + '" alt="" referrerpolicy="no-referrer" onerror="this.remove()">' : '') +
             '</div>' +
             '<div class="tv-hero-info">' +
-              '<h3>' + escHtml((meta && meta.name) || sh.name) + (meta && meta.premiered ? ' <span class="tv-year">(' + escHtml(meta.premiered) + ')</span>' : sh.year ? ' <span class="tv-year">(' + escHtml(sh.year) + ')</span>' : '') + '</h3>' +
+              '<h3 data-no-action-icon="">' + escHtml((meta && meta.name) || sh.name) + (meta && meta.premiered ? ' <span class="tv-year">(' + escHtml(meta.premiered) + ')</span>' : sh.year ? ' <span class="tv-year">(' + escHtml(sh.year) + ')</span>' : '') + '</h3>' +
               '<div class="tv-hero-meta">' +
                 (meta && meta.rating ? '<span class="tv-badge">★ ' + escHtml(String(meta.rating)) + '</span>' : '') +
                 (meta && meta.genres && meta.genres.length ? '<span>' + escHtml(meta.genres.join(' · ')) + '</span>' : '') +
@@ -2172,6 +2456,7 @@
               const saveHero = document.createElement('button');
               saveHero.type = 'button';
               saveHero.className = 'tv-ep-save';
+              saveHero.setAttribute('data-no-action-icon', '');
               saveHero.setAttribute('data-keep-action-label', '');
               saveHero.textContent = '⬇ Save ' + epTag + ' to PC';
               saveHero.addEventListener('click', () => tvStartLanDownload(sh.nextEp, sh.nextEp.remoteMatch));
@@ -2210,16 +2495,24 @@
 
           const epList = document.createElement('div');
           epList.className = 'tv-ep-list';
+          let shownEps = 0;
           (sh.seasons.get(selectedSeason) || []).forEach((ep) => {
             if (hereOnly && ep.presentHere === false) return;
             const epMeta = meta && meta.episodes && ep.epTag ? meta.episodes[ep.epTag] : null;
+            const epName = (epMeta && epMeta.name) || ep.episodeTitle || ('Episode ' + (ep.episode != null ? ep.episode : ''));
+            if (filterQ) {
+              const hay = [sh.name, ep.epTag, epName, ep.cleanTitle, ep.quality].filter(Boolean).join(' ').toLowerCase();
+              if (!hay.includes(filterQ)) return;
+            }
+            shownEps++;
             const missingOffline = ep.presentHere === false && !ep.remoteMatch;
             const row = document.createElement('div');
             row.className = 'tv-ep-row' + (ep.watched ? ' watched' : '') + (missingOffline ? ' tv-missing-here' : '') + (ep.remoteMatch ? ' tv-remote-ready' : '');
-            const epName = (epMeta && epMeta.name) || ep.episodeTitle || ('Episode ' + (ep.episode != null ? ep.episode : ''));
+            const epThumbSrc = (epMeta && epMeta.thumb) || (ep.remoteMatch ? tvBuildLanThumbUrl(ep.remoteMatch.peer, ep.remoteMatch.item) : '');
             row.innerHTML =
               '<div class="tv-ep-thumb">' +
-                (epMeta && epMeta.thumb ? '<img src="' + escHtml(epMeta.thumb) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<span>' + escHtml(ep.epTag || 'EP') + '</span>') +
+                '<span>' + escHtml(ep.epTag || 'EP') + '</span>' +
+                (epThumbSrc ? '<img src="' + escHtml(epThumbSrc) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') +
                 (ep.pct > 0 ? '<i class="tv-ep-bar" style="width:' + Math.min(100, ep.pct) + '%"></i>' : '') +
               '</div>' +
               '<div class="tv-ep-info">' +
@@ -2236,6 +2529,16 @@
             row.addEventListener('contextmenu', (e) => openItemContextMenu(e, ep, row, ep.epTag ? (ep.epTag + ' · ' + epName) : ep.cleanTitle));
             epList.appendChild(row);
           });
+          if (!shownEps) {
+            const emptyEp = document.createElement('div');
+            emptyEp.className = 'tv-lib-empty';
+            emptyEp.innerHTML = filterQ
+              ? '<strong>No episodes match “' + escHtml(searchEl.value.trim()) + '”</strong><p><button type="button" class="tv-lan-btn" id="tvClearEpFilter">Clear search</button></p>'
+              : '<strong>No episodes from Season ' + escHtml(String(selectedSeason)) + ' are stored on ' + escHtml(currentDeviceName || 'this PC') + '</strong><p>Turn off <b>This device only</b> to stream or save them from another PC.</p>';
+            const clr = emptyEp.querySelector('#tvClearEpFilter');
+            if (clr) clr.addEventListener('click', () => { filterQ = ''; searchEl.value = ''; render(); });
+            epList.appendChild(emptyEp);
+          }
           detail.appendChild(epList);
           body.appendChild(detail);
 
@@ -2248,11 +2551,53 @@
           return;
         }
 
+        // Continue Watching shelf (in-progress local or streamable LAN episodes & movies)
+        const continueItems = [];
+        shows.forEach((sh) => {
+          const inp = sh.episodes.find(e => !e.watched && e.pct > 0 && (e.presentHere !== false || !!e.remoteMatch));
+          if (inp) continueItems.push({ item: inp, show: sh, meta: (metaCache[sh.key] && metaCache[sh.key].data) || null });
+        });
+        movies.forEach((m) => {
+          if (!m.watched && m.pct > 0 && (m.presentHere !== false || !!m.remoteMatch)) continueItems.push({ item: m, show: null, meta: null });
+        });
+        if (continueItems.length && !q) {
+          const cSec = document.createElement('section');
+          cSec.className = 'tv-section tv-continue-sec';
+          cSec.innerHTML = '<h3 data-no-action-icon="">Continue Watching (' + continueItems.length + ')</h3>';
+          const cRow = document.createElement('div');
+          cRow.className = 'tv-continue-row';
+          continueItems.slice(0, 8).forEach(({ item, show, meta }) => {
+            const epMeta = meta && meta.episodes && item.epTag ? meta.episodes[item.epTag] : null;
+            const thumb = (epMeta && epMeta.thumb) || (meta && meta.poster) || (item.remoteMatch ? tvBuildLanThumbUrl(item.remoteMatch.peer, item.remoteMatch.item) : '') || (typeof deckLocalThumb === 'function' ? deckLocalThumb(item.url) : '');
+            const goodThumb = thumb && !/^data:image\/svg\+xml/i.test(thumb) ? thumb : '';
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = 'tv-continue-card';
+            const titleText = show ? ((meta && meta.name) || show.name) : item.cleanTitle;
+            const subText = (item.epTag ? item.epTag + ' · ' : '') + item.pct + '% watched' + (item.presentHere === false && item.remoteMatch ? (' · Stream from ' + tvDeviceDisplayName(item.remoteMatch.peer.deviceName, item.remoteMatch.peer.peerId, item.remoteMatch.peer.arch)) : '');
+            card.innerHTML =
+              '<div class="tv-continue-thumb">' +
+                '<span>' + escHtml(item.epTag || titleText.slice(0, 2).toUpperCase()) + '</span>' +
+                (goodThumb ? '<img src="' + escHtml(goodThumb) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') +
+                '<i class="tv-ep-bar" style="width:' + Math.min(100, item.pct) + '%"></i>' +
+              '</div>' +
+              '<div class="tv-continue-info"><strong>' + escHtml(titleText) + '</strong><small>' + escHtml(subText) + '</small></div>';
+            card.addEventListener('click', () => {
+              if (item.presentHere === false && item.remoteMatch) tvStartLanStream(item, item.remoteMatch, close);
+              else { tvRecordDeviceForUrl(item.url, { played: true }); loadUrl(item.url, activeSlot); close(); }
+            });
+            card.addEventListener('contextmenu', (e) => openItemContextMenu(e, item, card, titleText));
+            cRow.appendChild(card);
+          });
+          cSec.appendChild(cRow);
+          body.appendChild(cSec);
+        }
+
         // Grid of TV series posters
         if (shows.length) {
           const sec = document.createElement('section');
           sec.className = 'tv-section';
-          sec.innerHTML = '<h3>TV Series (' + shows.length + ')</h3>';
+          sec.innerHTML = '<h3 data-no-action-icon="">TV Series (' + shows.length + ')</h3>';
           const grid = document.createElement('div');
           grid.className = 'tv-poster-grid';
           shows.forEach((sh) => {
@@ -2278,7 +2623,8 @@
             card.className = 'tv-show-card' + (allMissing && sh.streamableCount === 0 ? ' tv-missing-here' : '');
             card.innerHTML =
               '<div class="tv-card-poster">' +
-                (meta && meta.poster ? '<img src="' + escHtml(meta.poster) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<div class="tv-poster-ph">' + escHtml(sh.name.slice(0, 2).toUpperCase()) + '</div>') +
+                '<div class="tv-poster-ph">' + escHtml(sh.name.slice(0, 2).toUpperCase()) + '</div>' +
+                (meta && meta.poster ? '<img src="' + escHtml(meta.poster) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') +
                 '<span class="tv-card-seasons">' + sh.seasons.size + 'S · ' + sh.totalCount + 'E</span>' +
                 devBadge +
                 '<i class="tv-card-prog"><b style="width:' + pct + '%"></b></i>' +
@@ -2307,7 +2653,7 @@
         if (movies.length) {
           const sec = document.createElement('section');
           sec.className = 'tv-section';
-          sec.innerHTML = '<h3>Movies &amp; Local Videos (' + movies.length + ')</h3>';
+          sec.innerHTML = '<h3 data-no-action-icon="">Movies &amp; Local Videos (' + movies.length + ')</h3>';
           const list = document.createElement('div');
           list.className = 'tv-ep-list';
           movies.forEach((m) => {
@@ -2333,16 +2679,27 @@
           body.appendChild(sec);
         }
 
-        if (hereOnly && !shows.length && !movies.length) {
-          body.innerHTML =
-            '<div class="tv-lib-empty">' +
-              '<strong>No local files found on ' + escHtml(currentDeviceName || 'this PC') + '</strong>' +
-              '<p>The tracked shows and videos in your library were played on another device or moved. Turn off <b>This device only</b> to stream or save them.</p>' +
-            '</div>';
+        if (!shows.length && !movies.length) {
+          if (filterQ) {
+            body.innerHTML =
+              '<div class="tv-lib-empty">' +
+                '<strong>No shows or videos match “' + escHtml(searchEl.value.trim()) + '”</strong>' +
+                '<p><button type="button" class="tv-lan-btn" id="tvClearSearchBtn">Clear search</button></p>' +
+              '</div>';
+            const clr = body.querySelector('#tvClearSearchBtn');
+            if (clr) clr.addEventListener('click', () => { filterQ = ''; searchEl.value = ''; render(); });
+          } else if (hereOnly) {
+            body.innerHTML =
+              '<div class="tv-lib-empty">' +
+                '<strong>No local files found on ' + escHtml(currentDeviceName || 'this PC') + '</strong>' +
+                '<p>The tracked shows and videos in your library were played on another device or moved. Turn off <b>This device only</b> to stream or save them.</p>' +
+              '</div>';
+          }
         }
       }
 
       activeModalRoot = bd;
+      activeModalRoot._updateBatchBar = tvUpdateBatchBar;
       activeModalRender = () => { if (bd.isConnected) render(); };
       render();
 

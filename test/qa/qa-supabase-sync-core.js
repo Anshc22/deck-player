@@ -442,3 +442,30 @@ test('NUL-corrupted deck-sync-state.json with no .bak resets cleanly with readab
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('DECK_DISABLE_REMOTE_CLOUD_SYNC=1 blocks remote Supabase URLs while allowing 127.0.0.1 mock servers', async () => {
+  const prev = process.env.DECK_DISABLE_REMOTE_CLOUD_SYNC;
+  process.env.DECK_DISABLE_REMOTE_CLOUD_SYNC = '1';
+  const mock = makeMockSupabase();
+  const dirRemote = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-sb-qa-remote-'));
+  const dirLocal = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-sb-qa-local-'));
+  try {
+    const remoteClient = sb.create({ userDataDir: dirRemote, fetchFn: mock.fetchFn, nowFn: () => 1700000000000 });
+    remoteClient.configure({ url: 'https://demo.supabase.co', anonKey: 'anon-key', enabled: true });
+    assert.equal(remoteClient.publicStatus().enabled, false, 'remote cloud sync must report disabled under QA guard');
+    const remoteRes = await remoteClient.signInPassword('ansh@example.com', 'password123', false);
+    assert.equal(remoteRes.ok, false);
+    assert.match(String(remoteRes.error || ''), /DECK_DISABLE_REMOTE_CLOUD_SYNC=1/);
+
+    const localClient = sb.create({ userDataDir: dirLocal, fetchFn: mock.fetchFn, nowFn: () => 1700000000000 });
+    localClient.configure({ url: 'http://127.0.0.1:54321', anonKey: 'anon-key', enabled: true });
+    assert.equal(localClient.publicStatus().enabled, true, 'localhost mock server must remain allowed under QA guard');
+    const localRes = await localClient.signInPassword('ansh@example.com', 'password123', false);
+    assert.equal(localRes.ok, true);
+  } finally {
+    if (prev === undefined) delete process.env.DECK_DISABLE_REMOTE_CLOUD_SYNC;
+    else process.env.DECK_DISABLE_REMOTE_CLOUD_SYNC = prev;
+    fs.rmSync(dirRemote, { recursive: true, force: true });
+    fs.rmSync(dirLocal, { recursive: true, force: true });
+  }
+});

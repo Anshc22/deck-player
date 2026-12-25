@@ -296,6 +296,20 @@ async function toggleCollapsed(force) {
 if (minBtn) minBtn.onclick = () => toggleCollapsed();
 document.getElementById('playQueueDock').onclick = () => window.playQueueWindow.close('dock');
 document.getElementById('playQueueClose').onclick = () => window.playQueueWindow.close();
-document.addEventListener('keydown', e => { if (e.key === 'Escape') window.playQueueWindow.close(); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  const active = document.activeElement;
+  if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) {
+    if (active.value) { active.value = ''; active.dispatchEvent(new Event('input', { bubbles: true })); }
+    else active.blur();
+    return;
+  }
+  if (selected && selected.size) {
+    selected.clear();
+    if (lastState) render(lastState);
+    return;
+  }
+  window.playQueueWindow.close();
+});
 window.playQueueWindow.onUpdate(render);
 window.playQueueWindow.state().then(render);

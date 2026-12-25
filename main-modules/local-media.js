@@ -700,24 +700,45 @@ function register(ipcMain, electron, opts) {
     ? opts.getDeviceName
     : () => os.hostname() || 'This PC';
   ipcMain.handle('local-exists-batch', async (_e, targets) => {
+    const devName = String(getDeviceName() || '').trim() || os.hostname() || 'This PC';
     try {
       const list = Array.isArray(targets) ? targets.slice(0, 600) : [];
       const results = {};
-      for (let i = 0; i < list.length; i++) {
-        const raw = String(list[i] || '');
-        if (!raw) continue;
+      const checkOne = async (raw) => {
         const file = resolve(raw);
-        results[raw] = !!(file && fs.existsSync(file));
-      }
+        if (!file) { results[raw] = false; return; }
+        let timer;
+        try {
+          await Promise.race([
+            fs.promises.access(file, fs.constants.F_OK),
+            new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), 1500); if (timer.unref) timer.unref(); })
+          ]);
+          results[raw] = true;
+        } catch (_) {
+          results[raw] = false;
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      };
+      const CONCURRENCY = 16;
+      let cursor = 0;
+      const workers = Array.from({ length: Math.min(CONCURRENCY, list.length) }, async () => {
+        while (cursor < list.length) {
+          const raw = String(list[cursor++] || '');
+          if (!raw) continue;
+          await checkOne(raw);
+        }
+      });
+      await Promise.all(workers);
       return {
         ok: true,
         results,
-        deviceName: String(getDeviceName() || '').trim() || os.hostname() || 'This PC',
+        deviceName: devName,
         platform: process.platform,
         arch: process.arch
       };
     } catch (e) {
-      return { ok: false, results: {}, deviceName: String(getDeviceName() || '').trim() || os.hostname() || 'This PC' };
+      return { ok: false, results: {}, deviceName: devName };
     }
   });
   ipcMain.handle('device-info', async () => ({

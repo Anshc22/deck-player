@@ -252,6 +252,29 @@ function create(deps) {
   const saveScrobbleTokens = deps.saveScrobbleTokens || (() => {});
   const openAuthWindow = deps.openAuthWindow || null;
   const onStatusChange = deps.onStatusChange || (() => {});
+  const log = typeof deps.log === 'function' ? deps.log : (_lvl, _tag, ...args) => { try { console.warn('[cloud-sync]', ...args); } catch (_) {} };
+
+  function mergeAiUsageData(localData, remoteData) {
+    const l = (localData && typeof localData === 'object') ? localData : {};
+    const r = (remoteData && typeof remoteData === 'object') ? remoteData : {};
+    const base = Object.assign({}, l, r);
+    const lEvents = Array.isArray(l.events) ? l.events : [];
+    const rEvents = Array.isArray(r.events) ? r.events : [];
+    const byKey = new Map();
+    const keyOf = (ev, i) => {
+      if (!ev || typeof ev !== 'object') return 'raw:' + i;
+      if (ev.id) return 'id:' + String(ev.id);
+      return [ev.ts || ev.at || 0, ev.provider || '', ev.model || '', ev.feature || '', ev.status || '', ev.promptTokens || 0, ev.completionTokens || 0].join('|');
+    };
+    for (let i = 0; i < lEvents.length; i++) byKey.set(keyOf(lEvents[i], i), lEvents[i]);
+    for (let i = 0; i < rEvents.length; i++) {
+      const k = keyOf(rEvents[i], i);
+      if (!byKey.has(k)) byKey.set(k, rEvents[i]);
+    }
+    const merged = Array.from(byKey.values()).sort((a, b) => (Number(a && (a.ts || a.at)) || 0) - (Number(b && (b.ts || b.at)) || 0));
+    base.events = merged.length > MAX_SYNC_AI_USAGE_EVENTS ? merged.slice(-MAX_SYNC_AI_USAGE_EVENTS) : merged;
+    return base;
+  }
 
   const statePath = path.join(userDataDir, 'deck-sync-state.json');
   const stateBackupPath = statePath + '.bak';
@@ -420,16 +443,27 @@ function create(deps) {
     } catch (_) { return null; }
   }
 
+  function isBlockedByQaGuard(urlStr) {
+    if (process.env.DECK_DISABLE_REMOTE_CLOUD_SYNC !== '1') return false;
+    try {
+      const u = new URL(String(urlStr || ''));
+      return u.hostname !== '127.0.0.1' && u.hostname !== 'localhost';
+    } catch (_) {
+      return true;
+    }
+  }
+
   function publicStatus() {
     ensureLoaded();
     const configured = !!(state.url && state.anonKey);
     const signedIn = !!(state.accessToken && state.userId);
     const unlocked = !!getKeyBuf();
+    const qaBlocked = !!(state.url && isBlockedByQaGuard(state.url));
     return {
       configured,
       signedIn,
       unlocked,
-      enabled: !!state.enabled,
+      enabled: qaBlocked ? false : !!state.enabled,
       url: state.url || '',
       anonKeySet: !!state.anonKey,
       email: state.email || '',
@@ -447,6 +481,11 @@ function create(deps) {
       offline: !!state.offline,
       dirtyCount: Object.keys(state.dirty || {}).length,
       bucketCount: Object.keys(state.buckets || {}).length,
+      buckets: Object.fromEntries(Object.entries(state.buckets || {}).map(([k, v]) => [k, {
+        revision: Number(v && v.revision) || 0,
+        byteSize: Number(v && v.byteSize) || 0,
+        updatedAt: (v && v.updatedAt) || ''
+      }])),
       stats: Object.assign({ monthKey: monthKeyNow(nowFn()), bytesUp: 0, bytesDown: 0 }, state.stats || {})
     };
   }
@@ -458,6 +497,9 @@ function create(deps) {
   async function sbFetch(relPath, opts) {
     ensureLoaded();
     if (!state.url || !state.anonKey) throw new Error('Configure your Supabase Project URL and Anon Key first.');
+    if (isBlockedByQaGuard(state.url)) {
+      throw new Error('Remote Cloud Sync blocked by DECK_DISABLE_REMOTE_CLOUD_SYNC=1.');
+    }
     const o = opts || {};
     const headers = Object.assign({
       apikey: state.anonKey,
@@ -666,10 +708,12 @@ function create(deps) {
     if (!openAuthWindow) return { ok: false, error: 'OAuth sign-in window is unavailable in this runtime.' };
     return new Promise((resolve) => {
       let settled = false;
+      let closeAuthWin = null;
       const done = (res) => {
         if (settled) return;
         settled = true;
         try { server.close(); } catch (_) {}
+        try { if (typeof closeAuthWin === 'function') closeAuthWin(); } catch (_) {}
         resolve(res);
       };
       const finishToken = crypto.randomBytes(24).toString('hex');
@@ -705,14 +749,20 @@ function create(deps) {
                 const data = JSON.parse(body || '{}');
                 if (data.error) return done({ ok: false, error: String(data.error) });
                 if (!data.access_token) return done({ ok: false, error: 'Google sign-in returned no token.' });
+                // Verify the token via /auth/v1/user BEFORE mutating persisted state so a failed network check never leaves a half-signed-in account.
+                const userRes = await fetchFn(state.url + '/auth/v1/user', {
+                  method: 'GET',
+                  headers: { apikey: state.anonKey, Authorization: 'Bearer ' + data.access_token }
+                });
+                const user = await userRes.json().catch(() => null);
+                if (!userRes.ok || !user || !user.id) {
+                  return done({ ok: false, error: (user && (user.msg || user.error_description || user.message)) || ('Failed to verify Google session (HTTP ' + userRes.status + ')') });
+                }
                 state.accessToken = data.access_token;
                 state.refreshToken = data.refresh_token || '';
                 state.expiresAt = nowFn() + (Number(data.expires_in) || 3600) * 1000;
-                const { json: user } = await sbFetch('/auth/v1/user', { method: 'GET' });
-                if (user && user.id) {
-                  state.userId = String(user.id);
-                  if (user.email) state.email = String(user.email);
-                }
+                state.userId = String(user.id);
+                if (user.email) state.email = String(user.email);
                 state.lastError = '';
                 saveState();
                 emitStatus();
@@ -732,7 +782,8 @@ function create(deps) {
         const port = server.address().port;
         const redirectTo = 'http://127.0.0.1:' + port + '/callback';
         const authUrl = state.url + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(redirectTo);
-        openAuthWindow(authUrl, () => done({ ok: false, error: 'Sign-in window closed before completing.' }));
+        const closer = openAuthWindow(authUrl, () => done({ ok: false, error: 'Sign-in window closed before completing.' }));
+        if (typeof closer === 'function') closeAuthWin = closer;
       });
       server.on('error', (err) => done({ ok: false, error: String(err.message || err) }));
       setTimeout(() => done({ ok: false, error: 'Google sign-in timed out.' }), 180000).unref();
@@ -1227,8 +1278,8 @@ function create(deps) {
             continue;
           }
 
-          // Case B: Only local changed (or no remote yet) -> push
-          if (localChanged && !remoteChanged && localData !== undefined) {
+          // Case B: Only local changed (or no remote yet, or forced push) -> push
+          if (((localChanged && !remoteChanged) || (p.force && !localChanged && !remoteChanged)) && localData !== undefined) {
             await pushBucket(bucket, localData, keyBuf, rem ? rem.revision : (last ? last.revision : 0));
             pushed.push(bucket);
             continue;
@@ -1252,10 +1303,7 @@ function create(deps) {
                 state.buckets[bucket] = { revision: fetched.revision, hash: fetched.hash, updatedAt: fetched.updatedAt };
               }
             } else if (bucket === 'ai_usage') {
-              const merged = mergeExtraMain({ files: { 'deck-ai-usage.json': localData } }, { files: { 'deck-ai-usage.json': fetched.data } }, true).files['deck-ai-usage.json'] || localData;
-              if (merged && Array.isArray(merged.events) && merged.events.length > MAX_SYNC_AI_USAGE_EVENTS) {
-                merged.events = merged.events.slice(-MAX_SYNC_AI_USAGE_EVENTS);
-              }
+              const merged = mergeAiUsageData(localData, fetched.data);
               applyAiUsage(merged);
               if (sha256Hex(merged) !== fetched.hash) {
                 await pushBucket(bucket, merged, keyBuf, fetched.revision);

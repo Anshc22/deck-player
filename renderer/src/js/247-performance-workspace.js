@@ -24,15 +24,19 @@
   function perfListWrap(fn,name,getScope,gateName){
     const runFull = function(){const scope=getScope();perfRestore(scope);try{return perfMeasure(name,()=>fn.apply(this,arguments));}finally{perfScanSoon();}};
     return function(){
-      if(gateName && typeof window.__rkPreCheck==='function' && window.__rkPreCheck(gateName, () => runFull.call(this))) return;
-      return runFull.apply(this, arguments);
+      const runB = () => (typeof window.__rkRunBypass==='function' ? window.__rkRunBypass(() => runFull.apply(this, arguments)) : runFull.apply(this, arguments));
+      if(gateName && typeof window.__rkPreCheck==='function' && window.__rkPreCheck(gateName, runB)) return;
+      return runB();
     };
   }
   renderFavorites=perfListWrap(renderFavorites,'Library rendering',()=>favChips,'favorites');
   renderWL=perfListWrap(renderWL,'Watch later rendering',()=>document.getElementById('wlList'),'wl');
   renderContinue=perfListWrap(renderContinue,'Continue rendering',()=>document.getElementById('continueList'),'continue');
   deckHook('renderQueue','247-windowed-queue',(next,args)=>{
-    perfRestore(queueList);try{return perfMeasure('Queue rendering',()=>next(args));}finally{perfScanSoon();}
+    const runFull = () => { perfRestore(queueList); try { return perfMeasure('Queue rendering',()=>next(args)); } finally { perfScanSoon(); } };
+    const runB = () => (typeof window.__rkRunBypass==='function' ? window.__rkRunBypass(runFull) : runFull());
+    if (typeof window.__rkPreCheck==='function' && window.__rkPreCheck('queue', runB)) return;
+    return runB();
   },{order:-2000000});
   const perfGroupApply=lgApply;
   lgApply=function(id,options){const L=LGRP.lists[id],box=L?.container();if(!box)return;const input=lgInput(id);if(input&&lgCurrent(input)){lgMaintain(input,options);return false;}perfRestore(box);try{return perfMeasure('List grouping',()=>perfGroupApply.call(this,id,options));}finally{perfScanSoon();}};

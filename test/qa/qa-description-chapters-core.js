@@ -19,3 +19,17 @@ test('a limited empty response cannot erase gathered chapters and native chapter
 test('a complete primary description retains its titles when another metadata read supplies view statistics',async()=>{
  const chapters=parser()(course.desc),ctx={deckYoutubeCount:value=>value==null?null:Number(value),deckYoutubePlayerInfo:async()=>({ok:true,chapters:[{t:0,title:'Older title'}],desc:'Older description',viewCount:100,live:false})};vm.createContext(ctx);vm.runInContext(main.slice(main.indexOf('async function deckYoutubeDetailsStats('),main.indexOf("ipcMain.handle('yt-video-details'")),ctx);const result=await ctx.deckYoutubeDetailsStats('rfscVS0vtbw',{ok:true,chapters,desc:course.desc});assert.equal(result.chapters,chapters);assert.equal(result.desc,course.desc);
 });
+test('structured YouTube AUTO_CHAPTERS & DESCRIPTION_CHAPTERS extract from InnerTube next and watch HTML',()=>{
+ const yd=require('../../main-modules/youtube-description');
+ const autoPayload={playerOverlays:{playerOverlayRenderer:{decoratedPlayerBarRenderer:{decoratedPlayerBarRenderer:{playerBar:{multiMarkersPlayerBarRenderer:{markersMap:[{key:'AUTO_CHAPTERS',value:{chapters:[{chapterRenderer:{title:{simpleText:'Understanding token limits'},timeRangeStartMillis:0}},{chapterRenderer:{title:{simpleText:'Sponsor: Blacksmith'},timeRangeStartMillis:153680}},{chapterRenderer:{title:{runs:[{text:'Optimizing '},{text:'T3 Code sidebar'}]},timeRangeStartMillis:331840}}]}}]}}}}}}};
+ const autoRows=yd.parseStructuredChapters(autoPayload);
+ assert.deepEqual(autoRows,[{t:0,title:'Understanding token limits'},{t:153,title:'Sponsor: Blacksmith'},{t:331,title:'Optimizing T3 Code sidebar'}]);
+ const watchHtml='<script>var ytInitialData = '+JSON.stringify(autoPayload)+';</script>';
+ assert.deepEqual(yd.chaptersFromWatchHtml(watchHtml),autoRows);
+ // DESCRIPTION_CHAPTERS outranks AUTO_CHAPTERS when both exist
+ const bothPayload={playerOverlays:{playerOverlayRenderer:{decoratedPlayerBarRenderer:{decoratedPlayerBarRenderer:{playerBar:{multiMarkersPlayerBarRenderer:{markersMap:[{key:'AUTO_CHAPTERS',value:{chapters:[{chapterRenderer:{title:{simpleText:'Auto 1'},timeRangeStartMillis:0}}]}},{key:'DESCRIPTION_CHAPTERS',value:{chapters:[{chapterRenderer:{title:{simpleText:'Creator Intro'},timeRangeStartMillis:0}},{chapterRenderer:{title:{simpleText:'Deep Dive'},timeRangeStartMillis:120000}}]}}]}}}}}}};
+ assert.deepEqual(yd.parseStructuredChapters(bothPayload),[{t:0,title:'Creator Intro'},{t:120,title:'Deep Dive'}]);
+ // Engagement-panel macroMarkersListItemRenderer fallback works when markersMap is absent
+ const macroPayload={engagementPanels:[{engagementPanelSectionListRenderer:{content:{macroMarkersListRenderer:{contents:[{macroMarkersListItemRenderer:{title:{simpleText:'Intro'},timeDescription:{simpleText:'0:00'}}},{macroMarkersListItemRenderer:{title:{simpleText:'Automating task triage'},timeDescription:{simpleText:'10:28'}}}]}}}}]};
+ assert.deepEqual(yd.parseStructuredChapters(macroPayload),[{t:0,title:'Intro'},{t:628,title:'Automating task triage'}]);
+});

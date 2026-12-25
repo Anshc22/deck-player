@@ -89,6 +89,14 @@
   .sub-modal .sub-ctl button { width: 22px; height: 22px; background: var(--bg-inset); border: 1px solid var(--line); border-radius: 6px; color: var(--text); cursor: pointer; }
   .sub-modal .sub-ctl b { color: var(--text); font-weight: 600; min-width: 42px; text-align: center; }
   .sub-modal .sub-ctl select { background: var(--bg-inset); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; font: inherit; }
+  .sub-modal .sub-delay-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-inset); font-size: var(--fs-12); }
+  .sub-modal .sub-delay-label { font-weight: 600; color: var(--text); }
+  .sub-modal .sub-delay-ctrls { display: inline-flex; align-items: center; gap: 5px; }
+  .sub-modal .sub-delay-ctrls button { padding: 4px 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg-panel, var(--bg)); color: var(--text); font: inherit; font-size: var(--fs-11_5); font-variant-numeric: tabular-nums; cursor: pointer; }
+  .sub-modal .sub-delay-ctrls button:hover:not(:disabled) { border-color: var(--focus); color: var(--focus-ink, var(--focus)); }
+  .sub-modal .sub-delay-ctrls button:disabled { opacity: .45; cursor: default; }
+  .sub-modal .sub-delay-ctrls b { min-width: 54px; text-align: center; color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+  .sub-modal .sub-delay-keys { margin-left: auto; font-size: var(--fs-11); color: var(--text-dim); font-variant-numeric: tabular-nums; }
   /* Media info */
   .pl-info .pl-i-r { display: grid; grid-template-columns: 130px 1fr; gap: 10px; padding: 4px 0; font-size: var(--fs-12_5); border-bottom: 1px dashed color-mix(in srgb, var(--line) 60%, transparent); }
   .pl-info .pl-i-r span { color: var(--text-dim); }

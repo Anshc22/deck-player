@@ -246,24 +246,26 @@
     bar = document.createElement('div');
     bar.id = 'miniTransport';
     bar.className = 'mini-transport';
-    const mk = (label, title, fn) => {
+    const mk = (label, title, fn, id) => {
       const b = document.createElement('button');
       b.type = 'button';
+      if (id) b.id = id;
       b.textContent = label;
       b.title = title;
+      b.setAttribute('aria-label', title);
       b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
       return b;
     };
-    const mkSc = (icon, base, scId, fn) => {
-      const b = mk(icon, typeof deckShortcutTitle === 'function' ? deckShortcutTitle(base, scId) : base, fn);
+    const mkSc = (icon, base, scId, fn, id) => {
+      const b = mk(icon, typeof deckShortcutTitle === 'function' ? deckShortcutTitle(base, scId) : base, fn, id);
       b.setAttribute('data-sc-id', scId);
       b.setAttribute('data-sc-base', base);
       return b;
     };
     bar.appendChild(mkSc('⏮', 'Previous slot', 'prev-slot', () => deckStepActive(-1)));
-    bar.appendChild(mkSc('⏯', 'Play / pause every slot', 'play-pause', () => deckTogglePlayback()));
+    bar.appendChild(mkSc('⏯', 'Play / pause every slot', 'play-pause', () => { deckTogglePlayback(); setTimeout(deckSyncMini, 80); }, 'miniPlayBtn'));
     bar.appendChild(mkSc('⏭', 'Next slot', 'next-slot', () => deckStepActive(1)));
-    bar.appendChild(mkSc('🔇', 'Mute / unmute all', 'mute-all', () => toggleMuteAll()));
+    bar.appendChild(mkSc('🔇', 'Mute / unmute all', 'mute-all', () => { toggleMuteAll(); setTimeout(deckSyncMini, 80); }, 'miniMuteBtn'));
     bar.appendChild(mk('⊞', 'Choose layout (1/2/4/6/9)', (ev) => { try { ev && ev.stopPropagation(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('20-pip-mini-window-presets:230', e); } layoutToggle.click(); }));
     const lab = document.createElement('span');
     lab.className = 'mt-label';
@@ -285,6 +287,28 @@
       const lab = deckEl('miniLabel');
       const s = slots[activeSlot];
       if (lab) lab.textContent = s ? (s.label || s.kind || 'slot ' + (activeSlot + 1)) : 'slot ' + (activeSlot + 1) + ' empty';
+      const pb = deckEl('miniPlayBtn');
+      const mb = deckEl('miniMuteBtn');
+      if (pb) {
+        const paused = !!(s && s.userPaused);
+        pb.setAttribute('data-no-action-icon', '');
+        const pKey = paused ? 'play' : 'pause';
+        if (pb.dataset.miniIco !== pKey) {
+          pb.dataset.miniIco = pKey;
+          pb.innerHTML = typeof deckIcon === 'function' ? deckIcon(pKey) : (paused ? '▶' : '⏸');
+        }
+        pb.setAttribute('aria-pressed', String(!paused));
+      }
+      if (mb) {
+        const muted = typeof allMuted === 'boolean' ? allMuted : false;
+        mb.setAttribute('data-no-action-icon', '');
+        const mKey = muted ? 'volumeMute' : 'volume';
+        if (mb.dataset.miniIco !== mKey) {
+          mb.dataset.miniIco = mKey;
+          mb.innerHTML = typeof deckIcon === 'function' ? deckIcon(mKey) : (muted ? '🔇' : '🔊');
+        }
+        mb.setAttribute('aria-pressed', String(muted));
+      }
     }
     return !!isMini;
   }
@@ -304,7 +328,7 @@
       window.deck.onToggleMiniFromTray(() => setTimeout(deckSyncMini, 120));
     }
     deckSyncMini();
-    if (!DECK25_SECONDARY) setInterval(deckSyncMini, 3000);
+    if (!DECK25_SECONDARY) deckEvery(3000, deckSyncMini, { when: () => !document.hidden && !deckAppHidden });
   }
   // The mini bar follows whichever slot is active.
   deckHookAfter('setActiveSlot', '20-mini-sync', () => {
@@ -492,14 +516,24 @@
     bind('setSnapSave', () => deckRememberWindowNow());
     bind('setOpenWall', () => deckOpenSecondWindow('wall'));
     bind('setOpenControl', () => deckOpenSecondWindow('control'));
-    window.addEventListener('beforeunload', () => {
+    let boundsSaveTimer = null;
+    const saveBoundsNow = () => {
       if (!DECK25.rememberBounds || DECK25_SECONDARY) return;
       try {
         if (window.deck && window.deck.getWindowBounds) {
           window.deck.getWindowBounds().then(b => { if (b) deckLS('deck_window_bounds', JSON.stringify(b)); }).catch(() => {});
         }
       } catch (e) { if (typeof deckWarn === 'function') deckWarn('20-pip-mini-window-presets:403', e); }
-    });
+    };
+    const scheduleBoundsSave = () => {
+      if (!DECK25.rememberBounds || DECK25_SECONDARY) return;
+      clearTimeout(boundsSaveTimer);
+      boundsSaveTimer = setTimeout(saveBoundsNow, 600);
+    };
+    window.addEventListener('resize', scheduleBoundsSave);
+    window.addEventListener('blur', saveBoundsNow);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) saveBoundsNow(); });
+    window.addEventListener('beforeunload', saveBoundsNow);
   }
   try { Object.assign(window.__deck25 || (window.__deck25 = {}), { presetSaveNamed: deckSavePresetNamed, currentDisplay: deckCurrentDisplay, applyDisplay: deckApplyDisplay, presetLoad: loadPreset }); } catch (e) { if (typeof deckWarn === 'function') deckWarn('20-pip-mini-window-presets:export', e); }
   // ——— end: window bounds / presets ———

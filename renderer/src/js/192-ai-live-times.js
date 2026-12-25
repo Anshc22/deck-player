@@ -245,12 +245,13 @@
   function ltAiWant(url) {
     LTAI.want.add(url);
     clearTimeout(LTAI.t);
+    const delay = (typeof performance !== 'undefined' && performance.now() < 25000) ? 18000 : 4000;
     LTAI.t = setTimeout(() => {
       const now = Date.now();
       if (LTAI.busy || now - LTAI.lastRun < 10 * 60000 || now - LTAI.failAt < 30 * 60000) return;
       const urls = Array.from(LTAI.want); LTAI.want.clear();
       ltAiRefresh(urls, false).catch(() => {});
-    }, 4000);
+    }, delay);
   }
   // Live stream titles (53's poll) join the channel's title history.
   try {

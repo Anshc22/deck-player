@@ -147,6 +147,78 @@
         .finally(() => { US_CACHE.trLoading = false; });
     }
 
+    function usPrewarmCaches() {
+      const steps = [
+        () => { try { usCachedVods(); } catch (_) {} },
+        () => {
+          try {
+            const nowTs = Date.now();
+            if (!US_CACHE.histItems.length || (nowTs - US_CACHE.histAt) > 15000) {
+              const rawHist = typeof deckHistItems === 'function' ? deckHistItems() : [];
+              US_CACHE.histAt = nowTs;
+              US_CACHE.histItems = rawHist.slice(0, 400).map((h) => {
+                if (!h || !h.url) return null;
+                const rawT = String(h.title || h.label || '');
+                return {
+                  h,
+                  rawT,
+                  hayLow: [rawT, h.channel || '', h.plat || '', h.url, 'history'].join(' ').toLowerCase(),
+                  titleLow: rawT.toLowerCase()
+                };
+              }).filter(Boolean);
+            }
+          } catch (_) {}
+        },
+        () => {
+          try {
+            const nowTs2 = Date.now();
+            if (!US_CACHE.tvItems || (nowTs2 - (US_CACHE.tvAt || 0)) > 20000) {
+              US_CACHE.tvAt = nowTs2;
+              const list = [];
+              const rm = typeof loadResumeMap === 'function' ? loadResumeMap() : JSON.parse(localStorage.getItem('deck_resume_v1') || '{}');
+              const showSeen = new Set();
+              Object.entries(rm || {}).forEach(([k, rec]) => {
+                const u = /^file:/i.test(k) ? k : (rec && /^file:/i.test(rec.u || '') ? rec.u : '');
+                if (!u) return;
+                const rawName = (rec && rec.label) || decodeURIComponent(u.split('/').pop() || '');
+                const parsed = typeof window.__deck25?.parseLocalMedia === 'function' ? window.__deck25.parseLocalMedia(u, rawName) : null;
+                if (parsed && parsed.isTv && parsed.showKey && !showSeen.has(parsed.showKey)) {
+                  showSeen.add(parsed.showKey);
+                  list.push({ isShow: true, showKey: parsed.showKey, title: parsed.showName, low: (parsed.showName + ' tv series show local').toLowerCase(), url: '' });
+                }
+                const clean = (parsed && parsed.cleanTitle) || usCleanTitle(rawName, u);
+                list.push({ isShow: false, title: clean, low: (clean + ' ' + rawName + ' local tv movie').toLowerCase(), url: u });
+              });
+              US_CACHE.tvItems = list;
+            }
+          } catch (_) {}
+        },
+        () => { try { usCachedLsTranscripts(); } catch (_) {} }
+      ];
+      let idx = 0;
+      const runNext = () => {
+        if (idx >= steps.length) return;
+        steps[idx++]();
+        if (idx < steps.length) {
+          if (typeof requestIdleCallback === 'function') requestIdleCallback(runNext, { timeout: 250 });
+          else setTimeout(runNext, 16);
+        }
+      };
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(runNext, { timeout: 120 });
+      else setTimeout(runNext, 16);
+    }
+    try {
+      const palEl = document.getElementById('palette');
+      if (palEl && typeof MutationObserver === 'function') {
+        let wasOpen = palEl.classList.contains('open');
+        new MutationObserver(() => {
+          const isOpen = palEl.classList.contains('open');
+          if (isOpen && !wasOpen) usPrewarmCaches();
+          wasOpen = isOpen;
+        }).observe(palEl, { attributes: true, attributeFilter: ['class'] });
+      }
+    } catch (_) {}
+
     function usResolveMarkerUrl(key) {
       if (!key) return '';
       if (key.startsWith('yt:')) return 'https://www.youtube.com/watch?v=' + key.slice(3);
@@ -278,6 +350,93 @@
           }
         } catch (_) {}
 
+        // 3b. Playlists & TV/Local Library shows/episodes (#48, cached for 60 FPS)
+        try {
+          if (typeof deckPlaylists === 'object' && deckPlaylists) {
+            let plAdded = 0;
+            for (const [plName, items] of Object.entries(deckPlaylists)) {
+              if (plAdded >= 8 || !Array.isArray(items)) continue;
+              const scName = usMatchScore(plName + ' playlist', terms, plName);
+              if (scName) {
+                plAdded++;
+                pushHit({
+                  label: 'Playlist: ' + plName,
+                  sub: items.length + (items.length === 1 ? ' item · Playlist' : ' items · Playlist'),
+                  icon: 'playlist',
+                  __gs: 'library',
+                  run: () => { if (typeof deckPlOpen === 'function') deckPlOpen(plName); else document.getElementById('playlistsBtn')?.click(); }
+                }, scName + 16);
+              }
+              for (let j = 0; j < items.length && plAdded < 12; j++) {
+                const it = items[j];
+                if (!it || !it.url) continue;
+                const clean = usCleanTitle(it.label || '', it.url);
+                const sc = usMatchScore(clean + ' ' + plName + ' ' + it.url, terms, clean);
+                if (!sc) continue;
+                plAdded++;
+                pushHit({
+                  label: clean,
+                  sub: 'Playlist: ' + plName,
+                  url: it.url,
+                  icon: 'playlist',
+                  __gs: 'library',
+                  run: () => loadUrl(it.url, activeSlot)
+                }, sc + 14);
+              }
+            }
+          }
+          // TV & Local Library shows / movies from resume map (items not already in ytQueue)
+          const nowTs2 = Date.now();
+          if (!US_CACHE.tvItems || (nowTs2 - (US_CACHE.tvAt || 0)) > 15000) {
+            US_CACHE.tvAt = nowTs2;
+            const list = [];
+            try {
+              const rm = typeof loadResumeMap === 'function' ? loadResumeMap() : JSON.parse(localStorage.getItem('deck_resume_v1') || '{}');
+              const showSeen = new Set();
+              Object.entries(rm || {}).forEach(([k, rec]) => {
+                const u = /^file:/i.test(k) ? k : (rec && /^file:/i.test(rec.u || '') ? rec.u : '');
+                if (!u) return;
+                const rawName = (rec && rec.label) || decodeURIComponent(u.split('/').pop() || '');
+                const parsed = typeof window.__deck25?.parseLocalMedia === 'function' ? window.__deck25.parseLocalMedia(u, rawName) : null;
+                if (parsed && parsed.isTv && parsed.showKey && !showSeen.has(parsed.showKey)) {
+                  showSeen.add(parsed.showKey);
+                  list.push({ isShow: true, showKey: parsed.showKey, title: parsed.showName, low: (parsed.showName + ' tv series show local').toLowerCase(), url: '' });
+                }
+                const clean = (parsed && parsed.cleanTitle) || usCleanTitle(rawName, u);
+                list.push({ isShow: false, title: clean, low: (clean + ' ' + rawName + ' local tv movie').toLowerCase(), url: u });
+              });
+            } catch (_) {}
+            US_CACHE.tvItems = list;
+          }
+          let tvAdded = 0;
+          const tvList = US_CACHE.tvItems || [];
+          for (let i = 0; i < tvList.length && tvAdded < 10; i++) {
+            const tv = tvList[i];
+            let ok = true;
+            for (let t = 0; t < terms.length; t++) if (!tv.low.includes(terms[t])) { ok = false; break; }
+            if (!ok) continue;
+            tvAdded++;
+            if (tv.isShow) {
+              pushHit({
+                label: tv.title,
+                sub: 'TV & Local Library · Open series',
+                icon: 'film',
+                __gs: 'library',
+                run: () => { if (window.__deck25 && typeof window.__deck25.tvLibraryOpen === 'function') window.__deck25.tvLibraryOpen(tv.showKey); }
+              }, 68);
+            } else {
+              pushHit({
+                label: tv.title,
+                sub: 'TV & Local Library · Local file',
+                url: tv.url,
+                icon: 'film',
+                __gs: 'library',
+                run: () => loadUrl(tv.url, activeSlot)
+              }, 56);
+            }
+          }
+        } catch (_) {}
+
         // 4. Watch History entries (cached fast scan; clean title only on matches)
         try {
           const nowTs = Date.now();
@@ -325,32 +484,46 @@
           if (mRaw !== US_CACHE.markersRaw) {
             US_CACHE.markersRaw = mRaw;
             const parsed = mRaw ? (JSON.parse(mRaw) || {}) : {};
-            US_CACHE.markersEntries = Object.entries(parsed);
+            const flat = [];
+            Object.entries(parsed).forEach(([mKey, list]) => {
+              if (!Array.isArray(list)) return;
+              const url = usResolveMarkerUrl(mKey);
+              const vi = url && typeof deckVinfoGet === 'function' ? (deckVinfoGet(url) || {}) : {};
+              const vidTitle = usCleanTitle(vi.title || '', url);
+              for (const mk of list) {
+                if (!mk || !mk.title) continue;
+                flat.push({
+                  title: mk.title,
+                  t: mk.t || 0,
+                  url,
+                  vidTitle,
+                  titleLow: String(mk.title).toLowerCase(),
+                  hayLow: [mk.title, vidTitle, url, 'marker bookmark note'].filter(Boolean).join(' ').toLowerCase()
+                });
+              }
+            });
+            US_CACHE.markersEntries = flat;
           }
           let added = 0;
-          US_CACHE.markersEntries.forEach(([mKey, list]) => {
-            if (added >= 10 || !Array.isArray(list)) return;
-            const url = usResolveMarkerUrl(mKey);
-            const vi = url && typeof deckVinfoGet === 'function' ? (deckVinfoGet(url) || {}) : {};
-            const vidTitle = usCleanTitle(vi.title || '', url);
-            for (let i = 0; i < list.length && added < 10; i++) {
-              const mk = list[i];
-              if (!mk || !mk.title) continue;
-              const hay = [mk.title, vidTitle, url, 'marker bookmark note'].join(' ');
-              const sc = usMatchScore(hay, terms, mk.title);
-              if (!sc) continue;
-              added++;
-              const ts = typeof fmtTime === 'function' ? fmtTime(mk.t || 0) : Math.round(mk.t || 0) + 's';
-              pushHit({
-                label: 'Marker: ' + mk.title + ' (' + ts + ')',
-                sub: vidTitle ? ('Jump to ' + ts + ' in ' + vidTitle) : ('Jump to ' + ts),
-                url,
-                icon: 'bookmark',
-                __gs: 'library',
-                run: () => usJumpUrlTime(url, mk.t || 0)
-              }, sc + 22);
-            }
-          });
+          const mList = US_CACHE.markersEntries || [];
+          for (let i = 0; i < mList.length && added < 10; i++) {
+            const mk = mList[i];
+            let ok = true;
+            for (let t = 0; t < terms.length; t++) if (!mk.hayLow.includes(terms[t])) { ok = false; break; }
+            if (!ok) continue;
+            added++;
+            const first = terms[0] || '';
+            const sc = mk.titleLow === first ? 100 : (mk.titleLow.startsWith(first) ? 80 : (mk.titleLow.includes(first) ? 55 : 30));
+            const ts = typeof fmtTime === 'function' ? fmtTime(mk.t) : Math.round(mk.t) + 's';
+            pushHit({
+              label: 'Marker: ' + mk.title + ' (' + ts + ')',
+              sub: mk.vidTitle ? ('Jump to ' + ts + ' in ' + mk.vidTitle) : ('Jump to ' + ts),
+              url: mk.url,
+              icon: 'bookmark',
+              __gs: 'library',
+              run: () => usJumpUrlTime(mk.url, mk.t)
+            }, sc + 22);
+          }
         } catch (_) {}
 
         // 6. Saved Transcripts (cached full-text index, jump-to-timestamp; require 3+ chars)
@@ -385,8 +558,10 @@
               const seg = segs[sIdx];
               const txt = String((seg && seg.text) || '');
               if (!txt) continue;
-              const sc = usMatchScore(txt, terms, txt);
-              if (!sc) continue;
+              const low = seg._low || (seg._low = txt.toLowerCase());
+              let ok = true;
+              for (let t = 0; t < terms.length; t++) if (!low.includes(terms[t])) { ok = false; break; }
+              if (!ok) continue;
               trAdded++;
               const tSec = Math.max(0, Number(seg.t) || 0);
               const ts = typeof fmtTime === 'function' ? fmtTime(tSec) : Math.round(tSec) + 's';
@@ -398,8 +573,9 @@
                 url: doc.url,
                 icon: 'subDoc',
                 __gs: 'library',
+                __usTranscript: true,
                 run: () => usJumpUrlTime(doc.url, tSec)
-              }, sc + 24);
+              }, 35);
               break; // best matching passage per video keeps list clean
             }
           }
@@ -412,6 +588,7 @@
 
     const prevBuildPalette = buildPaletteItems;
     buildPaletteItems = function(raw) {
+      if (typeof palette === 'undefined' || !palette || !palette.classList.contains('open')) return;
       const qStr = String(raw || '').trim();
       const parsed = (qStr.length >= 2 && !/^https?:|^slot:|^=|^\//i.test(qStr) && typeof gsParse === 'function')
         ? gsParse(qStr)
@@ -420,6 +597,10 @@
       const willAugment = qStr.length >= 2 && qq.length >= 2 && !/^https?:|^slot:|^=|^\//i.test(qStr) && parsed.scope !== 'commands' && parsed.scope !== 'settings';
       const wasCollecting = typeof deckPaletteCollecting !== 'undefined' ? deckPaletteCollecting : false;
       const interceptCommit = willAugment && !wasCollecting && typeof deckPaletteCommit === 'function';
+      const prevSel = (interceptCommit && typeof paletteItems !== 'undefined' && typeof paletteIndex === 'number' && paletteItems[paletteIndex])
+        ? (String(paletteItems[paletteIndex].url || '') + '\n' + String(paletteItems[paletteIndex].label || ''))
+        : null;
+      const prevScroll = (interceptCommit && typeof paletteList !== 'undefined' && paletteList) ? paletteList.scrollTop : 0;
       if (interceptCommit) deckPaletteCollecting = true;
       let res;
       try {
@@ -434,7 +615,29 @@
               existingKeys.add(k);
               return true;
             });
-            if (toAdd.length) paletteItems = toAdd.concat(paletteItems);
+            if (toAdd.length) {
+              // Keep exact/prefix Commands & Settings at the top so Transcript snippets never outrank built-in commands,
+              // and cap Universal Search hits per scope so commands/settings/remote results are never evicted past DECK_PAL_MAX.
+              const qqLow = qq.toLowerCase();
+              const isDirectCmdOrSet = (it) => {
+                if (!it || it.url) return false;
+                const sec = typeof gsSec === 'function' ? gsSec(it) : '';
+                if (sec !== 'commands' && sec !== 'settings') return false;
+                const lbl = String(it.label || '').replace(/^Settings:\s*/i, '').toLowerCase();
+                return lbl === qqLow || lbl.startsWith(qqLow) || lbl.includes(qqLow);
+              };
+              const topNative = [];
+              const restNative = [];
+              for (const it of paletteItems) {
+                if (isDirectCmdOrSet(it)) topNative.push(it);
+                else restNative.push(it);
+              }
+              const cap = parsed.scope === 'all' ? 16 : 40;
+              const cappedExtra = toAdd.slice(0, cap);
+              const nonTranscript = cappedExtra.filter(it => !it.__usTranscript);
+              const transcripts = cappedExtra.filter(it => it.__usTranscript);
+              paletteItems = topNative.concat(nonTranscript, restNative, transcripts);
+            }
           }
         }
       } catch (e) {
@@ -442,7 +645,9 @@
       } finally {
         if (interceptCommit) {
           deckPaletteCollecting = false;
-          try { deckPaletteCommit(raw, null, 0); } catch (e) { if (typeof deckWarn === 'function') deckWarn('293-universal-search:commit', e); }
+          if (palette && palette.classList.contains('open')) {
+            try { deckPaletteCommit(raw, prevSel, prevScroll); } catch (e) { if (typeof deckWarn === 'function') deckWarn('293-universal-search:commit', e); }
+          }
         }
       }
       return res;

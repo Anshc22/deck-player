@@ -943,19 +943,25 @@
         });
         sep();
         item('refresh', 'Reset all filters', () => {
-          deckVB.range = '30d'; deckVB.customFrom = ''; deckVB.customTo = '';
+          const unifiedReset = deckVB.el && deckVB.el.querySelector('.vb-unified-reset');
+          if (unifiedReset) {
+            unifiedReset.click();
+            errorLine.textContent = 'Filters reset.';
+            return;
+          }
+          deckVB.range = 'all'; deckVB.customFrom = ''; deckVB.customTo = '';
           deckVB.sort = 'date'; deckVB.q = ''; deckVB.onlyNew = false;
           deckVB.favOnly = false; deckVB.durFilter = 'all'; deckVB.viewsMin = 0;
           deckVB.newUploadUrls = null;
-          deckVB.hideWatched = null; deckVB.page = 0;
+          deckVB.hideWatched = false; deckVB.page = 0;
           try { vbSavePrefs(); } catch (err) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:641', err); }
           try {
             const el = deckVB.el;
-            el.querySelector('.vb-range').value = '30d';
+            el.querySelector('.vb-range').value = 'all';
             el.querySelector('.vb-sort').value = 'date';
             el.querySelector('.vb-filter').value = '';
             el.querySelector('.vb-onlynew').checked = false;
-            el.querySelector('.vb-hidew').checked = vbHideWatched();
+            el.querySelector('.vb-hidew').checked = false;
             el.querySelector('.vb-favonly').checked = false;
             el.querySelector('.vb-len').value = 'all';
             el.querySelector('.vb-views-min').value = '0';
@@ -1007,7 +1013,27 @@
         try { el.classList.toggle('vb-tear', tear); } catch (err) { if (typeof deckWarn === 'function') deckWarn('39-vod-browser:691', err); }
       }, end: (_context,e,reason) => endDrag(reason === 'up') });
     })();
-    el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.target.closest('input, select')) vbClose(); });
+    el.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const fld = e.target && e.target.closest ? e.target.closest('input, select') : null;
+      if (fld) {
+        if (fld.tagName === 'INPUT' && fld.value) {
+          fld.value = '';
+          fld.dispatchEvent(new Event('input', { bubbles: true }));
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        fld.blur();
+        e.preventDefault();
+        e.stopPropagation();
+        vbClose();
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      vbClose();
+    });
     deckVB.el = el;
     // Keep the pressed card in place until its click has run. Background
     // feed/metadata refreshes must not replace the button under the pointer.
@@ -1816,11 +1842,19 @@
       }
       grid._vbRenderKey=gridKey;
     }
-    if (!vis.length && !deckVB.loading && !deckVB.err && deckVB.platform === 'all' && !scopedChans.length) { $('.vb-status').textContent = ''; grid.innerHTML = '<p class="vb-hint">' + (vbPlatScope() ? 'No ' + scopeName + ' channels in your channel list — set the platform filter to All platforms, or follow one.' : 'You don\u2019t follow any channels yet — ★ a channel, or search / paste one above.') + '</p>'; return; }
+    if (!vis.length && !deckVB.loading && !deckVB.err && deckVB.platform === 'all' && !scopedChans.length) {
+      $('.vb-status').textContent = '';
+      grid.innerHTML = '<p class="vb-hint">' + (vbPlatScope() ? 'No ' + scopeName + ' channels in your channel list — set the platform filter to All platforms, or follow one.' : 'You don\u2019t follow any channels yet — ★ a channel, or search / paste one above.') + '</p>';
+      pager.replaceChildren();
+      pager.hidden = true;
+      pager._vbKey = '';
+      return;
+    }
     if (!vis.length && !deckVB.loading && !deckVB.err) grid.innerHTML = '<p class="vb-hint">Nothing in ' + rangeTxt + (deckVB.onlyNew ? ' that is new' : '') + (vbHideWatched() ? ' (watched videos hidden)' : '') + '.</p>';
-    const pagerKey=JSON.stringify([deckVB.page,pages,deckVB.done,vis.length>VB_PAGE]);
+    const pagerKey=JSON.stringify([deckVB.page,pages,deckVB.done,vis.length>VB_PAGE,vis.length===0]);
     if(pager._vbKey===pagerKey)return;pager._vbKey=pagerKey;
-    if (vis.length > VB_PAGE || !deckVB.done) {
+    if (vis.length > VB_PAGE || (!deckVB.done && vis.length > 0)) {
+      pager.hidden = false;
       const last = deckVB.done ? pages - 1 : pages;
       const spec = [{ label: '‹ Prev', page: deckVB.page - 1, dis: deckVB.page === 0, on: false }];
       for (let k = 0; k <= last; k++) {
@@ -1857,7 +1891,7 @@
         }
         pager.replaceChildren(pFrag);
       }
-    } else pager.replaceChildren();
+    } else { pager.replaceChildren(); pager.hidden = true; }
   }
   async function deckVodBrowserOpenV3(opts) {
     try {

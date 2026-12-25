@@ -255,38 +255,70 @@
   }
   async function deckStorageOpen() {
     try {
-      const bd = msModal('storeModal', '<h2>Storage</h2><p class="hint">Disk by category. A cap flags a folder that grows past it — Deck never deletes your recordings or downloads on its own. Prune now clears chat logs older than 30 days.</p><div class="ev-list" id="storeList"><div class="ms-empty">Measuring…</div></div><div class="actions"><button type="button" id="storePrune">Prune now</button><button type="button" class="primary" id="storeClose">Done</button></div>', 'ms-modal');
+      const bd = msModal('storeModal', '<h2>Storage &amp; Caches</h2><p class="hint">Disk usage by category. Clear safely wipes regenerable caches; Deck never deletes your recordings, transcripts, or downloads without asking.</p><div class="ev-list" id="storeList"><div class="ms-empty">Measuring…</div></div><div class="actions"><button type="button" id="storePrune" data-keep-action-label="">Prune old chat logs</button><button type="button" class="primary" id="storeClose" data-keep-action-label="">Done</button></div>', 'ms-modal');
       const box = bd.querySelector('#storeList');
-      let usage = null;
-      try { if (window.deck && window.deck.diskUsage) { const r = await window.deck.diskUsage(); if (r && r.ok) usage = r.usage; } } catch (e) { if (typeof deckWarn === 'function') deckWarn('133-library-upgrades:261', e); }
-      const caps = deckStoreCaps();
       const fmt = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.round((n || 0) / 1024) + ' KB';
-      const cats = usage && usage.cats ? usage.cats : {};
-      const names = { recordings: 'Recordings', downloads: 'Downloads', chatlogs: 'Chat logs', thumbs: 'Thumbs + cache' };
-      box.innerHTML = Object.keys(names).map((k) => {
-        const u = cats[k] || { bytes: 0, files: 0 };
-        const cap = caps[k] || '';
-        const over = cap && u.bytes > (+cap) * 1048576;
-        return '<div class="tg-row' + (over ? ' store-over' : '') + '" data-k="' + k + '"><b>' + escHtml(names[k]) + '</b><em>' + fmt(u.bytes) + ' · ' + (u.files || 0) + ((u.files || 0) === 1 ? ' file' : ' files') + (over ? ' · over the ' + escHtml(String(cap)) + ' MB cap' : '') + '</em><span class="tg-sp"></span><input type="number" min="0" placeholder="No cap" title="Size cap in MB — empty means no cap" value="' + escHtml(String(cap)) + '" style="width:84px"><span class="hint" style="margin:0 0 0 6px">MB</span></div>';
-      }).join('') || '<div class="ms-empty">No data.</div>';
-      box.querySelectorAll('input').forEach((inp) => {
-        inp.addEventListener('change', () => {
-          try {
-            const k = inp.closest('[data-k]').dataset.k;
-            const m = deckStoreCaps();
-            const v = parseInt(inp.value, 10);
-            if (isFinite(v) && v > 0) m[k] = v; else delete m[k];
-            localStorage.setItem('deck_store_caps_v1', JSON.stringify(m));
-          } catch (e) { if (typeof deckWarn === 'function') deckWarn('133-library-upgrades:280', e); }
+      const names = {
+        recordings: 'Recordings',
+        downloads: 'Downloads',
+        offline: 'Offline library',
+        transcripts: 'Transcripts',
+        backups: 'Backups',
+        chatlogs: 'Chat logs',
+        thumbs: 'Thumbnails & cache',
+        playable: 'Transcode cache',
+        dvr: 'Live DVR buffer',
+        subcache: 'Subtitle cache'
+      };
+      const safeClear = new Set(['thumbs', 'playable', 'dvr', 'subcache']);
+      const paint = async () => {
+        let usage = null;
+        try { if (window.deck && window.deck.diskUsage) { const r = await window.deck.diskUsage(); if (r && r.ok) usage = r.usage; } } catch (e) { if (typeof deckWarn === 'function') deckWarn('133-library-upgrades:261', e); }
+        const caps = deckStoreCaps();
+        const cats = usage && usage.cats ? usage.cats : {};
+        box.innerHTML = Object.keys(names).map((k) => {
+          const u = cats[k] || { bytes: 0, files: 0 };
+          const cap = caps[k] || '';
+          const over = cap && u.bytes > (+cap) * 1048576;
+          const clrBtn = safeClear.has(k)
+            ? '<button type="button" class="pin-btn" data-store-clear="' + k + '" data-keep-action-label=""' + (!(u.files > 0) ? ' disabled' : '') + '>Clear</button>'
+            : '';
+          return '<div class="tg-row' + (over ? ' store-over' : '') + '" data-k="' + k + '"><b>' + escHtml(names[k]) + '</b><em>' + fmt(u.bytes) + ' · ' + (u.files || 0) + ((u.files || 0) === 1 ? ' file' : ' files') + (over ? ' · over the ' + escHtml(String(cap)) + ' MB cap' : '') + '</em><span class="tg-sp"></span>' + clrBtn + '<input type="number" min="0" aria-label="' + escHtml(names[k]) + ' cap in MB" placeholder="No cap" title="Size cap in MB — empty means no cap" value="' + escHtml(String(cap)) + '" style="width:84px"><span class="hint" style="margin:0 0 0 6px">MB</span></div>';
+        }).join('') || '<div class="ms-empty">No data.</div>';
+        box.querySelectorAll('input').forEach((inp) => {
+          inp.addEventListener('change', () => {
+            try {
+              const k = inp.closest('[data-k]').dataset.k;
+              const m = deckStoreCaps();
+              const v = parseInt(inp.value, 10);
+              if (isFinite(v) && v > 0) m[k] = v; else delete m[k];
+              localStorage.setItem('deck_store_caps_v1', JSON.stringify(m));
+            } catch (e) { if (typeof deckWarn === 'function') deckWarn('133-library-upgrades:280', e); }
+          });
         });
-      });
+        box.querySelectorAll('[data-store-clear]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const cat = btn.getAttribute('data-store-clear');
+            if (!cat || !window.deck || !window.deck.diskPrune) return;
+            btn.disabled = true;
+            try {
+              const r = await window.deck.diskPrune({ cat, maxBytes: 0 });
+              if (r && r.ok) {
+                if (typeof deckToast === 'function') deckToast('Cleared ' + (r.removed || 0) + ' cached file(s) from ' + (names[cat] || cat) + '.', 'ok');
+                await paint();
+              }
+            } catch (_) { btn.disabled = false; }
+          });
+        });
+      };
+      await paint();
       bd.querySelector('#storePrune').addEventListener('click', async () => {
         try {
           errorLine.textContent = 'Pruning…';
           let ok = false;
           if (window.deck && window.deck.chatLogPrune) { try { await window.deck.chatLogPrune(30); ok = true; } catch (e) { if (typeof deckWarn === 'function') deckWarn('133-library-upgrades:287', e); } }
           errorLine.textContent = ok ? 'Chat logs older than 30 days cleared.' : 'Pruning needs the app bridge.';
-          bd.remove();
+          await paint();
         } catch (e) { if (typeof deckWarn === 'function') deckWarn('133-library-upgrades:290', e); }
       });
       bd.querySelector('#storeClose').addEventListener('click', () => bd.remove());

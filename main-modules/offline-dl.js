@@ -26,8 +26,25 @@ function create({ app, ipcMain, shell }) {
   const manFile = () => path.join(app.getPath('userData'), 'offline.json');
   const jobs = {};
   let manifest;
-  const loadMan = () => { if (manifest) return manifest; try { manifest = JSON.parse(fs.readFileSync(manFile(), 'utf8')).entries || {}; } catch (_) { manifest = {}; } return manifest; };
-  const saveMan = (e) => { manifest = e || {}; return writes.write(manFile(), JSON.stringify({ entries: manifest }, null, 1)).catch(e => console.warn('[Deck] offline library:', e.message)); };
+  let manifestMtime = -1;
+  const loadMan = () => {
+    try {
+      const st = fs.statSync(manFile());
+      if (manifest && st.mtimeMs === manifestMtime) return manifest;
+      manifest = JSON.parse(fs.readFileSync(manFile(), 'utf8')).entries || {};
+      manifestMtime = st.mtimeMs;
+    } catch (_) {
+      if (!manifest) manifest = {};
+    }
+    return manifest;
+  };
+  const saveMan = (e) => {
+    manifest = e || {};
+    manifestMtime = -1;
+    return writes.write(manFile(), JSON.stringify({ entries: manifest }, null, 1)).then(() => {
+      try { manifestMtime = fs.statSync(manFile()).mtimeMs; } catch (_) {}
+    }).catch(e => console.warn('[Deck] offline library:', e.message));
+  };
   const cleanName = (s) => {
     const base = path.basename(String(s || 'download').replace(/[\\\/]+/g, ' '));
     const cleaned = base.replace(/[\\\/:*?"<>|]/g, '').replace(/\.{2,}/g, '.').replace(/^\.+|\.+$/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -138,7 +155,13 @@ function create({ app, ipcMain, shell }) {
         job.state = 'downloading';
         const H = { 'User-Agent': UA };
         if (referer) H.Referer = referer;
-        const { res: r } = await safePublicFetch(job.sourceUrl, { headers: H, signal: ctrl.signal });
+        const headTimer = setTimeout(() => { try { ctrl.abort(new Error('download timed out')); } catch (_) {} }, 30000);
+        let r;
+        try {
+          ({ res: r } = await safePublicFetch(job.sourceUrl, { headers: H, signal: ctrl.signal }));
+        } finally {
+          clearTimeout(headTimer);
+        }
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const total = +r.headers.get('content-length') || 0;
         job.total = total || null;
@@ -148,7 +171,17 @@ function create({ app, ipcMain, shell }) {
         try {
           for (;;) {
             if (job.cancel) { try { await reader.cancel(); } catch (_) {} throw new Error('cancelled'); }
-            const { done, value } = await reader.read();
+            let readTimer;
+            const { done, value } = await Promise.race([
+              reader.read(),
+              new Promise((_, rej) => {
+                readTimer = setTimeout(() => {
+                  try { ctrl.abort(); } catch (_) {}
+                  try { reader.cancel().catch(() => {}); } catch (_) {}
+                  rej(new Error('download stalled'));
+                }, 45000);
+              })
+            ]).finally(() => clearTimeout(readTimer));
             if (done) break;
             job.bytes += value.length;
             if (job.bytes > MAX_BYTES) { try { await reader.cancel(); } catch (_) {} throw new Error('file exceeds 8 GB cap'); }
@@ -272,7 +305,7 @@ function create({ app, ipcMain, shell }) {
       try {
         const man = loadMan();
         const e = man[id];
-        if (e && e.file) { try { fs.unlinkSync(e.file); } catch (_) {} }
+        if (e && e.file && insideDir(dir(), e.file)) { try { fs.unlinkSync(e.file); } catch (_) {} }
         delete man[id];
         saveMan(man);
         return { ok: true };

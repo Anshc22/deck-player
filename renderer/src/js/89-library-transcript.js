@@ -405,7 +405,13 @@
       if (typeof opts.close === 'function') { try { opts.close(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('89-library-transcript:closed', e); } }
     }
     search.addEventListener('input', () => { clearTimeout(state.debounce); state.debounce = setTimeout(render, 140); });
-    search.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); if (!isPanel) close(); } });
+    search.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        if (search.value) { search.value = ''; clearTimeout(state.debounce); render(); return; }
+        if (!isPanel) close();
+      }
+    });
     // Scrolling by hand takes the list off the playhead until Show current.
     ['wheel', 'pointerdown', 'touchstart'].forEach(ev => list.addEventListener(ev, () => { state.userScrolled = true; note(); }, { passive: true }));
     modal.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !isPanel) { e.stopPropagation(); close(); } });
@@ -415,9 +421,12 @@
       const idx = item ? state.nodes.indexOf(item) : -1;
       if (idx < 0) return;
       const next = e.key === 'Home' ? 0 : e.key === 'End' ? state.nodes.length - 1 : Math.max(0, Math.min(state.nodes.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1)));
+      e.preventDefault();
+      if (typeof DeckWindowedList !== 'undefined' && typeof DeckWindowedList.scrollTo === 'function') {
+        try { DeckWindowedList.scrollTo(list, next, { block: 'nearest' }); } catch (_) {}
+      }
       const btn = state.nodes[next] && state.nodes[next].querySelector('.cp-row');
       if (!btn) return;
-      e.preventDefault();
       btn.focus({ preventScroll: true });
       btn.scrollIntoView({ block: 'nearest' });
     });

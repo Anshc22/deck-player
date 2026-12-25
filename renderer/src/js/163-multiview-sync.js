@@ -589,10 +589,10 @@
       polling = false;
     }, 120);
   } catch (e) { if (typeof deckWarn === 'function') deckWarn('163-multiview-sync:569', e); }
-  // Settings rows (Playback section).
+  // Settings rows (Playback ▸ Sleep & audio section).
   (function afRows() {
     try {
-      const anchor = document.getElementById('setMediaSession') || document.getElementById('setGlobalHotkeys');
+      const anchor = document.getElementById('setLevelSlots') || document.getElementById('setAutoDuck') || document.getElementById('setMediaSession');
       const row = anchor && anchor.closest('.row');
       if (!row || document.getElementById('setAudioFollow')) return;
       const r1 = document.createElement('div');

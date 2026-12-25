@@ -321,6 +321,7 @@
       const start = last ? Math.round((last.end + 0.5) * 100) / 100 : 0;
       working.push({ start, end: start + 2.5, text: 'New caption line' });
       selectedIdx = working.length - 1;
+      page = Math.floor(selectedIdx / pageSize);
       paint();
     });
     bd.querySelector('#subEdFixOverlap').addEventListener('click', () => {
@@ -395,8 +396,18 @@
       }
     }
     const hasActiveCaptions = hasShowingTrack || !!fr.querySelector('.deck-sound-captions, .deck-live-captions');
+    if (!hasActiveCaptions) {
+      if (fr.hasAttribute('data-caption-avoid') || (CAP_AVOID_STATE[i] && CAP_AVOID_STATE[i].clearancePx > 0)) {
+        fr.style.removeProperty('--caption-avoid-px');
+        fr.style.removeProperty('--caption-avoid-lines');
+        fr.removeAttribute('data-caption-avoid');
+      }
+      CAP_AVOID_STATE[i] = { slot: i, enabled: true, clearancePx: 0, lines: 0, obstacles: [] };
+      return CAP_AVOID_STATE[i];
+    }
     const obstacles = [];
     let clearancePx = 0;
+    // Batch all DOM geometry reads before writing styles
     const frRect = fr.getBoundingClientRect();
     const visibleH = (el, label) => {
       if (!el || el.hidden) return 0;
@@ -407,34 +418,31 @@
       obstacles.push({ label, height: Math.round(r.height) });
       return Math.round(r.height);
     };
-    // 1. Chapter strips / video markers
     fr.querySelectorAll(':scope > .deck-chapters, :scope > .deck-video-markers').forEach(el => {
       clearancePx += visibleH(el, 'chapter-strip');
     });
-    // 2. Native control bar & skip marker / SponsorBlock button
     const nvBar = fr.querySelector('.nv-bar');
     if (nvBar) clearancePx += visibleH(nvBar, 'native-controls');
     const skipBtn = fr.querySelector('.nv-skipmark, .pb-sbbtn, .pb-toast.show');
     if (skipBtn) clearancePx += visibleH(skipBtn, 'overlay-action');
-    // 3. Slot stats overlays when enabled
     if (fr.classList.contains('slot-stats-enabled')) {
       const stat = fr.querySelector(':scope > .res-badge, :scope > .lat-pill, :scope > .slot-meter');
       if (stat) clearancePx += Math.max(24, visibleH(stat, 'slot-stats'));
     }
-    // Cap to 45% of slot height so captions never push off the top
     const maxClear = frRect.height > 80 ? Math.round(frRect.height * 0.45) : 180;
     clearancePx = Math.max(0, Math.min(maxClear, clearancePx));
     const lines = clearancePx > 0 ? Math.min(6, Math.ceil(clearancePx / 28)) : 0;
     if (clearancePx > 0) {
-      fr.style.setProperty('--caption-avoid-px', clearancePx + 'px');
-      fr.style.setProperty('--caption-avoid-lines', String(lines));
-      fr.setAttribute('data-caption-avoid', 'active');
-    } else {
+      const pxVal = clearancePx + 'px';
+      if (fr.style.getPropertyValue('--caption-avoid-px') !== pxVal) fr.style.setProperty('--caption-avoid-px', pxVal);
+      if (fr.style.getPropertyValue('--caption-avoid-lines') !== String(lines)) fr.style.setProperty('--caption-avoid-lines', String(lines));
+      if (fr.getAttribute('data-caption-avoid') !== 'active') fr.setAttribute('data-caption-avoid', 'active');
+    } else if (fr.hasAttribute('data-caption-avoid')) {
       fr.style.removeProperty('--caption-avoid-px');
       fr.style.removeProperty('--caption-avoid-lines');
       fr.removeAttribute('data-caption-avoid');
     }
-    const v = typeof subSlotVideo === 'function' ? subSlotVideo(i) : null;
+    const v = vCheck;
     if (v && v.textTracks) {
       const baseUp = (typeof plCfg === 'function' ? plCfg().subUp : 0) || 0;
       const targetLine = (baseUp + lines) > 0 ? (-1 - (baseUp + lines)) : 'auto';
@@ -459,7 +467,7 @@
     }
   }
   try {
-    setInterval(() => { if (!document.hidden) deckCaptionCollisionMeasureAll(); }, 700);
+    deckEvery(700, () => { deckCaptionCollisionMeasureAll(); }, { when: () => !document.hidden && !deckAppHidden });
     window.addEventListener('resize', () => deckCaptionCollisionMeasureAll());
   } catch (_e) { deckDebugCatch('282-subtitle-editor-captions', _e); }
 

@@ -64,7 +64,7 @@
       wl: !!isWl, favorite:!isWl, wlDone: !!(f && f.done),
       title: vi.title || '', channel: chanName || channel, platform, chanId,
       dur: dur || 0, views: (vi.views != null ? vi.views : null), pub: pub || 0,
-      t, pct, watched, last,
+      t, pct, watched, last, affinity,
       thumb: (function() {
         try {
           if (vi.thumb) return vi.thumb;

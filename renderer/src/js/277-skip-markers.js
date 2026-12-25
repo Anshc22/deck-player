@@ -175,7 +175,22 @@
       return skipMarkersPut(all);
     } catch (e) { return false; }
   }
-  function skipMarkersClear() { try { localStorage.removeItem(SKIP_MARK_KEY); return true; } catch (e) { return false; } }
+  function skipMarkersClear() {
+    try {
+      localStorage.removeItem(SKIP_MARK_KEY);
+      if (typeof screens !== 'undefined') {
+        screens.forEach((sc) => {
+          if (!sc) return;
+          const v = sc.querySelector('video');
+          if (v) { delete v._skipMarkers; delete v._skipJumpAt; }
+          const b = sc.querySelector('.nv-skipmark');
+          if (b) { b.hidden = true; b.dataset.kind = ''; }
+          sc.querySelectorAll('.nv-skip-seg').forEach(el => el.remove());
+        });
+      }
+      return true;
+    } catch (e) { return false; }
+  }
   function skipCuesAround(cues, duration, span) {
     const rows = (cues || []).filter(c => c && Number.isFinite(c.t) && String(c.text || '').trim());
     if (!rows.length) return { head: '', tail: '', from: 0, to: 0 };
@@ -404,13 +419,46 @@
     }
     return b;
   }
+  function skipMarkersPaintTrack(v, m) {
+    try {
+      const wrap = v && v.closest ? v.closest('.nv-wrap') : null;
+      const track = wrap && wrap.querySelector('.nv-track');
+      if (!track) return;
+      const dur = Math.max(0, Number(v._deckInfo && v._deckInfo.duration) || 0, Number(v.duration) || 0);
+      if (!m || !skipMarkersOn() || !(dur > 1)) {
+        if (track._skipSig) { track.querySelectorAll('.nv-skip-seg').forEach(el => el.remove()); track._skipSig = ''; }
+        return;
+      }
+      const segs = [];
+      for (const kind of ['recap', 'intro', 'credits']) {
+        const r = m[kind];
+        if (!r || !(r.b > r.a)) continue;
+        const left = Math.max(0, Math.min(100, (r.a / dur) * 100));
+        const width = Math.max(0.6, Math.min(100 - left, ((r.b - r.a) / dur) * 100));
+        segs.push({ kind, left, width, a: r.a, b: r.b });
+      }
+      const sig = segs.map(s => s.kind + ':' + s.left.toFixed(2) + ':' + s.width.toFixed(2)).join('|');
+      if (track._skipSig === sig) return;
+      track._skipSig = sig;
+      track.querySelectorAll('.nv-skip-seg').forEach(el => el.remove());
+      segs.forEach((s) => {
+        const span = document.createElement('span');
+        span.className = 'nv-skip-seg ' + s.kind;
+        span.style.left = s.left.toFixed(3) + '%';
+        span.style.width = s.width.toFixed(3) + '%';
+        span.title = SKIP_MARK_TITLE[s.kind] + ' (' + fmtTime(s.a) + ' – ' + fmtTime(s.b) + ')';
+        track.appendChild(span);
+      });
+    } catch (_) {}
+  }
   function skipMarkersPaint(i, v) {
     try {
       if (!v || !v.isConnected) return;
       const b = skipMarkersButton(v);
       if (!b) return;
-      if (!skipMarkersOn()) { b.hidden = true; return; }
+      if (!skipMarkersOn()) { b.hidden = true; skipMarkersPaintTrack(v, null); return; }
       const m = v._skipMarkers || (v._skipMarkers = skipMarkersFor(i));
+      skipMarkersPaintTrack(v, m);
       if (!m) { b.hidden = true; return; }
       const t = Number(v.currentTime) || 0;
       const kind = m.intro && t >= m.intro.a && t < m.intro.b - 1 ? 'intro'
@@ -422,7 +470,7 @@
       b.textContent = SKIP_MARK_LABEL[kind];
       b.title = SKIP_MARK_TITLE[kind] + ' ' + fmtTime(range.a) + ' → ' + fmtTime(range.b) + (m.inherited ? ' · remembered for this show' : '');
       b.hidden = false;
-      if (skipMarkersAutoOn() && v._skipJumpAt !== range.a) {
+      if (skipMarkersAutoOn() && !v.paused && v._skipJumpAt !== range.a) {
         v._skipJumpAt = range.a;
         v._skipAutoTarget = range.b;
         v.currentTime = range.b;

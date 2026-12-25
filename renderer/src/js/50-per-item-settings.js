@@ -47,12 +47,12 @@
     if (!o) return '';
     const b = [];
     if (o.speed != null) b.push(o.speed + '×');
-    if (o.quality) b.push(o.quality + 'p');
+    if (o.quality) b.push(o.quality === 'auto' ? 'auto quality' : (String(o.quality).endsWith('p') ? String(o.quality) : o.quality + 'p'));
     if (o.cc) b.push('captions');
     if (o.volume != null) b.push('volume ' + o.volume);
     if (o.muted) b.push('muted');
     if (o.theater) b.push('theater');
-    if (o.zoom) b.push('zoom');
+    if (o.zoom && (o.zoom.mode && o.zoom.mode !== 'fit' || (Number(o.zoom.z) || 1) !== 1 || o.zoom.x || o.zoom.y || o.zoom.rot || o.zoom.fh || o.zoom.fv)) b.push('zoom');
     if (typeof o.autoNext === 'boolean') b.push('autoplay ' + (o.autoNext ? 'on' : 'off'));
     return b.join(' · ');
   }
@@ -157,7 +157,7 @@
     const b = [];
     if (r.speed != null) b.push(r.speed + '×');
     if (r.volume != null) b.push('volume ' + r.volume);
-    if (r.quality) b.push(r.quality + 'p');
+    if (r.quality) b.push(r.quality === 'auto' ? 'auto quality' : (String(r.quality).endsWith('p') ? String(r.quality) : r.quality + 'p'));
     return b.join(' · ');
   }
   // Learn only what the viewer just changed (not what the slot opened with).

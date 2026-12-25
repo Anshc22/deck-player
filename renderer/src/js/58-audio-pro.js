@@ -302,9 +302,45 @@
         '<span class="ap-lab">Width</span><input type="range" class="ap-w" min="0" max="200" step="5" value="' + (st.width == null ? 100 : st.width) + '" title="Stereo width: 0 = mono, 100 = as recorded, 200 = extra wide"><span class="ap-wv">' + (st.width == null ? 100 : st.width) + '%</span>' +
         '<span class="ap-lab">Output</span><select class="ap-out" title="Send this slot to another audio device"><option value="">System default</option></select>';
       const pre = extra.querySelector('.ap-pre');
-      const paintPre = () => { pre.innerHTML = Object.keys(eqAll()).map(n => '<button type="button" class="mix-chan" data-p="' + escHtml(n) + '">' + escHtml(n) + '</button>').join(''); };
+      const paintPre = () => {
+        const cust = eqCustom();
+        pre.innerHTML = Object.keys(eqAll()).map(n => {
+          const isCust = Object.prototype.hasOwnProperty.call(cust, n);
+          return '<span class="ap-pre-chip"><button type="button" class="mix-chan" data-p="' + escHtml(n) + '">' + escHtml(n) + '</button>' +
+            (isCust ? '<button type="button" class="mix-chan ap-pre-act" data-ren="' + escHtml(n) + '" title="Rename preset" aria-label="Rename ' + escHtml(n) + '">✎</button><button type="button" class="mix-chan ap-pre-act" data-del="' + escHtml(n) + '" title="Delete preset" aria-label="Delete ' + escHtml(n) + '">×</button>' : '') +
+          '</span>';
+        }).join('');
+      };
       paintPre();
-      pre.addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (b) eqApplySlot(idx, b.dataset.p); });
+      pre.addEventListener('click', async (e) => {
+        const ren = e.target.closest('[data-ren]');
+        if (ren) {
+          const oldName = ren.dataset.ren;
+          const nextName = await askText('Rename EQ preset', oldName);
+          if (!nextName || !nextName.trim() || nextName.trim() === oldName) return;
+          const c = eqCustom();
+          if (!c[oldName]) return;
+          const clean = nextName.trim().slice(0, 30);
+          c[clean] = c[oldName]; delete c[oldName];
+          apPut('deck_eq_presets_v1', JSON.stringify(c));
+          paintPre();
+          errorLine.textContent = 'Renamed EQ preset to “' + clean + '”.';
+          return;
+        }
+        const del = e.target.closest('[data-del]');
+        if (del) {
+          const oldName = del.dataset.del;
+          const c = eqCustom();
+          if (!c[oldName]) return;
+          delete c[oldName];
+          apPut('deck_eq_presets_v1', JSON.stringify(c));
+          paintPre();
+          errorLine.textContent = 'Deleted EQ preset “' + oldName + '”.';
+          return;
+        }
+        const b = e.target.closest('[data-p]');
+        if (b) eqApplySlot(idx, b.dataset.p);
+      });
       extra.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-a]');
         if (!b) return;
@@ -439,7 +475,13 @@
     if (embedChanged) { try { deckApplyAudioFocus(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('58-audio-pro:407', e); } }
     AP.ducking = !!ducking;
   }
-  setInterval(() => { try { apAudioTick(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('58-audio-pro:410', e); } }, 100);
+  deckEvery(100, () => {
+    try {
+      if (document.hidden || deckAppHidden) return;
+      if (!levelOn() && !duckOn() && !(AP.src !== 'master' && deckMixerIsOpen()) && !AP.duckDirty && !Object.keys(AP.km).length && !Object.keys(AP.rgDb).length && !Object.keys(AP.duck).length) return;
+      apAudioTick();
+    } catch (e) { if (typeof deckWarn === 'function') deckWarn('58-audio-pro:410', e); }
+  }, { when: () => !document.hidden && !deckAppHidden });
 
   deckHook('loadUrl', '58-audio-pro-__loadUrlAp', function(next, args) { const __loadUrlAp = function() { return next(Array.from(arguments)); }; return (async function(raw, targetSlot) {
     const slot = typeof targetSlot === 'number' ? targetSlot : activeSlot;
@@ -448,8 +490,12 @@
   }).apply(this, args); }, { order: deckWrapperOrder() });
 
   // ——— Master loudness tick + history ———
-  setInterval(() => {
+  deckEvery(100, () => {
     try {
+      if (document.hidden || deckAppHidden) return;
+      const box = document.getElementById('mixPro');
+      const meterVisible = !!(deckMixerIsOpen() && box && box.classList.contains('open'));
+      if (!meterVisible && !levelOn() && !duckOn()) return;
       const p = deckMaster && deckMaster.pro;
       if (!p || !deckAC || deckAC.state !== 'running') return;
       p.km.tick();
@@ -463,7 +509,7 @@
         if (src) { const arr = AP.lvl[AP.src] || (AP.lvl[AP.src] = []); arr.push({ t: now, s: src.short() }); if (arr.length > 600) arr.shift(); }
       }
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('58-audio-pro:433', e); }
-  }, 100);
+  }, { when: () => !document.hidden && !deckAppHidden });
   function apPeakDb() {
     const p = deckMaster && deckMaster.pro;
     if (!p) return -Infinity;
@@ -535,11 +581,12 @@
       const v = e.target.value; e.target.value = '';
       if (!v) return;
       if (v === '__share') { const code = eqEncode('Master EQ', { eq: AP.m.eq, comp: false }); errorLine.textContent = (await eqCopy(code)) ? 'Master EQ code copied.' : code; return; }
-      if (v === '__import') { const raw = await askText('Import an EQ preset', '', 'Paste an EQ code (deckeq1.…) shared from another Deck.'); if (raw === null) return; const dec = eqDecode(raw); if (!dec) { errorLine.textContent = 'That is not a Deck EQ code.'; return; } const c = eqCustom(); c[dec.name] = dec.preset; apPut('deck_eq_presets_v1', JSON.stringify(c)); paintPresets(); AP.m.eq = dec.preset.eq.slice(); }
+      let appliedName = v;
+      if (v === '__import') { const raw = await askText('Import an EQ preset', '', 'Paste an EQ code (deckeq1.…) shared from another Deck.'); if (raw === null) return; const dec = eqDecode(raw); if (!dec) { errorLine.textContent = 'That is not a Deck EQ code.'; return; } const c = eqCustom(); c[dec.name] = dec.preset; apPut('deck_eq_presets_v1', JSON.stringify(c)); paintPresets(); AP.m.eq = dec.preset.eq.slice(); appliedName = dec.name; }
       else AP.m.eq = eqAll()[v].eq.slice();
       apSave(); bands.querySelectorAll('.eq-slider').forEach((s, k) => { s.value = AP.m.eq[k]; s.parentElement.querySelector('.eq-val').textContent = AP.m.eq[k]; });
       try { deckEnsureMaster(); } catch (err) { if (typeof deckWarn === 'function') deckWarn('58-audio-pro:509', err); } apApplyMaster();
-      errorLine.textContent = 'Master EQ: ' + v + '.';
+      errorLine.textContent = 'Master EQ: ' + appliedName + '.';
     });
     const eqOn = $('mpEqOn'); eqOn.checked = !!AP.m.eqOn;
     eqOn.addEventListener('change', () => { AP.m.eqOn = eqOn.checked; apSave(); try { deckEnsureMaster(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('58-audio-pro:513', e); } apApplyMaster(); });
@@ -583,7 +630,7 @@
   }
   function apDraw() {
     const box = document.getElementById('mixPro');
-    if (!box) return;
+    if (!box || !box.classList.contains('open')) return;
     box._paintSrc && box._paintSrc();
     const p = deckMaster && deckMaster.pro;
     const $ = (id) => box.querySelector('#' + id);
@@ -603,7 +650,7 @@
     let an = null, sr = deckAC ? deckAC.sampleRate : 48000;
     if (master) an = p && p.spec; else { const n = deckAudioNodes && deckAudioNodes[AP.src]; an = n && n.analyser; }
     if (an) {
-      const fb = new Uint8Array(an.frequencyBinCount);
+      const fb = (AP._specFb && AP._specFb.length === an.frequencyBinCount) ? AP._specFb : (AP._specFb = new Uint8Array(an.frequencyBinCount));
       an.getByteFrequencyData(fb);
       const bars = 80, lo = Math.log(30), hi = Math.log(Math.min(18000, sr / 2));
       if (AP.specPeak.length !== bars) AP.specPeak = new Array(bars).fill(0);
@@ -641,7 +688,7 @@
     $('mpHint').textContent = master ? '' : (levelOn() ? 'leveling gain ' + ((AP.rgDb[AP.src] || 0) >= 0 ? '+' : '') + (AP.rgDb[AP.src] || 0).toFixed(1) + ' dB' : '');
     if (AP.ducking) $('mpHint').textContent += (master ? '' : ' · ') + 'ducking others';
   }
-  deckEvery(100, () => { try { if (deckMixerIsOpen()) { apBuildUi(); apDraw(); } } catch (e) { if (typeof deckWarn === 'function') deckWarn('58-audio-pro:612', e); } });
+  deckEvery(100, () => { try { if (!document.hidden && !deckAppHidden && deckMixerIsOpen()) { apBuildUi(); apDraw(); } } catch (e) { if (typeof deckWarn === 'function') deckWarn('58-audio-pro:612', e); } }, { when: () => !document.hidden && !deckAppHidden });
   try { apBuildUi(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('58-audio-pro:613', e); }
   const __setMixerOpenAp = setMixerOpen;
   setMixerOpen = function(open) {

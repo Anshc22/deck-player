@@ -389,6 +389,7 @@
       chatableSlots.forEach(i => {
         const tab = document.createElement('button');
         tab.type = 'button'; tab.className = 'chat-tab active';
+        tab.setAttribute('data-slot', String(i));
         tab.title = 'Slot ' + (i+1) + ' chat — ' + (slots[i].label || slots[i].url || ''); tab.innerHTML = deckAvatarTag(slots[i].url, 13) + '<span class="dot" style="background:'+kindColor(slots[i].kind)+'"></span>S'+(i+1);
         chatTabs.appendChild(tab);
       });
@@ -450,11 +451,15 @@
     if (!chatableSlots.length) { errorLine.textContent = 'No chat to detach.'; return; }
     const i = chatableSlots.includes(activeChatTab) ? activeChatTab : chatableSlots[0];
     const src = buildChatSrc(slots[i].parsed);
+    if (!src) {
+      errorLine.textContent = 'This chat view (VOD replay or custom chat) cannot be popped out to an external URL.';
+      return;
+    }
     // Detached chat follows the Settings theme at the chrome level.
     let chatBg = '#0b0d11';
     try { const cs = getComputedStyle(document.documentElement); chatBg = cs.getPropertyValue('--bg').trim() || chatBg; } catch (e) { if (typeof deckWarn === 'function') deckWarn('05-pin-mini-live-refresh:375', e); }
     const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Deck Chat</title></head><body style="margin:0;background:' + chatBg.replace(/"/g, '') + '">' +
-      (src ? '<iframe src="'+src.replace(/"/g,'&quot;')+'" style="border:0;width:100%;height:100vh"></iframe>' : '<p style="color:var(--text-dim);font-family:sans-serif;padding:20px">No chat URL</p>') +
+      '<iframe src="'+src.replace(/"/g,'&quot;')+'" style="border:0;width:100%;height:100vh"></iframe>' +
       '</body></html>';
     await window.deck.openChatWindow({ html });
   });

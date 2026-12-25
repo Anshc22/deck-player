@@ -242,6 +242,12 @@
   if (paletteInput) {
     paletteInput.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+      // Allow Tab to cycle categories while typing/searching, or Shift+Tab to cycle backwards,
+      // while letting Alt/Ctrl or reaching the palette controls stay accessible via Escape/focus.
+      if (e.shiftKey && !paletteInput.value.trim()) {
+        // Empty input + Shift+Tab moves focus to Sort A-Z / Close controls instead of trapping focus.
+        return;
+      }
       e.preventDefault(); e.stopImmediatePropagation();
       const order = ['all'].concat(GS_SECS.map(s => s[0]));
       const parsed = gsParse(paletteInput.value), at = order.indexOf(parsed.scope);
@@ -494,9 +500,15 @@
         try { fr = await window.deck.twitchFollowedLive(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('62-discovery:followed-live', e); }
         if (!bd.isConnected || seq !== CAT.seq) return;
         if (!fr || !fr.ok) {
-          if(fr?.needLogin){followOverviewUnavailable=true;CAT.followView=false;return showGames();}
-          failBox(fr && fr.needLogin ? 'Connect your Twitch account to see the live channels you follow.' : ((fr && fr.error) || 'Could not load the channels you follow — check your connection.'), showGames);
-          if (fr && fr.needLogin) { const b = document.createElement('button'); b.type = 'button'; b.dataset.signin = 'twitch'; b.textContent = 'Sign in to Twitch'; $('catFollowState').replaceChildren(b); }
+          if (fr && fr.needLogin) {
+            followOverviewUnavailable = true;
+            CAT.followView = false;
+            failBox('Connect your Twitch account to see the live channels you follow.', showGames);
+            const b = document.createElement('button'); b.type = 'button'; b.dataset.signin = 'twitch'; b.textContent = 'Sign in to Twitch';
+            $('catFollowState').replaceChildren(b);
+            return;
+          }
+          failBox((fr && fr.error) || 'Could not load the channels you follow — check your connection.', showGames);
           return;
         }
         fillCards((fr.streams || []).map(s => Object.assign({}, s, { followed: true })), null);
@@ -687,13 +699,21 @@
       }
       const name = game.dataset.g;
       const title = (game.querySelector('b') || {}).textContent || name;
+      const isKickCat = CAT.tab === 'kick';
+      const platKey = isKickCat ? 'kick' : 'twitch';
+      const platLabel = isKickCat ? 'Kick' : 'Twitch';
       const m = document.createElement('div');
       m.className = 'deck-ctx-menu';
-      m.innerHTML = '<div class="ctx-head">' + deckPlatSvg('twitch') + '<span></span></div>';
+      m.setAttribute('role', 'menu');
+      m.innerHTML = '<div class="ctx-head">' + deckPlatSvg(platKey) + '<span></span></div>';
       m.querySelector('.ctx-head span').textContent = title;
       item(m, 'grid', 'Show live streams', () => showGame(name));
       item(m, 'search', 'Search “' + title.slice(0, 30) + '” on all platforms', () => setTab('all',title));
-      item(m, 'window', 'Open on Twitch', () => { const u = 'https://www.twitch.tv/directory/category/' + encodeURIComponent(String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')); try { if (window.deck && window.deck.openExternal) window.deck.openExternal(u); else window.open(u, '_blank'); } catch (err) { if (typeof deckWarn === 'function') deckWarn('62-discovery:590', err); } });
+      item(m, 'window', 'Open on ' + platLabel, () => {
+        const slug = encodeURIComponent(String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''));
+        const u = isKickCat ? ('https://kick.com/category/' + slug) : ('https://www.twitch.tv/directory/category/' + slug);
+        try { if (window.deck && window.deck.openExternal) window.deck.openExternal(u); else window.open(u, '_blank'); } catch (err) { if (typeof deckWarn === 'function') deckWarn('62-discovery:590', err); }
+      });
       item(m, 'copy', 'Copy name', () => { try { deckCopyUrl(title, title); } catch (err) { if (typeof deckWarn === 'function') deckWarn('62-discovery:591', err); } });
       document.body.appendChild(m);
       place(m);

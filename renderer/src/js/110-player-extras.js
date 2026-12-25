@@ -37,8 +37,14 @@
   try {
     if (window.deck && typeof window.deck.onWinFs === 'function') {
       window.deck.onWinFs((d) => {
-        if (d && d.fullscreen && pxFsVideo()) pxIdleArm();
-        else if (!d || !d.fullscreen) { clearTimeout(PX.idleT); document.body.classList.remove('px-cursor-idle'); }
+        const isFs = !!(d && (d.on != null ? d.on : d.fullscreen));
+        if (isFs) {
+          // Run after titlebar updates body.winfs (or arm directly when a video is loaded)
+          setTimeout(() => { if (pxFsVideo()) pxIdleArm(); }, 0);
+        } else {
+          clearTimeout(PX.idleT);
+          document.body.classList.remove('px-cursor-idle');
+        }
       });
     }
   } catch (_) {}
@@ -51,7 +57,7 @@
     return Math.round(base * (base >= 100 && st.boost > 1 ? st.boost : 1));
   }
   function plAudMenu(v, anchor) {
-    document.querySelectorAll('.pl-menu').forEach(m => m.remove());
+    document.querySelectorAll('.pl-menu').forEach(old => { try { if (typeof old._plCleanup === 'function') old._plCleanup(); } catch (_) {} old.remove(); });
     const i = plSlotOf(v);
     if (i < 0) return null;
     const wrap = v.closest('.nv-wrap');
@@ -72,7 +78,7 @@
       h += '<div class="pl-m-r"><span>Volume</span><input type="range" data-px="vol" min="0" max="200" step="5" value="' + vol + '"><em>' + vol + '%</em></div>' +
         '<div class="pl-m-r"><span>Audio delay</span><span class="pl-m-step"><button type="button" data-ad="-50">−</button><b>' + (st.delayMs || 0) + ' ms</b><button type="button" data-ad="50">+</button></span></div>' +
         '<div class="pl-m-btns"><button type="button" data-px="mute">' + (muted ? 'Unmute' : 'Mute') + '</button><button type="button" data-px="subs">Subtitles &amp; audio…</button></div>' +
-        '<div class="pl-m-keys">Keys: B next audio track · ↑ ↓ volume (up to 200%)</div>';
+        '<div class="pl-m-keys">Keys: Shift+B next audio track · ↑ ↓ volume (up to 200%)</div>';
       m.innerHTML = h;
       m.querySelectorAll('.px-trk').forEach((b, k) => {
         const t = tracks[k];
@@ -83,8 +89,10 @@
     };
     paint();
     wrap.appendChild(m);
-    const close = (e) => { if (!m.contains(e.target) && e.target !== anchor) { m.remove(); document.removeEventListener('mousedown', close, true); } };
-    setTimeout(() => document.addEventListener('mousedown', close, true), 0);
+    const close = (e) => { if (!m.isConnected || (!m.contains(e.target) && e.target !== anchor)) { m._plCleanup(); m.remove(); } };
+    const cleanup = () => { document.removeEventListener('mousedown', close, true); };
+    m._plCleanup = cleanup;
+    setTimeout(() => { if (m.isConnected) document.addEventListener('mousedown', close, true); }, 0);
     m.addEventListener('click', (e) => {
       e.stopPropagation();
       const b = e.target.closest('button');
@@ -97,7 +105,7 @@
         plOsd(v, 'Audio delay ' + ms + ' ms');
         paint();
       } else if (b.dataset.px === 'mute') { try { toggleMute(i); } catch (err) { if (typeof deckWarn === 'function') deckWarn('110-player-extras:89', err); } paint(); }
-      else if (b.dataset.px === 'subs') { m.remove(); try { setActiveSlot(i); } catch (err) { if (typeof deckWarn === 'function') deckWarn('110-player-extras:90', err); } subOpen(); }
+      else if (b.dataset.px === 'subs') { cleanup(); m.remove(); try { setActiveSlot(i); } catch (err) { if (typeof deckWarn === 'function') deckWarn('110-player-extras:90', err); } subOpen(); }
     });
     m.addEventListener('input', (e) => {
       if (e.target.dataset.px !== 'vol') return;
@@ -175,9 +183,9 @@
       '<div class="px-grid">' +
         '<div class="px-f"><span class="px-l">Font</span><select data-pxs="subFont"><option value="">Loading fonts…</option></select><div class="px-fontnote"></div></div>' +
         '<div class="px-f"><span class="px-l">Size</span><span class="px-rng"><input type="range" data-pxs="subScale" min="50" max="250" step="5"><em></em></span></div>' +
-        '<div class="px-f"><span class="px-l">Text color</span><span class="px-sw">' + sw.map(x => '<button type="button" data-col="' + x + '" style="background:' + x + '" title="' + x + '"></button>').join('') + '<input type="color" data-pxs="subColor" title="Any color"></span></div>' +
+        '<div class="px-f"><span class="px-l">Text color</span><span class="px-sw">' + sw.map(x => '<button type="button" data-col="' + x + '" aria-label="Subtitle color ' + x + '" style="background:' + x + '" title="' + x + '"></button>').join('') + '<input type="color" data-pxs="subColor" title="Any color"></span></div>' +
         '<div class="px-f"><span class="px-l">Text opacity</span><span class="px-rng"><input type="range" data-pxs="subOpacity" min="20" max="100" step="5"><em></em></span></div>' +
-        '<div class="px-f"><span class="px-l">Style</span><span class="px-tg"><button type="button" data-tg="subBold"><b>B</b> Bold</button><button type="button" data-tg="subItalic"><i>I</i> Italic</button></span></div>' +
+        '<div class="px-f"><span class="px-l">Style</span><span class="px-tg"><button type="button" data-tg="subBold" aria-pressed="false"><b>B</b> Bold</button><button type="button" data-tg="subItalic" aria-pressed="false"><i>I</i> Italic</button></span></div>' +
         '<div class="px-f"><span class="px-l">Letter spacing</span><span class="px-rng"><input type="range" data-pxs="subSpacing" min="-10" max="40" step="2"><em></em></span></div>' +
         '<div class="px-f"><span class="px-l">Edge</span><span class="px-row"><select data-pxs="subEdge">' + PX_EDGES.map(e => '<option value="' + e[0] + '">' + e[1] + '</option>').join('') + '</select><input type="color" data-pxs="subEdgeColor" title="Edge color"></span></div>' +
         '<div class="px-f"><span class="px-l">Background</span><span class="px-row"><select data-pxs="subBg"><option value="1">Box</option><option value="0">None</option></select><input type="color" data-pxs="subBgColor" title="Background color"></span></div>' +
@@ -210,8 +218,8 @@
       Object.keys(val).forEach((k) => { const el = sec.querySelector('[data-pxs="' + k + '"]'); if (el && document.activeElement !== el) el.value = val[k]; });
       const unit = { subScale: '%', subOpacity: '%', subBgOpacity: '%', subSpacing: '', subUp: '' };
       sec.querySelectorAll('.px-rng input').forEach((r) => { const k = r.dataset.pxs; r.nextElementSibling.textContent = k === 'subUp' ? (+r.value ? '+' + r.value + ' lines' : 'Bottom') : k === 'subSpacing' ? (r.value / 10).toFixed(1) + ' px' : r.value + unit[k]; });
-      sec.querySelectorAll('[data-tg]').forEach(b => b.classList.toggle('on', !!c[b.dataset.tg]));
-      sec.querySelectorAll('[data-col]').forEach(b => b.classList.toggle('on', String(c.subColor).toLowerCase() === b.dataset.col));
+      sec.querySelectorAll('[data-tg]').forEach(b => { const on = !!c[b.dataset.tg]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+      sec.querySelectorAll('[data-col]').forEach(b => { const on = String(c.subColor).toLowerCase() === b.dataset.col; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
       // Keep the dialog's quick Size / Background controls in step.
       try { const bd = sec.closest('.sub-modal'); const q = bd && bd.querySelector('#subBg'); if (q) q.checked = c.subBg !== false; } catch (e) { if (typeof deckWarn === 'function') deckWarn('110-player-extras:206', e); }
     };

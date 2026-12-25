@@ -9,9 +9,8 @@
   .dk-onboard-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 9px; border: 1px solid color-mix(in srgb, var(--focus) 38%, var(--line)); background: color-mix(in srgb, var(--focus) 9%, var(--bg-raised)); color: var(--text); font: 500 var(--fs-12) var(--font-ui); cursor: pointer; }
   .dk-onboard-btn:hover { border-color: var(--focus); background: color-mix(in srgb, var(--focus) 16%, var(--bg-raised)); }
   .dk-onboard-btn .dk-ic { width: 14px; height: 14px; }
-  /* Hide the bottom URL bar when a single empty slot already shows the centered URL input. */
-  body.dk-single-empty > .deck > .deck-controls { opacity: 0.45; }
-  body.dk-single-empty > .deck > .deck-controls:hover, body.dk-single-empty > .deck > .deck-controls:focus-within { opacity: 1; }
+  /* Hide the duplicate bottom URL bar when a single empty slot already shows the centered URL input. */
+  body.dk-single-empty:has(.dk-empty .dk-empty-url) > .deck > .deck-controls { display: none; }
   /* Home shelf inside the empty slot: one row per section, cards cut off
      rather than wrapping, so it never grows past the slot. */
   .dk-empty.has-home { justify-content: safe center; overflow-x:hidden;overflow-y:auto; padding:20px 28px;gap:4px; }

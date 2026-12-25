@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, Tray, nativeImage, shell, session, globalShortcut, screen, powerSaveBlocker, webFrameMain } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, Tray, nativeImage, shell, session, globalShortcut, screen, powerSaveBlocker, webFrameMain, dialog } = require('electron');
 require('./main-modules/menu-pointer').install({app,BrowserWindow});
 const DECK_EDITION = app.isPackaged ? (require('./package.json').deckEdition || 'standard') : (process.env.DECK_EDITION || 'torrents');
 const TORRENT_EDITION = DECK_EDITION === 'torrents';
@@ -501,10 +501,26 @@ const cloudSync = require('./main-modules/supabase-sync').create({
         parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
         webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
       });
+      const isCloudAuthUrl = (u) => {
+        try {
+          const p = new URL(String(u || ''));
+          if (p.protocol === 'http:' && (p.hostname === '127.0.0.1' || p.hostname === 'localhost')) return true;
+          if (p.protocol !== 'https:') return false;
+          const h = p.hostname.toLowerCase();
+          return h.endsWith('.supabase.co') || h === 'accounts.google.com' || h.endsWith('.google.com') || h.endsWith('.gstatic.com') || h.endsWith('.googleusercontent.com');
+        } catch (_) { return false; }
+      };
+      try {
+        win.webContents.setWindowOpenHandler(({ url }) => (isCloudAuthUrl(url)
+          ? { action: 'allow', overrideBrowserWindowOptions: { width: 500, height: 660, autoHideMenuBar: true, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } } }
+          : { action: 'deny' }));
+        win.webContents.on('will-navigate', (ev, url) => { if (!isCloudAuthUrl(url)) ev.preventDefault(); });
+      } catch (_) {}
       cloudSyncAuthWin = win;
       win.on('closed', () => { if (cloudSyncAuthWin === win) cloudSyncAuthWin = null; try { if (typeof onClosed === 'function') onClosed(); } catch (_) {} });
       win.loadURL(authUrl).catch(() => {});
-    } catch (_) { if (typeof onClosed === 'function') onClosed(); }
+      return () => { try { if (win && !win.isDestroyed()) win.close(); } catch (_) {} };
+    } catch (_) { if (typeof onClosed === 'function') onClosed(); return () => {}; }
   },
   onStatusChange: (status) => {
     try {
@@ -2949,13 +2965,15 @@ const getDeckDeviceName = () => {
   } catch (_) {}
   try { return require('os').hostname() || 'This PC'; } catch (_) { return 'This PC'; }
 };
-require('./main-modules/local-media').register(ipcMain, require('electron'), {
+const localMediaMod = require('./main-modules/local-media');
+localMediaMod.register(ipcMain, require('electron'), {
   resolve: (t) => deckLocalPath(t, t),
   getWin: () => mainWindow,
   getDeviceName: getDeckDeviceName
 });
 require('./main-modules/lan-media').register(ipcMain, require('electron'), {
   resolve: (t) => deckLocalPath(t, t),
+  makeThumb: localMediaMod.makeThumb,
   getWin: () => mainWindow,
   getSyncAccount: () => {
     try {
@@ -3402,25 +3420,23 @@ ipcMain.handle('twitch-vote', async (_e, p) => {
     return { ok: false, error: 'bad vote kind' };
   } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; }
 });
-// Disk usage by Deck data category (recordings, downloads, chatlogs, cache).
+// Disk usage by Deck data category (async fs.promises — never blocks main process).
 ipcMain.handle('deck-disk-usage', async () => {
   try {
-    const du = (d) => {
+    const du = async (d) => {
       let bytes = 0, files = 0;
-      try {
-        const walk = (dir) => {
-          let entries = [];
-          try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
-          entries.forEach((en) => {
-            const fp = path.join(dir, en.name);
-            try {
-              if (en.isDirectory()) walk(fp);
-              else { const st = fs.statSync(fp); bytes += st.size || 0; files++; }
-            } catch (_) {}
-          });
-        };
-        walk(d);
-      } catch (_) {}
+      const walk = async (dir) => {
+        let entries = [];
+        try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (_) { return; }
+        for (const en of entries) {
+          const fp = path.join(dir, en.name);
+          try {
+            if (en.isDirectory()) await walk(fp);
+            else { const st = await fs.promises.stat(fp); bytes += st.size || 0; files++; }
+          } catch (_) {}
+        }
+      };
+      try { await walk(d); } catch (_) {}
       return { bytes, files };
     };
     const ud = app.getPath('userData');
@@ -3429,22 +3445,32 @@ ipcMain.handle('deck-disk-usage', async () => {
       recordings: ['recordings', 'Deck Recordings'],
       downloads: ['downloads'],
       chatlogs: ['chatlogs'],
-      thumbs: ['thumbs', 'thumbnails', 'cache'],
-      offline: ['offline']
+      thumbs: ['thumbs', 'thumbnails', 'local-thumbs', 'cache'],
+      offline: ['offline'],
+      playable: ['playable'],
+      transcripts: ['transcripts'],
+      dvr: ['dvr'],
+      subcache: ['subcache'],
+      backups: ['backups']
     };
     if (TORRENT_EDITION) cats.torrentThumbs = ['torrent-thumbnails'];
-    Object.keys(cats).forEach((k) => {
+    await Promise.all(Object.keys(cats).map(async (k) => {
       let b = 0, f = 0;
-      cats[k].forEach((sub) => {
+      for (const sub of cats[k]) {
         const d = path.join(ud, sub);
-        try { if (fs.existsSync(d)) { const r = du(d); b += r.bytes; f += r.files; } } catch (_) {}
-      });
+        try {
+          const st = await fs.promises.stat(d);
+          if (st.isDirectory()) { const r = await du(d); b += r.bytes; f += r.files; }
+        } catch (_) {}
+      }
       out.cats[k] = { bytes: b, files: f };
-    });
+    }));
     try {
-      let mediaDir = '';
-      try { mediaDir = String(settings.mediaSaveDir || ''); } catch (_) {}
-      if (mediaDir && fs.existsSync(mediaDir)) out.cats.mediaDir = Object.assign({ dir: mediaDir }, du(mediaDir));
+      const mediaDir = String((settings && settings.mediaSaveDir) || '');
+      if (mediaDir) {
+        const st = await fs.promises.stat(mediaDir).catch(() => null);
+        if (st && st.isDirectory()) out.cats.mediaDir = Object.assign({ dir: mediaDir }, await du(mediaDir));
+      }
     } catch (_) {}
     return { ok: true, usage: out };
   } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 140) }; }
@@ -3457,7 +3483,7 @@ ipcMain.handle('deck-disk-prune', async (_e, p) => {
     const cat = String((p && p.cat) || '');
     const maxBytes = Math.max(0, Number((p && p.maxBytes) || 0) || 0);
     const confirmed = !!(p && p.confirmed);
-    const SAFE = { chatlogs: 1, thumbs: 1, torrentThumbs: 1 };
+    const SAFE = { chatlogs: 1, thumbs: 1, torrentThumbs: 1, subcache: 1, dvr: 1, playable: 1 };
     const USER = { recordings: 1, downloads: 1, offline: 1 };
     if (!SAFE[cat] && !USER[cat]) return { ok: false, error: 'unknown category' };
     if (USER[cat] && !confirmed) return { ok: false, error: 'needs confirm' };
@@ -3466,38 +3492,39 @@ ipcMain.handle('deck-disk-prune', async (_e, p) => {
       recordings: ['recordings', 'Deck Recordings'],
       downloads: ['downloads'],
       chatlogs: ['chatlogs'],
-      thumbs: ['thumbs', 'thumbnails', 'cache'],
+      thumbs: ['thumbs', 'thumbnails', 'local-thumbs', 'cache'],
       offline: ['offline'],
+      playable: ['playable'],
+      dvr: ['dvr'],
+      subcache: ['subcache'],
       torrentThumbs: ['torrent-thumbnails']
     }[cat] || [];
-    // A user-selected save folder can also hold personal media/documents.
-    // Without an ownership record, only prune Deck's dedicated profile folders.
-    // Disk usage still reports the custom folder separately for manual review.
     const files = [];
-    const walk = (dir) => {
+    const walk = async (dir) => {
       let entries = [];
-      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
-      entries.forEach((en) => {
+      try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (_) { return; }
+      for (const en of entries) {
         const fp = path.join(dir, en.name);
         try {
-          if (en.isDirectory()) walk(fp);
-          else { const st = fs.statSync(fp); files.push({ fp, size: st.size || 0, at: st.mtimeMs || 0 }); }
+          if (en.isDirectory()) await walk(fp);
+          else { const st = await fs.promises.stat(fp); files.push({ fp, size: st.size || 0, at: st.mtimeMs || 0 }); }
         } catch (_) {}
-      });
+      }
     };
-    subs.forEach((s) => {
+    for (const s of subs) {
       const d = path.isAbsolute(s) ? s : path.join(ud, s);
-      try { if (fs.existsSync(d) && fs.statSync(d).isDirectory()) walk(d); } catch (_) {}
-    });
+      try {
+        const st = await fs.promises.stat(d);
+        if (st.isDirectory()) await walk(d);
+      } catch (_) {}
+    }
     files.sort((a, b) => a.at - b.at);
     let bytes = files.reduce((a, f) => a + f.size, 0);
     let removed = 0;
     for (const f of files) {
       if (maxBytes > 0 && bytes <= maxBytes) break;
-      // Wipe mode (maxBytes 0) only applies to safe categories; user files
-      // always prune oldest-first down to a positive cap, never wipe.
       if (maxBytes <= 0 && !SAFE[cat]) break;
-      try { fs.unlinkSync(f.fp); removed++; bytes -= f.size; } catch (_) {}
+      try { await fs.promises.unlink(f.fp); removed++; bytes -= f.size; } catch (_) {}
     }
     return { ok: true, removed, bytes };
   } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 140) }; }
@@ -3582,6 +3609,76 @@ ipcMain.handle('youtube-rate', async (_e, payload) => {
 function deckParseChapters(desc) {
   return youtubeDescription.parseChapters(desc);
 }
+// YouTube auto-generated chapters (AUTO_CHAPTERS) and structured description
+// chapters live in InnerTube /youtubei/v1/next (not shortDescription or Data
+// API v3). Anonymous /next requests are A/B bucketed by visitorData; once we
+// obtain a visitorData that returns AUTO_CHAPTERS, reusing it keeps subsequent
+// fetches at a single request with ~100% hit rate.
+let deckYtChaptersVisitorData = '';
+const deckYtStructuredChapCache = new Map();
+const deckYtStructuredChapInflight = new Map();
+async function deckYoutubeStructuredChapters(videoId) {
+  const vid = String(videoId || '').trim();
+  if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) return [];
+  const now = Date.now();
+  const cached = deckYtStructuredChapCache.get(vid);
+  if (cached && now - cached.at < 300000) return cached.chapters;
+  if (deckYtStructuredChapInflight.has(vid)) return deckYtStructuredChapInflight.get(vid);
+  const task = (async () => {
+    try {
+      const fetchOnce = async (visitorData) => {
+        const headers = {
+          'User-Agent': YT_UA,
+          'Accept-Language': 'en-US,en;q=0.9',
+          'Content-Type': 'application/json'
+        };
+        const client = { clientName: 'WEB', clientVersion: '2.20250101.00.00', hl: 'en', gl: 'US' };
+        if (visitorData) {
+          headers['X-Goog-Visitor-Id'] = visitorData;
+          client.visitorData = visitorData;
+        }
+        const res = await fetch('https://www.youtube.com/youtubei/v1/next?prettyPrint=false', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ context: { client }, videoId: vid }),
+          signal: AbortSignal.timeout(12000)
+        });
+        if (!res.ok) return { chapters: [], visitorData: '' };
+        const json = await res.json().catch(() => null);
+        if (!json) return { chapters: [], visitorData: '' };
+        const chapters = youtubeDescription.parseStructuredChapters(json);
+        const respVd = String((json.responseContext && json.responseContext.visitorData) || visitorData || '');
+        const hasAuto = JSON.stringify(json.playerOverlays || '').includes('AUTO_CHAPTERS');
+        return { chapters, visitorData: respVd, hasAuto };
+      };
+      let chapters = [];
+      if (deckYtChaptersVisitorData) {
+        const r = await fetchOnce(deckYtChaptersVisitorData);
+        chapters = r.chapters;
+      } else {
+        // Cold start: probe up to 4 fresh anonymous buckets until one carries AUTO_CHAPTERS.
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const r = await fetchOnce('');
+          if (r.hasAuto && r.visitorData) deckYtChaptersVisitorData = r.visitorData;
+          if (r.chapters.length) { chapters = r.chapters; break; }
+          if (r.hasAuto) break;
+        }
+      }
+      deckYtStructuredChapCache.set(vid, { at: Date.now(), chapters });
+      if (deckYtStructuredChapCache.size > 200) {
+        const oldest = deckYtStructuredChapCache.keys().next().value;
+        if (oldest) deckYtStructuredChapCache.delete(oldest);
+      }
+      return chapters;
+    } catch (_) {
+      return [];
+    } finally {
+      deckYtStructuredChapInflight.delete(vid);
+    }
+  })();
+  deckYtStructuredChapInflight.set(vid, task);
+  return task;
+}
 function deckYoutubeCount(value) {
   if (typeof value !== 'number' && typeof value !== 'string') return null;
   const text = typeof value === 'string' ? value.trim() : value;
@@ -3644,9 +3741,13 @@ ipcMain.handle('yt-video-details', async (_e, videoId) => {
           const st = it.statistics || {};
           const ls = it.liveStreamingDetails || {};
           const liveNow = ls.concurrentViewers != null || !!ls.actualStartTime && !ls.actualEndTime;
+          let chapters = deckParseChapters(sn.description);
+          if (!chapters.length && !liveNow) {
+            try { chapters = await deckYoutubeStructuredChapters(vid); } catch (_) {}
+          }
           return await deckYoutubeDetailsStats(vid, {
             ok: true, title: sn.title || null, channel: sn.channelTitle || null, channelId: sn.channelId || null,
-            desc: String(sn.description || '').slice(0, 12000), chapters: deckParseChapters(sn.description),
+            desc: String(sn.description || '').slice(0, 12000), chapters,
             viewCount: deckYoutubeCount(st.viewCount),
             pubMs: Date.parse(sn.publishedAt || '') || null,
             durSec: deckYoutubeIsoDuration((it.contentDetails || {}).duration),
@@ -3708,7 +3809,14 @@ ipcMain.handle('yt-video-details', async (_e, videoId) => {
       const pm = html.match(/"publishDate"\s*:\s*"([^"]+)"/) || html.match(/"uploadDate"\s*:\s*"([^"]+)"/);
       if (pm) pubMs = Date.parse(pm[1]) || null;
     } catch (_) {}
-    return await deckYoutubeDetailsStats(vid, { ok: true, title: clean(title), channel: clean(pick(/"author":"((?:[^"\\]|\\.){1,200})"/)), desc: d, descriptionLimited, chapters: deckParseChapters(d), viewCount, pubMs, durSec, live: liveNow, viewers, sbSpec });
+    let chapters = deckParseChapters(d);
+    if (!chapters.length && !liveNow) {
+      chapters = youtubeDescription.chaptersFromWatchHtml(html);
+      if (!chapters.length) {
+        try { chapters = await deckYoutubeStructuredChapters(vid); } catch (_) {}
+      }
+    }
+    return await deckYoutubeDetailsStats(vid, { ok: true, title: clean(title), channel: clean(pick(/"author":"((?:[^"\\]|\\.){1,200})"/)), desc: d, descriptionLimited, chapters, viewCount, pubMs, durSec, live: liveNow, viewers, sbSpec });
   } catch (e) { return await deckYoutubeDetailsStats(String(videoId || ''), { ok: false, error: String((e && e.message) || e).slice(0, 200), desc: null, chapters: [], limited: true }); }
 });
 
@@ -3771,7 +3879,8 @@ ipcMain.handle('yt-transcript', async (_e, p) => {
     const prefLang = String((p && p.lang) || 'en').trim().slice(0, 8) || 'en';
     if (!/^[A-Za-z0-9_-]{6,}$/.test(vid)) return { ok: false, error: 'bad video id' };
     const res = await fetch('https://www.youtube.com/watch?v=' + encodeURIComponent(vid) + '&hl=en', {
-      headers: { 'User-Agent': YT_UA, 'Accept-Language': 'en-US,en;q=0.9', Accept: 'text/html' }
+      headers: { 'User-Agent': YT_UA, 'Accept-Language': 'en-US,en;q=0.9', Accept: 'text/html' },
+      signal: AbortSignal.timeout(15000)
     });
     const html = await res.text();
     if (/google\.com\/sorry|unusual traffic/i.test(html)) return { ok: false, error: 'rate-limited', limited: true };
@@ -3811,7 +3920,7 @@ ipcMain.handle('yt-transcript', async (_e, p) => {
     if (!/[?&]fmt=/.test(url)) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'fmt=json3';
     let j = null;
     try {
-      const tr = await fetch(url, { headers: { 'User-Agent': YT_UA, Accept: 'application/json' } });
+      const tr = await fetch(url, { headers: { 'User-Agent': YT_UA, Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
       j = await tr.json().catch(() => null);
     } catch (_) { j = null; }
     if ((!j || !j.events || !j.events.length)) {
@@ -3819,7 +3928,7 @@ ipcMain.handle('yt-transcript', async (_e, p) => {
       try {
         const { net: eNet, session: eSession } = require('electron');
         if (eNet && eNet.fetch && eSession && eSession.defaultSession) {
-          const tr2 = await eNet.fetch(url, { headers: { Accept: 'application/json' } });
+          const tr2 = await eNet.fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
           const t2 = await tr2.text();
           try { j = JSON.parse(t2); } catch (_) { j = null; }
         }
@@ -3834,25 +3943,25 @@ ipcMain.handle('yt-transcript', async (_e, p) => {
           return { ok: true, lang: alt.lang, auto: alt.auto, name: alt.name, segments: alt.segments, duration: duration || alt.duration || 0, via: 'innertube-android' };
         }
       } catch (_) {}
-      // Invidious fallback: public instances proxy captions when direct
-      // timedtext is locked down from here.
+      // Invidious fallback: race public instances with a bounded timeout so dead
+      // instances don't stall transcript lookup for >100s sequentially.
       const insts = ['https://inv.nadeko.net', 'https://invidious.nerdvpn.de', 'https://yewtu.be', 'https://iv.melmac.space'];
-      for (const inst of insts) {
-        try {
-          const lr = await fetch(inst + '/api/v1/captions/' + vid, { headers: { 'User-Agent': YT_UA, Accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
-          const lj = await lr.json().catch(() => null);
-          const list = lj && (lj.captions || lj);
-          if (!Array.isArray(list) || !list.length) continue;
-          const en = list.find(c => String(c.languageCode || '').toLowerCase().indexOf(prefLang.toLowerCase()) === 0)
-            || list.find(c => String(c.languageCode || '').toLowerCase().indexOf('en') === 0) || list[0];
-          if (!en || !en.url) continue;
-          const br = await fetch(inst + en.url, { headers: { 'User-Agent': YT_UA }, signal: AbortSignal.timeout(15000) });
-          const bt = await br.text();
-          if (!bt || bt.length < 10) continue;
-          const got = ytParseTranscriptBody(bt);
-          if (got.length) return { ok: true, lang: en.languageCode || prefLang, auto: /auto/i.test(en.label || ''), name: en.label || en.languageCode || '', segments: got, duration, via: inst };
-        } catch (_) {}
-      }
+      const invTry = async (inst) => {
+        const lr = await fetch(inst + '/api/v1/captions/' + vid, { headers: { 'User-Agent': YT_UA, Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+        const lj = await lr.json().catch(() => null);
+        const list = lj && (lj.captions || lj);
+        if (!Array.isArray(list) || !list.length) throw new Error('empty');
+        const en = list.find(c => String(c.languageCode || '').toLowerCase().indexOf(prefLang.toLowerCase()) === 0)
+          || list.find(c => String(c.languageCode || '').toLowerCase().indexOf('en') === 0) || list[0];
+        if (!en || !en.url) throw new Error('no-track');
+        const br = await fetch(inst + en.url, { headers: { 'User-Agent': YT_UA }, signal: AbortSignal.timeout(10000) });
+        const bt = await br.text();
+        if (!bt || bt.length < 10) throw new Error('empty-body');
+        const got = ytParseTranscriptBody(bt);
+        if (!got.length) throw new Error('empty-segs');
+        return { ok: true, lang: en.languageCode || prefLang, auto: /auto/i.test(en.label || ''), name: en.label || en.languageCode || '', segments: got, duration, via: inst };
+      };
+      try { return await Promise.any(insts.map(invTry)); } catch (_) {}
       return { ok: false, error: 'empty' };
     }
     return { ok: true, lang: pick.lang, auto: pick.kind === 'asr', name: pick.name, segments: segs, duration };
@@ -4197,7 +4306,13 @@ ipcMain.handle('fetch-json', async (_evt, url, extraHeaders) => {
       'https://api.opensubtitles.com/',
       'https://api.tvmaze.com/'
     ];
-    if (!allowed.some(a => url.startsWith(a))) return { ok: false, error: 'host not allowed' };
+    const normalizedTarget = parsedUrl.origin + parsedUrl.pathname;
+    if (!allowed.some(a => {
+      try {
+        const ap = new URL(a);
+        return parsedUrl.origin === ap.origin && normalizedTarget.startsWith(ap.origin + ap.pathname);
+      } catch (_) { return false; }
+    })) return { ok: false, error: 'host not allowed' };
     // No Client-ID: public Twitch reads come from the web GraphQL instead.
     if (parsedUrl.protocol === 'https:' && parsedUrl.hostname === 'api.twitch.tv' && parsedUrl.pathname.startsWith('/helix/') && !String(settings.twitchClientId || '').trim()) {
       try {
@@ -4879,9 +4994,17 @@ ipcMain.handle('dvr-disk', async (_e, p) => {
         : ['--ignore-config', '--no-part', '--no-playlist', '--quiet', '--hls-use-mpegts', '-o', file, '--', rawUrl];
       const bin = isHls ? 'ffmpeg' : ytdlpBin;
       const proc = spawn(bin, args, { windowsHide: true, stdio: 'ignore' });
-      const job = { slot: slotKey, url: rawUrl, file, proc, startedAt: Date.now(), exited: false, error: '' };
-      proc.on('error', (err) => { job.exited = true; job.error = String((err && err.code === 'ENOENT' ? (bin + ' not installed') : (err && err.message)) || err); });
-      proc.on('exit', () => { job.exited = true; });
+      const job = { slot: slotKey, url: rawUrl, file, proc, startedAt: Date.now(), exited: false, error: '', capTimer: null };
+      const clearCap = () => { if (job.capTimer) { clearTimeout(job.capTimer); job.capTimer = null; } };
+      if (!isHls) {
+        // Match HLS 2-hour cap on non-HLS yt-dlp captures so a forgotten 24/7 stream cannot fill the drive.
+        job.capTimer = setTimeout(() => {
+          try { if (!job.exited && job.proc && !job.proc.killed) job.proc.kill(); } catch (_) {}
+        }, 7200 * 1000);
+        if (job.capTimer.unref) job.capTimer.unref();
+      }
+      proc.on('error', (err) => { clearCap(); job.exited = true; job.error = String((err && err.code === 'ENOENT' ? (bin + ' not installed') : (err && err.message)) || err); });
+      proc.on('exit', () => { clearCap(); job.exited = true; });
       deckDiskDvrJobs.set(slotKey, job);
       return {
         ok: true,
@@ -5357,21 +5480,23 @@ app.whenReady().then(() => { try {
           if (pk && websiteSitePerms.has(pk)) return callback(!!websiteSitePerms.get(pk));
           const hostWin = BrowserWindow.fromWebContents((wc && wc.hostWebContents) || wc) || mainWindow || undefined;
           const originLabel = (() => { try { return new URL(url).origin; } catch (_) { return url || 'This site'; } })();
-          dialog.showMessageBox(hostWin, {
-            type: 'question',
-            title: 'Site permission request',
-            message: originLabel + ' wants to use ' + permission + '.',
-            buttons: ['Block', 'Allow for this site'],
-            defaultId: 0,
-            cancelId: 0
-          }).then((res) => {
-            const allow = !!(res && res.response === 1);
-            if (pk) websiteSitePerms.set(pk, allow);
-            if (!allow && wc && !wc.isDestroyed() && wc.hostWebContents && !wc.hostWebContents.isDestroyed()) {
-              wc.hostWebContents.send('website-event', { guestId: wc.id, action: 'perm-denied', permission: String(permission || '') });
-            }
-            callback(allow);
-          }).catch(() => callback(false));
+          try {
+            dialog.showMessageBox(hostWin, {
+              type: 'question',
+              title: 'Site permission request',
+              message: originLabel + ' wants to use ' + permission + '.',
+              buttons: ['Block', 'Allow for this site'],
+              defaultId: 0,
+              cancelId: 0
+            }).then((res) => {
+              const allow = !!(res && res.response === 1);
+              if (pk) websiteSitePerms.set(pk, allow);
+              if (!allow && wc && !wc.isDestroyed() && wc.hostWebContents && !wc.hostWebContents.isDestroyed()) {
+                wc.hostWebContents.send('website-event', { guestId: wc.id, action: 'perm-denied', permission: String(permission || '') });
+              }
+              callback(allow);
+            }).catch(() => callback(false));
+          } catch (_) { callback(false); }
           return;
         }
         try {
@@ -5619,8 +5744,8 @@ ipcMain.handle('save-recording', async (_e, payload) => {
     if (!userPicked && !isPathInsideDir(baseDir, file)) {
       return { ok: false, error: 'invalid save path' };
     }
-    try { fs.mkdirSync(path.dirname(file), { recursive: true }); } catch (_) {}
-    fs.writeFileSync(file, buf);
+    try { await fs.promises.mkdir(path.dirname(file), { recursive: true }); } catch (_) {}
+    await fs.promises.writeFile(file, buf);
     return { ok: true, file, dir: path.dirname(file) };
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e).slice(0, 160) };
@@ -5759,10 +5884,24 @@ function ytExtractJson(html, needle, from) {
 }
 
 async function ytWatchData(videoId) {
+  const now = Date.now();
   const hit = ytChatCache[videoId];
-  if (hit && Date.now() - hit.fetchedAt < 30 * 60 * 1000) return hit;
+  if (hit && now - hit.fetchedAt < 30 * 60 * 1000) return hit;
+  // Prune expired / excess cache entries so INNERTUBE_CONTEXT objects don't grow unbounded.
+  const keys = Object.keys(ytChatCache);
+  if (keys.length > 40) {
+    for (const k of keys) {
+      if (!ytChatCache[k] || now - ytChatCache[k].fetchedAt >= 30 * 60 * 1000) delete ytChatCache[k];
+    }
+    const rem = Object.keys(ytChatCache);
+    if (rem.length > 40) {
+      rem.sort((a, b) => (ytChatCache[a].fetchedAt || 0) - (ytChatCache[b].fetchedAt || 0))
+        .slice(0, rem.length - 40).forEach(k => delete ytChatCache[k]);
+    }
+  }
   const res = await fetch('https://www.youtube.com/watch?v=' + encodeURIComponent(videoId) + '&hl=en', {
-    headers: { 'User-Agent': YT_UA, 'Accept-Language': 'en-US,en;q=0.9', Accept: 'text/html' }
+    headers: { 'User-Agent': YT_UA, 'Accept-Language': 'en-US,en;q=0.9', Accept: 'text/html' },
+    signal: AbortSignal.timeout(15000)
   });
   const html = await res.text();
   // Too many requests: YouTube bounces to google.com/sorry. Report it and
@@ -5900,7 +6039,8 @@ ipcMain.handle('yt-vod-chat-page', async (_e, payload) => {
     const res = await fetch('https://www.youtube.com/youtubei/v1/live_chat/get_live_chat_replay?key=' + encodeURIComponent(w.apiKey) + '&prettyPrint=false', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'User-Agent': YT_UA },
-      body: JSON.stringify({ context: w.context, continuation: cont })
+      body: JSON.stringify({ context: w.context, continuation: cont }),
+      signal: AbortSignal.timeout(15000)
     });
     const json = await res.json().catch(() => null);
     if (!json) return { ok: false, error: 'bad response' };
@@ -6069,6 +6209,14 @@ ipcMain.handle('open-chat-window', async (_evt, payload) => {
         try { shell.openExternal(u).catch(() => {}); } catch (_) {}
       }
       return { action: 'deny' };
+    });
+    chatWindow.webContents.on('will-navigate', (ev, url) => {
+      const u = String(url || '');
+      if (/^data:text\/html/i.test(u) || isChatSignInUrl(u)) return;
+      ev.preventDefault();
+      if (/^https?:\/\//i.test(u) || /^mailto:/i.test(u)) {
+        try { shell.openExternal(u).catch(() => {}); } catch (_) {}
+      }
     });
   } catch (_) {}
   const html = (payload && payload.html) ? payload.html :

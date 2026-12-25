@@ -16,6 +16,7 @@
     bar.setAttribute('role', 'region');
     bar.setAttribute('aria-label', 'Now playing transport controls');
     bar.hidden = true;
+    const npIco = (name, fallback) => (typeof deckIcon === 'function' ? deckIcon(name) : fallback);
     bar.innerHTML =
       '<div class="np-slots" id="npSlots"></div>' +
       '<div class="np-media">' +
@@ -26,15 +27,15 @@
         '</div>' +
       '</div>' +
       '<div class="np-controls">' +
-        '<button type="button" class="np-btn" id="npPrev" title="Previous in queue" aria-label="Previous" data-no-action-icon="">⏮</button>' +
-        '<button type="button" class="np-btn np-play" id="npPlay" title="Play / Pause active slot" aria-label="Play or pause" data-no-action-icon="">⏯</button>' +
-        '<button type="button" class="np-btn" id="npNext" title="Next in queue" aria-label="Next" data-no-action-icon="">⏭</button>' +
-        '<button type="button" class="np-pill" id="npSpeed" title="Cycle playback speed" data-no-action-icon="">1×</button>' +
-        '<button type="button" class="np-btn" id="npMute" title="Mute / Unmute active slot" aria-label="Mute active slot" data-no-action-icon="">🔊</button>' +
-        '<button type="button" class="np-btn np-pin" id="npPin" title="Keep Now Playing bar always visible" aria-pressed="false" data-no-action-icon="">📌</button>' +
-        '<button type="button" class="np-btn np-close" id="npHide" title="Hide bar" aria-label="Hide Now Playing bar" data-no-action-icon="">×</button>' +
+        '<button type="button" class="np-btn" id="npPrev" title="Previous in queue" aria-label="Previous" data-no-action-icon="">' + npIco('skipBack', '⏮') + '</button>' +
+        '<button type="button" class="np-btn np-play" id="npPlay" title="Play / Pause active slot" aria-label="Play or pause" data-no-action-icon="">' + npIco('playPause', '⏯') + '</button>' +
+        '<button type="button" class="np-btn" id="npNext" title="Next in queue" aria-label="Next" data-no-action-icon="">' + npIco('skipForward', '⏭') + '</button>' +
+        '<button type="button" class="np-pill" id="npSpeed" title="Cycle playback speed" aria-label="Playback speed" data-no-action-icon="">1×</button>' +
+        '<button type="button" class="np-btn" id="npMute" title="Mute / Unmute active slot" aria-label="Mute active slot" aria-pressed="false" data-no-action-icon="">' + npIco('volume', '🔊') + '</button>' +
+        '<button type="button" class="np-btn np-pin" id="npPin" title="Keep Now Playing bar always visible" aria-label="Pin Now Playing bar" aria-pressed="false" data-no-action-icon="">' + npIco('pin', '⌖') + '</button>' +
+        '<button type="button" class="np-btn np-close" id="npHide" title="Hide bar" aria-label="Hide Now Playing bar" data-no-action-icon="">' + npIco('x', '×') + '</button>' +
       '</div>' +
-      '<div class="np-progress"><i id="npProgFill"></i></div>';
+      '<div class="np-progress" id="npProgress" role="slider" aria-label="Seek active video" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="npProgFill"></i><span class="np-seek-tip" id="npSeekTip" hidden></span></div>';
     document.body.appendChild(bar);
 
     const $ = (s) => bar.querySelector(s);
@@ -46,7 +47,77 @@
     const speedBtn = $('#npSpeed');
     const muteBtn = $('#npMute');
     const pinBtn = $('#npPin');
+    const progEl = $('#npProgress');
     const progFill = $('#npProgFill');
+    const seekTip = $('#npSeekTip');
+    const mediaBox = bar.querySelector('.np-media');
+
+    // #45: Click media artwork/title -> dismiss open overlay and focus the active slot
+    if (mediaBox) {
+      mediaBox.style.cursor = 'pointer';
+      mediaBox.title = 'Jump to playing slot';
+      mediaBox.addEventListener('click', () => {
+        try {
+          if (typeof vbClose === 'function' && document.getElementById('vodBrowser')?.classList.contains('open')) vbClose();
+          document.getElementById('tvLibClose')?.click();
+          if (document.getElementById('settingsModal')?.classList.contains('open')) document.getElementById('settingsCancel')?.click();
+          if (document.getElementById('fxModal')?.classList.contains('open') && typeof deck26ModalClose === 'function') deck26ModalClose();
+          document.getElementById('histSearchClose')?.click();
+          const ai = typeof activeSlot === 'number' ? activeSlot : 0;
+          if (typeof setActiveSlot === 'function') setActiveSlot(ai);
+          if (frames[ai] && typeof frames[ai].scrollIntoView === 'function') frames[ai].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } catch (_) {}
+      });
+    }
+
+    // #45: Wheel over #npMute adjusts active slot volume ±5%
+    muteBtn.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const i = typeof activeSlot === 'number' ? activeSlot : 0;
+      const delta = e.deltaY < 0 ? 5 : -5;
+      if (typeof bumpVolume === 'function') bumpVolume(delta, i);
+      else if (typeof deckBumpVolume === 'function') deckBumpVolume(i, delta);
+      paint();
+    }, { passive: false });
+
+    // #45: Interactive scrubbable progress bar for VOD / local / LAN slots
+    if (progEl) {
+      let npDragging = false;
+      const seekAtClientX = (clientX, commit) => {
+        if (bar.classList.contains('np-live')) return;
+        const i = typeof activeSlot === 'number' ? activeSlot : 0;
+        const pos = typeof pbPos === 'function' ? pbPos(i) : null;
+        if (!pos || !(pos.dur > 0)) return;
+        const r = progEl.getBoundingClientRect();
+        if (!(r.width > 0)) return;
+        const ratio = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+        const sec = ratio * pos.dur;
+        if (seekTip) {
+          seekTip.textContent = typeof fmtTime === 'function' ? fmtTime(sec) : Math.round(sec) + 's';
+          seekTip.style.left = (ratio * 100).toFixed(1) + '%';
+          seekTip.hidden = false;
+        }
+        if (commit) {
+          if (typeof pbSeek === 'function') pbSeek(i, sec);
+          else if (typeof deckSeekSlot === 'function') deckSeekSlot(i, sec);
+          progFill.style.width = (ratio * 100).toFixed(1) + '%';
+        }
+      };
+      progEl.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || bar.classList.contains('np-live')) return;
+        npDragging = true;
+        try { progEl.setPointerCapture(e.pointerId); } catch (_) {}
+        seekAtClientX(e.clientX, true);
+      });
+      progEl.addEventListener('pointermove', (e) => seekAtClientX(e.clientX, npDragging));
+      progEl.addEventListener('pointerup', (e) => {
+        if (!npDragging) return;
+        npDragging = false;
+        seekAtClientX(e.clientX, true);
+        try { progEl.releasePointerCapture(e.pointerId); } catch (_) {}
+      });
+      progEl.addEventListener('pointerleave', () => { if (!npDragging && seekTip) seekTip.hidden = true; });
+    }
 
     function setAlways(on) {
       alwaysOn = !!on;
@@ -96,9 +167,9 @@
         const nxt = window.__deck25.tvNextEpisode(slots[i].url);
         if (nxt && nxt.episode) { loadUrl(nxt.episode.url, i); return; }
       }
-      if (typeof errorLine !== 'undefined' && errorLine) {
-        errorLine.textContent = dir > 0 ? 'No next item in Media queue.' : 'No previous item in Media queue.';
-      }
+      const msg = dir > 0 ? 'No next item in Media queue.' : 'No previous item in Media queue.';
+      if (anyOverlayOpen() && typeof deckToast === 'function') deckToast(msg, 'info');
+      else if (typeof errorLine !== 'undefined' && errorLine) errorLine.textContent = msg;
     }
 
     $('#npPrev').addEventListener('click', () => activeSlotNextPrev(-1));
@@ -157,6 +228,8 @@
       try {
         const v = screens[slotIdx] && screens[slotIdx].querySelector('video');
         if (!v || v.readyState < 2 || !v.videoWidth || !v.videoHeight) return (cached && cached.dataUrl) || '';
+        // Don't repeatedly redraw/readback pixels while the video is paused on the same dark frame.
+        if (v.paused && cached && cached.dataUrl) return cached.dataUrl;
         if (!captureCanvas) {
           captureCanvas = document.createElement('canvas');
           captureCanvas.width = 160;
@@ -224,6 +297,7 @@
       if (lastHidden !== h) {
         lastHidden = h;
         bar.hidden = h;
+        document.body.classList.toggle('np-bar-open', !h);
       }
     }
     function isFullscreenOrTheater() {
@@ -285,10 +359,18 @@
           slotsEl.hidden = true;
         }
 
-        // Artwork & title
-        let title = (typeof deckNameFor === 'function' ? deckNameFor(s.url, s.label, s.parsed) : (s.label || s.url)) || 'Playing';
-        if (typeof deckCleanLocalTitle === 'function') title = deckCleanLocalTitle(title);
+        // Artwork & title — never display bare literal "video" when slot/queue/vinfo/history knows a real title
+        let title = (typeof deckNameFor === 'function' ? deckNameFor(s.url, s.label, s.parsed) : (s.label || s.url)) || '';
+        if (!title || /^video$/i.test(title.trim())) {
+          const domLbl = frames[ai] && frames[ai].querySelector('.slot-label')?.textContent?.trim();
+          const qHit = (typeof ytQueue !== 'undefined' && Array.isArray(ytQueue)) ? ytQueue.find(x => x && x.url === s.url && x.label && !/^video$/i.test(x.label)) : null;
+          const rHit = (typeof recent !== 'undefined' && Array.isArray(recent)) ? recent.find(x => x && x.url === s.url && x.label && !/^video$/i.test(x.label)) : null;
+          const cand = [s.title, domLbl, qHit && qHit.label, rHit && rHit.label].find(x => x && !/^video$/i.test(String(x).trim()) && !/^slot\s+\d+$/i.test(String(x).trim()));
+          title = cand || '';
+        }
+        if (typeof deckCleanLocalTitle === 'function' && title) title = deckCleanLocalTitle(title);
         const chan = (typeof deckChanNameFor === 'function' ? deckChanNameFor(s.url, s.parsed) : '') || '';
+        if (!title) title = chan || 'Playing';
         const isLive = typeof pbLive === 'function' ? pbLive(ai) : false;
         const pos = typeof pbPos === 'function' ? pbPos(ai) : null;
         const timeStr = isLive ? 'LIVE' : (pos && pos.dur > 0 && typeof fmtTime === 'function' ? (fmtTime(pos.t || 0) + ' / ' + fmtTime(pos.dur)) : '');
@@ -329,19 +411,19 @@
         }
 
         const isPaused = pos ? !!pos.paused : !!pausedGlobal;
-        const nextPlayTxt = isPaused ? '▶' : '⏸';
+        const nextPlayKey = isPaused ? 'play' : 'pause';
         const nextPlayTitle = isPaused ? 'Play active slot' : 'Pause active slot';
-        if (lastPlayTxt !== nextPlayTxt) { lastPlayTxt = nextPlayTxt; playBtn.textContent = nextPlayTxt; }
-        if (lastPlayTitle !== nextPlayTitle) { lastPlayTitle = nextPlayTitle; playBtn.title = nextPlayTitle; }
+        if (lastPlayTxt !== nextPlayKey) { lastPlayTxt = nextPlayKey; playBtn.innerHTML = npIco(nextPlayKey, isPaused ? '▶' : '⏸'); }
+        if (lastPlayTitle !== nextPlayTitle) { lastPlayTitle = nextPlayTitle; playBtn.title = nextPlayTitle; playBtn.setAttribute('aria-label', nextPlayTitle); }
 
         const spd = typeof slotSpeed === 'function' ? slotSpeed(ai) : (Number(s.speed) || 1);
         const nextSpdTxt = (Math.round(spd * 100) / 100) + '×';
-        if (lastSpdTxt !== nextSpdTxt) { lastSpdTxt = nextSpdTxt; speedBtn.textContent = nextSpdTxt; }
+        if (lastSpdTxt !== nextSpdTxt) { lastSpdTxt = nextSpdTxt; speedBtn.textContent = nextSpdTxt; speedBtn.setAttribute('aria-label', 'Playback speed ' + nextSpdTxt); }
 
         const isMuted = !!(s.muted || (typeof audioState !== 'undefined' && audioState[ai] && audioState[ai].muted));
-        const nextMuteTxt = isMuted ? '🔇' : '🔊';
-        if (lastMuteTxt !== nextMuteTxt) { lastMuteTxt = nextMuteTxt; muteBtn.textContent = nextMuteTxt; }
-        if (lastMuted !== isMuted) { lastMuted = isMuted; muteBtn.classList.toggle('muted', isMuted); }
+        const nextMuteKey = isMuted ? 'volumeMute' : 'volume';
+        if (lastMuteTxt !== nextMuteKey) { lastMuteTxt = nextMuteKey; muteBtn.innerHTML = npIco(nextMuteKey, isMuted ? '🔇' : '🔊'); }
+        if (lastMuted !== isMuted) { lastMuted = isMuted; muteBtn.classList.toggle('muted', isMuted); muteBtn.setAttribute('aria-pressed', String(isMuted)); muteBtn.setAttribute('aria-label', isMuted ? 'Unmute active slot' : 'Mute active slot'); }
 
         if (lastPinOn !== alwaysOn) {
           lastPinOn = alwaysOn;
@@ -387,7 +469,8 @@
     try {
       if (window.deck && typeof window.deck.onWinFs === 'function') {
         window.deck.onWinFs((d) => {
-          if (d && d.fullscreen) setBarHidden(true);
+          const isFs = !!(d && (d.on != null ? d.on : d.fullscreen));
+          if (isFs) setBarHidden(true);
           else setTimeout(paint, 50);
         });
       }

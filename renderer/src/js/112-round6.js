@@ -343,16 +343,17 @@
       return Array.from(stop.querySelectorAll(FOCUSABLE)).filter(vis);
     }
     function stopOf(el) { const m = modal(); let x = el; while (x && x.parentElement !== m) x = x.parentElement; return x; }
-    function mark(stop) {
+    let lastPointerAt = 0;
+    function mark(stop, scroll) {
       bd.querySelectorAll('.kb-row').forEach(x => x.classList.remove('kb-row'));
-      if (stop) { stop.classList.add('kb-row'); stop.scrollIntoView({ block: 'nearest' }); }
+      if (stop) { stop.classList.add('kb-row'); if (scroll) stop.scrollIntoView({ block: 'nearest' }); }
     }
     function focusStop(stop, end) {
       if (!stop) return;
       if (stop.classList.contains('settings-section') && !stop.hasAttribute('tabindex')) stop.setAttribute('tabindex', '0');
       const c = ctrls(stop);
       const t = end ? c[c.length - 1] : c[0];
-      if (t) { t.focus({ preventScroll: true }); mark(stop); }
+      if (t) { t.focus({ preventScroll: true }); mark(stop, true); }
     }
     function sectionOf(stop) {
       const all = stops();
@@ -420,8 +421,12 @@
         else if (t.classList.contains('settings-section')) { e.preventDefault(); t.click(); }
       }
     }, true);
-    bd.addEventListener('focusin', (e) => { const m = modal(); if (m && m.contains(e.target) && e.target.id !== 'settingsSearch') mark(stopOf(e.target)); });
-    bd.addEventListener('mousedown', () => mark(null), true);
+    bd.addEventListener('focusin', (e) => {
+      if (Date.now() - lastPointerAt < 400) return;
+      const m = modal();
+      if (m && m.contains(e.target) && e.target.id !== 'settingsSearch') mark(stopOf(e.target), !!(e.target && e.target.matches && e.target.matches(':focus-visible')));
+    });
+    bd.addEventListener('mousedown', () => { lastPointerAt = Date.now(); mark(null); }, true);
     // Open: the sidebar's current section takes focus, ready for the arrows.
     try {
       const sb = document.getElementById('settingsBtn');

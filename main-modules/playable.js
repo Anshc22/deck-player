@@ -384,7 +384,7 @@ async function embeddedSubs(file) {
     const info = await probe(file);
     if (!info.ok) return info;
     const text = info.subs.filter(s => s.text);
-    const tracks = info.subs.map(s => ({ n: s.n, codec: s.codec, name: s.name, lang: s.lang, title: s.title, def: s.def, forced: s.forced, text: s.text }));
+    const tracks = info.subs.map(s => ({ n: s.n, codec: s.codec, name: s.name, lang: s.lang, title: s.title, def: s.def, forced: s.forced, sdh: !!s.sdh, text: s.text }));
     if (!text.length) return { ok: true, tracks };
     const dir = path.join(subDir, hash(key));
     try { fs.mkdirSync(dir, { recursive: true }); } catch (_) {}

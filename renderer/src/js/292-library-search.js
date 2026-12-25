@@ -76,9 +76,10 @@
       return map;
     }
 
-    function rowMatches(row, idx, terms, groupLabels) {
-      const it = (typeof ytQueue !== 'undefined' && ytQueue[idx]) || null;
-      const url = (it && it.url) || row._qurl || '';
+    function rowMatches(row, idx, terms, groupLabels, byUrl) {
+      const rowUrl = row._qurl || '';
+      const it = (rowUrl && byUrl && byUrl.get(rowUrl)) || (typeof ytQueue !== 'undefined' && ytQueue[idx]) || null;
+      const url = rowUrl || (it && it.url) || '';
       let vinfo = null;
       try { if (url && typeof deckVinfoGet === 'function') vinfo = deckVinfoGet(url); } catch (_) {}
       const hay = [
@@ -131,13 +132,17 @@
 
         const rows = (typeof DeckWindowedList !== 'undefined' ? DeckWindowedList.children(list) : Array.from(list.children)).filter(el => el && el.matches && el.matches('.queue-item'));
         const groupLabels = buildGroupLabels(list);
+        const byUrl = new Map();
+        if (typeof ytQueue !== 'undefined' && Array.isArray(ytQueue)) {
+          for (const q of ytQueue) if (q && q.url && !byUrl.has(q.url)) byUrl.set(q.url, q);
+        }
         let matched = 0;
         let total = 0;
 
         rows.forEach((row, idx) => {
           const viewHidden = row.style.display === 'none';
           if (!viewHidden) total++;
-          const ok = !viewHidden && rowMatches(row, idx, terms, groupLabels);
+          const ok = !viewHidden && rowMatches(row, idx, terms, groupLabels, byUrl);
           row.classList.toggle('q-search-hide', !ok);
           if (ok) matched++;
         });

@@ -53,6 +53,19 @@
     st.msgs.push(m);
     if (st.msgs.length > DECK_LC_MAX) { const old = st.msgs.splice(0, st.msgs.length - DECK_LC_MAX); old.forEach(o => delete st.ids[o.id]); }
     st.status = 'live';
+    try {
+      const inTabs = typeof chatStackAll !== 'undefined' && chatStackAll === 'tabs';
+      if (inTabs && typeof activeChatTab === 'number' && activeChatTab !== i && typeof deckChatUnread === 'object') {
+        deckChatUnread[i] = Math.min(999, (deckChatUnread[i] || 0) + 1);
+        if (typeof deckPaintChatUnread === 'function') deckPaintChatUnread();
+      }
+      if (typeof deckChatIsReading === 'function' && typeof deckChatNewMsgPill === 'function') {
+        const klist = document.querySelector('.kchat[data-slot="' + i + '"] .kchat-list');
+        if (klist && deckChatIsReading(klist)) deckChatNewMsgPill(klist, 1);
+        const merged = document.getElementById('vodMerged');
+        if (merged && deckChatIsReading(merged)) deckChatNewMsgPill(merged, 1);
+      }
+    } catch (_) {}
     deckLcRenderSoon();
   }
   function deckLcSafeColor(c) {
@@ -82,9 +95,10 @@
       const before = st.msgs.length;
       st.msgs = st.msgs.filter(x => String(x.id) !== idStr);
       delete st.ids[idStr];
-      const box = document.getElementById('vodMerged');
-      const row = box && box.querySelector('[data-k="' + i + '|' + idStr + '"]');
-      if (row) row.remove();
+      if (st.msgs.length !== before) st.modRev = (st.modRev || 0) + 1;
+      const key = i + '|' + idStr;
+      const sel = '[data-k="' + (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(key) : key.replace(/["\\]/g, '\\$&')) + '"]';
+      document.querySelectorAll('#vodMerged ' + sel + ', .kchat-list ' + sel).forEach(r => r.remove());
       if (st.msgs.length !== before) deckLcRenderSoon();
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('47-live-chat-merged:delMsg', e); }
   }
@@ -143,12 +157,7 @@
             if (p.cmd === 'CLEARMSG') {
               try {
                 const mid = p.tags['target-msg-id'];
-                if (mid && !st.dead) {
-                  st.msgs = st.msgs.filter(x => x.id !== mid);
-                  const box = document.getElementById('vodMerged');
-                  const row = box && box.querySelector('[data-k="' + i + '|' + mid + '"]');
-                  if (row) row.remove(); else deckLcRenderSoon();
-                }
+                if (mid && !st.dead) deckLcDeleteMsg(i, st, mid);
               } catch (e) { if (typeof deckWarn === 'function') deckWarn('47-live-chat-merged:122', e); }
               return;
             }
@@ -157,7 +166,13 @@
                 const who = (p.tags['target-user-login'] || '').toLowerCase();
                 const dur = p.tags['ban-duration'];
                 if (who && !st.dead) {
-                  st.msgs = st.msgs.filter(x => String(x.user || '').toLowerCase() !== who);
+                  const removed = st.msgs.filter(x => String(x.login || x.user || '').toLowerCase() === who);
+                  if (removed.length) {
+                    removed.forEach(x => { if (x && x.id) delete st.ids[String(x.id)]; });
+                    st.msgs = st.msgs.filter(x => String(x.login || x.user || '').toLowerCase() !== who);
+                    st.modRev = (st.modRev || 0) + 1;
+                    deckLcRenderSoon();
+                  }
                   deckLcPush(i, st, {
                     id: 'un' + Date.now() + Math.floor(Math.random() * 1e6),
                     user: who, sys: dur != null ? 'timeout' : 'ban',
@@ -189,7 +204,8 @@
           const rpId = p.tags['reply-thread-parent-msg-id'] || p.tags['reply-parent-msg-id'] || '';
           const rpUser = p.tags['reply-thread-parent-user-login'] || p.tags['reply-parent-user-login'] || '';
           const rpBody = p.tags['reply-parent-msg-body'] || '';
-          const msg = { id: p.tags.id || (Date.now() + ':' + Math.random()), user: p.tags['display-name'] || p.prefix.split('!')[0], color: deckLcSafeColor(p.tags.color), badges, text: plainText, _twText: text, _tw: tw, plat: 'twitch' };
+          const login = String(p.prefix.split('!')[0] || '').toLowerCase();
+          const msg = { id: p.tags.id || (Date.now() + ':' + Math.random()), user: p.tags['display-name'] || login, login, color: deckLcSafeColor(p.tags.color), badges, text: plainText, _twText: text, _tw: tw, plat: 'twitch' };
           if (rpId) msg.reply = { id: rpId, user: rpUser, body: rpBody };
           deckLcPush(i, st, msg);
         });

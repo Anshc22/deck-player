@@ -98,16 +98,16 @@
   }
   try { LLB.timer = setInterval(() => { try { llbTick(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('216-live-latency-badge:tick', e); } }, 2000); } catch (e) { if (typeof deckWarn === 'function') deckWarn('216-live-latency-badge:timer', e); }
 
-  // Settings row (next to Audio follows focus), palette, shortcut, menu.
+  // Settings row (Playback ▸ Player & audio section), palette, shortcut, menu.
   (function llbRows() {
     try {
-      const anchor = document.getElementById('setAudioFollow');
+      const anchor = document.getElementById('setSkipIntro') || document.getElementById('setAudioFollow');
       const row = anchor && anchor.closest('.row');
       if (!row || document.getElementById('setLatBadge')) return;
       const r = document.createElement('div');
       r.className = 'row';
       r.innerHTML = '<label for="setLatBadge">Live latency in slot Stats <small class="set-hint">With a slot’s Stats on: how far a live stream is behind the broadcaster, and a Go live button when it has fallen behind.</small></label><input type="checkbox" id="setLatBadge">';
-      row.insertAdjacentElement('beforebegin', r);
+      row.insertAdjacentElement('afterend', r);
       const sync = () => { try { document.getElementById('setLatBadge').checked = llbOn(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('216-live-latency-badge:sync', e); } };
       sync();
       settingsBtn.addEventListener('click', () => setTimeout(sync, 0));

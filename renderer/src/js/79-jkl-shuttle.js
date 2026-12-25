@@ -13,10 +13,10 @@
       let next;
       if (dir < 0) {
         next = ladder.filter(r => r < cur - 0.01).pop();
-        if (next == null) next = 0.5;
+        if (next == null) next = ladder[0];
       } else {
         next = ladder.find(r => r > cur + 0.01);
-        if (next == null) next = 2;
+        if (next == null) next = ladder[ladder.length - 1];
       }
       return deckSpeedActive(next - cur);
     } catch (e) { return false; }
@@ -26,8 +26,15 @@
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = (e.target && e.target.tagName) || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+      if (typeof DECK_SC !== 'undefined' && DECK_SC && DECK_SC.recording) return;
+      if (document.querySelector('.modal-backdrop.open, .palette-backdrop.open, #vodBrowser.open, #tvLibraryModal.open')) return;
       const k = String(e.key || '').toLowerCase();
       if (k !== 'j' && k !== 'l') return;
+      // Respect custom shortcut rebindings of seek-back / seek-fwd.
+      if (typeof DECK_SC !== 'undefined' && DECK_SC && DECK_SC.byCombo) {
+        const mapped = DECK_SC.byCombo[k];
+        if (mapped && mapped !== 'seek-back' && mapped !== 'seek-fwd') return;
+      }
       const now = Date.now();
       if (e.shiftKey) {
         // Shift+J/L: long seek instead of the normal short one.

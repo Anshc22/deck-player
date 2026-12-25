@@ -270,6 +270,7 @@ function create({app,session,ipcMain,BrowserWindow,Menu,clipboard,shell,webConte
         const u = httpUrl(wc.getURL());
         if (!u) return { ok: false, error: 'No page loaded.' };
         const win = new BrowserWindow(popupOptions(wc));
+        watchChild(wc, win);
         win.setTitle('Source — ' + u);
         win.loadURL('view-source:' + u).catch(() => {});
         return { ok: true };
@@ -331,19 +332,18 @@ function create({app,session,ipcMain,BrowserWindow,Menu,clipboard,shell,webConte
           const filename = String(item.getFilename() || 'download').replace(/[\\/:*?"<>|]+/g, '_') || 'download';
           const path = require('node:path');
           const dlDir = app && typeof app.getPath === 'function' ? app.getPath('downloads') : '';
-          const win = BrowserWindow.fromWebContents(owner(wc) || wc) || undefined;
-          item.pause();
-          dialog.showSaveDialog(win, {
-            title: 'Save file',
-            defaultPath: dlDir ? path.join(dlDir, filename) : filename
-          }).then(res => {
-            if (res.canceled || !res.filePath) { try { item.cancel(); } catch (_) {} return; }
-            item.setSavePath(res.filePath);
-            if (wc && !wc.isDestroyed()) send(wc, 'download', { state: 'started', filename: path.basename(res.filePath) });
-            try { item.resume(); } catch (_) {}
-          }).catch(() => { try { item.cancel(); } catch (_) {} });
+          const defaultPath = dlDir ? path.join(dlDir, filename) : filename;
+          // Configure Electron's native Save dialog synchronously inside will-download
+          // instead of racing a second async dialog.showSaveDialog() against Chromium's prompt.
+          if (typeof item.setSaveDialogOptions === 'function') {
+            item.setSaveDialogOptions({ title: 'Save file', defaultPath });
+          } else {
+            item.setSavePath(defaultPath);
+          }
+          if (wc && !wc.isDestroyed()) send(wc, 'download', { state: 'started', filename });
           item.once('done', (_e, state) => {
-            if (wc && !wc.isDestroyed()) send(wc, 'download', { state, filename, savePath: state === 'completed' ? item.getSavePath() : '' });
+            const saved = state === 'completed' ? item.getSavePath() : '';
+            if (wc && !wc.isDestroyed()) send(wc, 'download', { state, filename: saved ? path.basename(saved) : filename, savePath: saved });
           });
         } catch (_) {}
       });

@@ -28,6 +28,19 @@
   #queueList .queue-item, #vodBrowser .vb-card, #tvLibraryModal .tvl-card { contain: layout style; }
   #vodBrowser .vb-card { content-visibility: auto; contain-intrinsic-size: auto 240px; }
   #tvLibraryModal .tv-show-card { content-visibility: auto; contain-intrinsic-size: auto 290px; }
+  #histStatsScroll { contain: strict; }
+  #histStatsScroll .hist-channel,
+  #histStatsScroll .hs-ai-branch,
+  #histStatsScroll .hs-digest-group { contain: layout style paint; content-visibility: auto; contain-intrinsic-size: auto 48px; }
+  .hs-scroll-rail { contain: strict; }
+  .hs-scroll-thumb { will-change: transform; }
+  /* Lift fullscreen modal shells above the floating Now Playing mini-bar so Cancel/Save footers are never covered */
+  body.np-bar-open .modal-backdrop.open { padding-bottom: 74px !important; box-sizing: border-box; }
+  body.np-bar-open .modal-backdrop.open > .modal,
+  body.np-bar-open #settingsModal.open > .modal,
+  body.np-bar-open #tvLibraryModal.open > .tv-lib-modal { max-height: calc(100dvh - 94px) !important; }
+  body.np-bar-open #vodBrowser.open { bottom: 72px; max-height: calc(100dvh - 94px) !important; }
+
   .deck-np-bar[hidden],
   body.winfs .deck-np-bar,
   body.theater .deck-np-bar,
@@ -47,11 +60,16 @@
   .deck-np-bar.np-live .np-sub { color: var(--tally-ink, var(--tally)); }
   .np-controls { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; }
   .np-btn, .np-pill { height: 28px; min-width: 28px; padding: 0 7px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg-inset); color: var(--text); font: inherit; font-size: var(--fs-12); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .np-btn svg, .np-btn .deck-ico { width: 14px; height: 14px; display: block; flex: 0 0 auto; }
   .np-btn:hover, .np-pill:hover { border-color: var(--focus); color: var(--focus-ink, var(--focus)); }
-  .np-play { min-width: 32px; background: color-mix(in srgb, var(--focus) 16%, var(--bg-inset)); border-color: color-mix(in srgb, var(--focus) 50%, var(--line)); }
+  .np-play { min-width: 32px; background: color-mix(in srgb, var(--focus) 16%, var(--bg-inset)); border-color: color-mix(in srgb, var(--focus) 50%, var(--line)); color: var(--focus-ink, var(--text)); }
   .np-pill { font-size: var(--fs-11); font-weight: 600; font-variant-numeric: tabular-nums; }
-  .np-pin.on { border-color: var(--focus); background: color-mix(in srgb, var(--focus) 16%, var(--bg-inset)); }
-  .np-btn.muted { opacity: .65; }
-  .np-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--line) 55%, transparent); pointer-events: none; }
-  .np-progress > i { display: block; height: 100%; background: var(--focus); transition: width .5s linear; }
+  .np-pin.on { border-color: var(--focus); color: var(--focus-ink, var(--focus)); background: color-mix(in srgb, var(--focus) 16%, var(--bg-inset)); }
+  .np-btn.muted { color: var(--text-dim); opacity: .72; }
+  .mute-slot svg, .nv-mute svg { width: 14px; height: 14px; display: block; flex: 0 0 auto; }
+  .np-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: color-mix(in srgb, var(--line) 55%, transparent); pointer-events: auto; cursor: pointer; transition: height .12s ease; }
+  .np-progress:hover { height: 7px; }
+  .deck-np-bar.np-live .np-progress { cursor: default; pointer-events: none; height: 3px; }
+  .np-progress > i { display: block; height: 100%; background: var(--focus); transition: width .25s linear; pointer-events: none; }
+  .np-seek-tip { position: absolute; bottom: 10px; transform: translateX(-50%); padding: 2px 6px; border-radius: 5px; background: var(--bg-raised); border: 1px solid var(--line); color: var(--text); font-size: var(--fs-10_5); font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
   .deck-np-bar.np-live .np-progress > i { background: var(--tally, #f85149); }

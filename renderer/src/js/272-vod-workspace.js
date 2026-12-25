@@ -43,7 +43,17 @@
     const reset=document.createElement('button');reset.type='button';reset.className='vb-unified-reset';reset.dataset.keepActionLabel='';reset.title='Reset all VOD filters';reset.setAttribute('aria-label',reset.title);reset.textContent='Reset';
     const updateSummaryLabels=()=>{
       try {
-        const activeFilters=[deckVB.range&&deckVB.range!=='all', deckVB.durFilter&&deckVB.durFilter!=='all', Number(deckVB.viewsMin)>0, !!deckVB.favOnly, !!vbHideWatched(), !!deckVB.onlyNew, !!VB3.quick, !!VB3.mode].filter(Boolean).length;
+        const defaultHideWatched = typeof deckHideWatchedVod === 'function' ? !!deckHideWatchedVod() : true;
+        const activeFilters=[
+          deckVB.range && deckVB.range !== 'all' && deckVB.range !== '30d',
+          deckVB.durFilter && deckVB.durFilter !== 'all',
+          Number(deckVB.viewsMin) > 0,
+          !!deckVB.favOnly,
+          !!vbHideWatched() !== defaultHideWatched,
+          !!deckVB.onlyNew,
+          !!VB3.quick,
+          !!VB3.mode
+        ].filter(Boolean).length;
         const fSum=group.querySelector(':scope > summary');
         if(fSum) fSum.textContent=activeFilters ? 'Filters ('+activeFilters+' active)' : 'Filters';
         const selCount=vbSelList().length;

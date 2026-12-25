@@ -134,11 +134,16 @@
     document.querySelectorAll('.tg-menu').forEach(m => m.remove());
     const menu = document.createElement('div');
     menu.className = 'tg-menu';
-    menu.innerHTML = '<div class="tg-mh">#' + escHtml(tag) + '</div><div class="tg-sw">' + TAG_PALETTE.map(c => '<button type="button" data-c="' + c + '" style="background:' + c + '"></button>').join('') + '<button type="button" data-c="" title="Automatic colour">×</button></div>';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Color for #' + tag);
+    menu.innerHTML = '<div class="tg-mh">#' + escHtml(tag) + '</div><div class="tg-sw">' + TAG_PALETTE.map((c, idx) => '<button type="button" data-c="' + c + '" aria-label="Color ' + (idx + 1) + ' (' + c + ')" style="background:' + c + '"></button>').join('') + '<button type="button" data-c="" aria-label="Automatic color" title="Automatic colour">×</button></div>';
     document.body.appendChild(menu);
     menu.style.left = Math.min(x, innerWidth - 200) + 'px'; menu.style.top = Math.min(y, innerHeight - 90) + 'px';
-    menu.addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (!b) return; const m = tcLoad(); if (b.dataset.c) m[tag] = b.dataset.c; else delete m[tag]; lpPut(TAGCOL_KEY, JSON.stringify(m)); menu.remove(); tagPaint(); });
-    setTimeout(() => document.addEventListener('pointerdown', function off(ev) { if (!menu.contains(ev.target)) { menu.remove(); document.removeEventListener('pointerdown', off, true); } }, true), 0);
+    const closeMenu = () => { menu.remove(); document.removeEventListener('pointerdown', off, true); document.removeEventListener('keydown', onEsc, true); };
+    const off = (ev) => { if (!menu.contains(ev.target)) closeMenu(); };
+    const onEsc = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeMenu(); } };
+    menu.addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (!b) return; const m = tcLoad(); if (b.dataset.c) m[tag] = b.dataset.c; else delete m[tag]; lpPut(TAGCOL_KEY, JSON.stringify(m)); closeMenu(); tagPaint(); });
+    setTimeout(() => { document.addEventListener('pointerdown', off, true); document.addEventListener('keydown', onEsc, true); }, 0);
   }
   function tagsOpen() {
     const bd = msModal('tagModal', '<h2>Tags</h2><p class="hint">Your tags come from <code>#tags</code> in a favorite’s note (Alt+click a chip). Automatic tags — <b>live</b>, <b>vod</b>, <b>vod&gt;1h</b>, <b>short</b>, <b>music</b>, <b>watched</b>, <b>unwatched</b>, <b>yt</b> / <b>twitch</b> / <b>kick</b>… — need no setup. Filter the library with <code>#music</code>, <code>-#vod</code>, <code>#live #twitch</code>.</p><div class="ev-list" id="tgList"></div><div class="actions"><button type="button" class="primary" id="tgClose">Done</button></div>', 'ms-modal');
@@ -171,7 +176,8 @@
       else if (b.dataset.a === 'delete') { if (await deckConfirm('Remove #' + t + '?', 'The tag comes off every favorite; the favorites stay.', 'Remove tag')) { rewrite(a => a.filter(x => x !== t)); paint(); } }
       else if (b.dataset.a === 'rename') { const nn = String((await askText('Rename #' + t, t, 'Letters, digits, - and _. Renaming to an existing tag merges the two.')) || '').toLowerCase().replace(/[^a-z0-9_-]/g, ''); if (nn && nn !== t) { rewrite(a => a.map(x => x === t ? nn : x).filter((v, i, arr) => arr.indexOf(v) === i)); const m = tcLoad(); if (m[t]) { m[nn] = m[nn] || m[t]; delete m[t]; lpPut(TAGCOL_KEY, JSON.stringify(m)); } paint(); } }
     });
-    bd.querySelector('#tgClose').addEventListener('click', () => { bd.remove(); tagPaint(); });
+    bd.querySelector('#tgClose').addEventListener('click', () => { document.querySelectorAll('.tg-menu').forEach(m => m.remove()); bd.remove(); tagPaint(); });
+    bd.addEventListener('click', (e) => { if (e.target === bd) document.querySelectorAll('.tg-menu').forEach(m => m.remove()); });
     return bd;
   }
   try {
@@ -294,13 +300,13 @@
   }
   async function hlScan(bd) {
     if (HL.running) return;
-    HL.running = true; HL.cancel = false; HL.results = [];
+    HL.running = true; HL.cancel = false; HL.results = []; HL.scanned = false;
     const map = lpCollect();
     const list = Object.values(map);
     const $ = (id) => bd.querySelector('#' + id);
     let done = 0, idx = 0;
     const worker = async () => {
-      while (!HL.cancel) {
+      while (!HL.cancel && bd.isConnected) {
         const e = list[idx++];
         if (!e) return;
         let r = { status: 'unknown' };
@@ -308,12 +314,13 @@
         done++;
         if (r && r.status && r.status !== 'ok' && r.status !== 'unknown') HL.results.push(Object.assign({}, e, { status: r.status, reason: r.reason || '' }));
         else if (r && r.status === 'unknown') e.unknown = true;
-        if (bd.isConnected) { $('hlBar').style.width = Math.round(done / list.length * 100) + '%'; $('hlProg').textContent = done + ' / ' + list.length + ' checked · ' + HL.results.length + ' problem' + (HL.results.length === 1 ? '' : 's'); hlPaint(bd); }
+        if (bd.isConnected) { $('hlBar').style.width = Math.round(done / Math.max(1, list.length) * 100) + '%'; $('hlProg').textContent = done + ' / ' + list.length + ' checked · ' + HL.results.length + ' problem' + (HL.results.length === 1 ? '' : 's'); hlPaint(bd); }
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
     HL.running = false;
-    if (bd.isConnected) { $('hlProg').textContent = (HL.cancel ? 'Stopped — ' : 'Done — ') + done + ' checked, ' + HL.results.length + ' problem' + (HL.results.length === 1 ? '' : 's') + (list.filter(x => x.unknown).length ? ', ' + list.filter(x => x.unknown).length + ' could not be checked' : '') + '.'; $('hlScan').disabled = false; $('hlScan').textContent = 'Scan again'; hlPaint(bd); hlSync(bd); }
+    HL.scanned = !HL.cancel;
+    if (bd.isConnected) { $('hlProg').textContent = (HL.cancel ? 'Stopped — ' : 'Done — ') + done + ' checked, ' + HL.results.length + ' problem' + (HL.results.length === 1 ? '' : 's') + (list.filter(x => x.unknown).length ? ', ' + list.filter(x => x.unknown).length + ' could not be checked' : '') + '.'; $('hlScan').disabled = false; $('hlScan').textContent = 'Scan again'; $('hlList')._sig = null; hlPaint(bd); hlSync(bd); }
   }
   const ST_LABEL = { dead: 'Gone', private: 'Private', inactive: 'Quiet', offline: 'Offline' };
   // Keeps the footer honest: Prune shows how many rows are ticked and is
@@ -346,7 +353,7 @@
     if (dupes.length) html += '<div class="hl-sec">Duplicates <button type="button" id="hlDupes" class="primary danger">Remove ' + dupes.length + ' duplicate' + (dupes.length === 1 ? '' : 's') + '</button></div>' + dupes.slice(0, 40).map(d => '<div class="hl-row dup"><span class="hl-st">Twice</span><b></b><em>' + escHtml(d.where) + '</em></div>').join('');
     const rows = HL.results.slice().sort((a, b) => (order[a.status] - order[b.status]) || String(a.label).localeCompare(String(b.label)));
     if (rows.length) html += '<div class="hl-sec">Problems</div>' + rows.map(r => '<div class="hl-row" data-c="' + escHtml(r.canon) + '"><label><input type="checkbox"' + ((keep[r.canon] != null ? keep[r.canon] : (r.status === 'dead' || r.status === 'private')) ? ' checked' : '') + '></label><span class="hl-st st-' + r.status + '">' + (ST_LABEL[r.status] || r.status) + '</span><b></b><em></em></div>').join('');
-    if (!html) html = '<div class="ms-empty">' + (HL.running ? 'Checking…' : 'Nothing found yet — press Scan.') + '</div>';
+    if (!html) html = '<div class="ms-empty">' + (HL.running ? 'Checking…' : (HL.scanned ? 'All clear — no broken links or duplicates found.' : 'Nothing found yet — press Scan.')) + '</div>';
     box.innerHTML = html;
     let di = 0;
     box.querySelectorAll('.hl-row.dup').forEach((row) => { const d = dupes[di++]; row.querySelector('b').textContent = hlName(d); });
@@ -361,9 +368,16 @@
       '<div class="hl-list" id="hlList"></div>' +
       '<div class="actions"><button type="button" id="hlUndo" disabled title="Put the lists back as they were before the last prune">Undo last prune</button><button type="button" id="hlAll">Select all</button><button type="button" id="hlSel" class="danger" disabled>Prune selected (0)</button><button type="button" id="hlClose">Close</button></div>', 'ms-modal hl-modal');
     const $ = (id) => bd.querySelector('#' + id);
-    $('hlScan').addEventListener('click', () => { $('hlScan').disabled = true; $('hlScan').textContent = 'Scanning…'; $('hlList')._sig = null; hlScan(bd); hlSync(bd); });
+    const cancelScan = () => { HL.cancel = true; };
+    const onEsc = (e) => { if (!bd.isConnected) { document.removeEventListener('keydown', onEsc, true); return; } if (e.key === 'Escape') cancelScan(); };
+    document.addEventListener('keydown', onEsc, true);
+    bd.addEventListener('click', (e) => { if (e.target === bd) cancelScan(); }, true);
+    $('hlScan').addEventListener('click', () => {
+      if (HL.running) { hlSync(bd); return; }
+      $('hlScan').disabled = true; $('hlScan').textContent = 'Scanning…'; $('hlList')._sig = null; hlScan(bd); hlSync(bd);
+    });
     $('hlStop').addEventListener('click', () => { HL.cancel = true; });
-    $('hlClose').addEventListener('click', () => { HL.cancel = true; bd.remove(); });
+    $('hlClose').addEventListener('click', () => { HL.cancel = true; document.removeEventListener('keydown', onEsc, true); bd.remove(); });
     $('hlAll').addEventListener('click', () => { bd.querySelectorAll('.hl-row[data-c] input').forEach(c => { c.checked = true; }); hlPaint(bd); hlSync(bd); });
     $('hlList').addEventListener('change', () => hlSync(bd));
     window.DeckRangeSelection.bindCheckboxes(bd, { selector: '.hl-row[data-c] input[type=checkbox]', key: n => n.closest('.hl-row').dataset.c, get: () => new Set([...bd.querySelectorAll('.hl-row[data-c] input:checked')].map(n => n.closest('.hl-row').dataset.c)), set: selected => { for (const n of bd.querySelectorAll('.hl-row[data-c] input')) n.checked = selected.has(n.closest('.hl-row').dataset.c); }, paint: () => hlSync(bd) });

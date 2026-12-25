@@ -117,16 +117,16 @@ function startMockSupabaseServer() {
     await page.evaluate(() => { if (window.DeckStartup?.all) window.DeckStartup.all(); });
     await page.waitForTimeout(500);
 
-    // Open Settings -> Backups
+    // Open Settings -> Cloud sync
     await page.evaluate(() => document.getElementById('settingsBtn')?.click());
     await page.waitForSelector('#settingsModal.open', { timeout: 5000 });
     await page.evaluate(() => {
-      const nav = Array.from(document.querySelectorAll('#settingsModal .set-nav-btn, #settingsModal button')).find(b => /Backups/i.test(b.textContent || ''));
+      const nav = Array.from(document.querySelectorAll('#settingsModal .set-nav-item, #settingsModal .set-nav-btn, #settingsModal button')).find(b => /Cloud\s*sync/i.test(b.textContent || ''));
       if (nav) nav.click();
     });
     await page.waitForTimeout(300);
 
-    await check('Cloud sync UI renders inside Settings ▸ Backups', async () => {
+    await check('Cloud sync UI renders inside Settings ▸ Cloud sync', async () => {
       const vis = await page.evaluate(() => {
         const card = document.getElementById('cloudSyncCard');
         if (card) card.scrollIntoView({ block: 'start' });

@@ -372,7 +372,7 @@
     <div class="row set-row set-row-wide"><label for="setTwitchSecret">Client secret <small class="set-hint">Optional with PKCE.</small></label><input type="password" id="setTwitchSecret" placeholder="Optional" autocomplete="off"></div>
     <div class="row set-oauth">
       <span id="twitchOAuthStatus" class="oauth-pill"></span>
-      <span class="set-actions"><button type="button" class="pin-btn" id="btnTwitchImport">Import follows</button><button type="button" class="pin-btn" id="btnTwitchDisconnect">Disconnect</button><button type="button" class="pin-btn primary" id="btnTwitchConnect">Connect Twitch</button></span>
+      <span class="set-actions"><button type="button" class="pin-btn" id="btnTwitchImport" data-keep-action-label="">Import follows</button><button type="button" class="pin-btn" id="btnTwitchDisconnect" data-keep-action-label="">Disconnect</button><button type="button" class="pin-btn primary" id="btnTwitchConnect" data-keep-action-label="">Connect Twitch</button></span>
     </div>
     <details class="set-howto"><summary>How to set up</summary>
       <p class="hint">Create an app at <strong>https://dev.twitch.tv/console</strong> → copy its Client ID. If a redirect URL is required, use any placeholder (e.g. <code>https://localhost</code>); Client Type <strong>Confidential</strong> or Public. <span id="twitchRedirectHint" style="display:none"></span>Deck uses <strong>device code</strong> login — you enter a code at twitch.tv/activate. Stream chat does not need an API key — it uses Twitch’s embed. Sending chat needs the <code>user:write:chat</code> scope: if you connected before this update, Disconnect then Connect again.</p>
@@ -381,14 +381,14 @@
     <div class="row set-oauth">
       <label>YouTube player sign-in <small class="set-hint">Enables YouTube Premium (ad-free) and fewer playback errors. Syncs across your PCs via E2EE Cloud Sync when OAuth sync is enabled.</small></label>
       <span id="ytBrowserAuthStatus" class="oauth-pill"></span>
-      <span class="set-actions"><button type="button" class="pin-btn primary" id="btnYtBrowserSignIn">Sign in to YouTube</button></span>
+      <span class="set-actions"><button type="button" class="pin-btn primary" id="btnYtBrowserSignIn" data-keep-action-label="">Sign in to YouTube</button></span>
     </div>
     <div class="row set-row set-row-wide"><label for="setYoutube">Data API key <small class="set-hint">Optional — only for public LIVE checks, not for importing subscriptions.</small></label><input type="password" id="setYoutube" placeholder="from Google Cloud Console" autocomplete="off"></div>
     <div class="row set-row set-row-wide"><label for="setYtClientId">OAuth client ID</label><input type="text" id="setYtClientId" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off"></div>
     <div class="row set-row set-row-wide"><label for="setYtClientSecret">OAuth client secret <small class="set-hint">Usually required.</small></label><input type="password" id="setYtClientSecret" placeholder="Client secret" autocomplete="off"></div>
     <div class="row set-oauth">
       <span id="ytOAuthStatus" class="oauth-pill"></span>
-      <span class="set-actions"><button type="button" class="pin-btn" id="btnYtImport">Import subscriptions</button><button type="button" class="pin-btn" id="btnYtDisconnect">Disconnect</button><button type="button" class="pin-btn primary" id="btnYtConnect">Connect YouTube</button></span>
+      <span class="set-actions"><button type="button" class="pin-btn" id="btnYtImport" data-keep-action-label="">Import subscriptions</button><button type="button" class="pin-btn" id="btnYtDisconnect" data-keep-action-label="">Disconnect</button><button type="button" class="pin-btn primary" id="btnYtConnect" data-keep-action-label="">Connect YouTube</button></span>
     </div>
     <details class="set-howto"><summary>How to set up</summary>
       <p class="hint">Create an OAuth client (Desktop app) · redirect <code id="ytRedirectHint">http://localhost:19234/oauth/youtube/callback</code> · enable YouTube Data API v3.
@@ -399,7 +399,7 @@
     <div class="row set-row set-row-wide"><label for="setSpotifySecret">Client secret <small class="set-hint">Optional with PKCE.</small></label><input type="password" id="setSpotifySecret" placeholder="Usually not required" autocomplete="off"></div>
     <div class="row set-oauth">
       <span id="spOAuthStatus" class="oauth-pill"></span>
-      <span class="set-actions"><button type="button" class="pin-btn" id="btnSpDisconnect">Disconnect</button><button type="button" class="pin-btn primary" id="btnSpConnect">Connect Spotify</button></span>
+      <span class="set-actions"><button type="button" class="pin-btn" id="btnSpDisconnect" data-keep-action-label="">Disconnect</button><button type="button" class="pin-btn primary" id="btnSpConnect" data-keep-action-label="">Connect Spotify</button></span>
     </div>
     <details class="set-howto"><summary>How to set up</summary>
       <p class="hint">Spotify Dashboard → Create app → redirect <code id="spRedirectHint">http://127.0.0.1:19234/oauth/spotify/callback</code> (loopback ports are flexible). Connect once: Deck becomes a <strong>remote for Spotify on your phone / desktop / web player</strong> — native transport, real now-playing, playlist import. Full-track API control needs <strong>Premium</strong> (Deck reads your plan and says so).</p>
@@ -412,7 +412,7 @@
     <div class="row set-row set-row-wide"><label for="setKickClientSecret">Client secret <small class="set-hint">Required by Kick OAuth 2.1.</small></label><input type="password" id="setKickClientSecret" placeholder="Client secret" autocomplete="off"></div>
     <div class="row set-oauth">
       <span id="kickOAuthStatus" class="oauth-pill"></span>
-      <span class="set-actions"><button type="button" class="pin-btn" id="btnKickImport">Import follows</button><button type="button" class="pin-btn" id="btnKickDisconnect">Disconnect</button><button type="button" class="pin-btn primary" id="btnKickConnect">Connect Kick</button></span>
+      <span class="set-actions"><button type="button" class="pin-btn" id="btnKickImport" data-keep-action-label="">Import follows</button><button type="button" class="pin-btn" id="btnKickDisconnect" data-keep-action-label="">Disconnect</button><button type="button" class="pin-btn primary" id="btnKickConnect" data-keep-action-label="">Connect Kick</button></span>
     </div>
     <details class="set-howto"><summary>How to set up</summary>
       <p class="hint">Enable 2FA on your Kick account → open <strong>https://kick.com/settings/developer</strong> → Create App → redirect <code id="kickRedirectHint">http://127.0.0.1:19234/oauth/kick/callback</code> → enable scopes <code>user:read</code>, <code>channel:read</code> and <code>chat:write</code> → copy the Client ID and Client secret above, then click <strong>Connect Kick</strong>. Deck uses OAuth 2.1 with PKCE. Importing followed Kick channels uses your Kick sign-in in Deck (if you aren’t signed in yet, Import follows opens Kick sign-in first).</p>
@@ -437,23 +437,23 @@
       <span class="set-hint" id="aiSavedKeys">None yet</span>
       <span class="set-actions"><button type="button" class="pin-btn" id="aiImportCli" data-keep-action-label="" title="Imports the API keys stored by the OpenCode CLI on this machine: OpenCode Go, OpenCode Zen, OpenRouter and any other provider it knows.">Import from CLI</button></span>
     </div>
-    <div class="row"><label for="aiKey">API key <small class="set-hint">For the provider above. Stored only on this machine.</small></label><input type="password" id="aiKey" placeholder="Paste key" autocomplete="off"><span class="set-actions"><button type="button" class="pin-btn" id="aiKeyShow" data-keep-action-label="" aria-pressed="false">Show</button><button type="button" class="pin-btn" id="aiKeyClear" data-keep-action-label="">Remove</button></span></div>
+    <div class="row"><label for="aiKey">API key <small class="set-hint">For the provider above. Stored only on this machine.</small></label><input type="password" id="aiKey" placeholder="Paste key" autocomplete="off"><span class="set-actions"><button type="button" class="pin-btn" id="aiKeyShow" data-keep-action-label="" aria-pressed="false" hidden>Show</button><button type="button" class="pin-btn" id="aiKeyClear" data-keep-action-label="">Remove</button></span></div>
     <div class="row"><label for="aiBase">Endpoint base URL</label><input type="text" id="aiBase" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false"></div>
     <div class="row"><label for="aiModel">Model <small class="set-hint" id="aiTestStatus" role="status" aria-live="polite"></small></label><select id="aiModel"></select><span class="set-actions"><button type="button" class="pin-btn" id="aiModelsRefresh" data-keep-action-label="">Refresh</button><button type="button" class="pin-btn" id="aiTest" data-keep-action-label="">Test</button></span></div>
     <div class="row"><label for="aiReason">Reasoning effort <small class="set-hint" id="aiReasonHint">For reasoning models. Auto keeps the model default.</small></label><select id="aiReason"><option value="">Auto (model default)</option><option value="none">None</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option></select></div>
     <div class="row"><label for="setAiAutoChap">Auto-create AI chapters <small class="set-hint">When YouTube has none. Needs the key and model above.</small></label><input type="checkbox" id="setAiAutoChap"></div>
     <div class="row"><label for="setAiChapMinMode">Preferred AI chapter length <small class="set-hint" id="setAiChapMinHint">Topic shifts only keeps every topic as its own chapter. A share or a fixed length groups closely related topics into chapters about that long; a real topic change still starts a new one.</small></label><select id="setAiChapMinMode"><option value="topics">Topic shifts only</option><option value="percent">Share of the video</option><option value="minutes">Minutes</option></select><span class="set-actions"><label class="set-inline" id="setAiChapMinPctWrap" hidden><input type="number" id="setAiChapMinPct" min="1" max="50" step="1" value="15" aria-label="Preferred chapter length as a percent of the video"> %</label><label class="set-inline" id="setAiChapMinMinsWrap" hidden><input type="number" id="setAiChapMinMins" min="0.5" max="60" step="0.5" value="3" aria-label="Preferred chapter length in minutes"> min</label></span></div>
     <div class="row"><label for="setAiFeatures">Use AI across the app <small class="set-hint">Master switch for the AI features below. They only run once the key and model above are set; each sends what it needs (channel names, titles, watch summary) to your provider.</small></label><input type="checkbox" id="setAiFeatures" checked></div>
-    <div class="row ai-sub"><label for="setAiLivePred">AI live-time predictions <small class="set-hint">When your channels go live next — schedule list, chips, hover cards, “Next live” sort.</small></label><input type="checkbox" id="setAiLivePred" checked></div>
-    <div class="row ai-sub"><label for="setAiLiveTitles">Read stream titles for schedule announcements <small class="set-hint">Past titles and Twitch offline titles (“no stream tomorrow”, “back Monday 8pm”) adjust the predictions.</small></label><input type="checkbox" id="setAiLiveTitles" checked></div>
-    <div class="row ai-sub"><label for="setAiAlerts">AI go-live alerts <small class="set-hint">Desktop notifications only for streams you’re likely to care about; the rest show quietly in the app. Channels set to always notify are never quieted.</small></label><input type="checkbox" id="setAiAlerts" checked></div>
-    <div class="row ai-sub"><label for="setAiQueue">AI library picks <small class="set-hint">Smart fill picks the best 3 from a wider pool; new-upload auto-add skips uploads you’re unlikely to want.</small></label><input type="checkbox" id="setAiQueue" checked></div>
-    <div class="row ai-sub"><label for="setAiQueueMem">AI remembers library removals <small class="set-hint" id="setAiQueueMemHint">Videos you take out of the Media library before finishing them are remembered here.</small></label><input type="checkbox" id="setAiQueueMem" checked><span class="set-actions"><button type="button" class="pin-btn" id="setAiQueueMemManage" style="display:none">Manage…</button></span></div>
-    <div class="row ai-sub" style="margin-left:22px"><label for="setAiQueueMemUse">AI uses remembered removals when auto-adding <small class="set-hint" id="setAiQueueMemUseHint">Smart fill, auto-add and new uploads skip those videos and close matches.</small></label><input type="checkbox" id="setAiQueueMemUse" checked></div>
-    <div class="row ai-sub"><label for="setAiVision">Send artwork with AI requests <small class="set-hint">Attaches video thumbnails and channel art so the model can see what it is judging. Uses more tokens; a model without image input falls back to text automatically.</small></label><input type="checkbox" id="setAiVision" checked></div>
-    <div class="row ai-sub"><label for="setAiHome">AI home shelf <small class="set-hint">Orders “Popular live” in the empty slot by what you watch.</small></label><input type="checkbox" id="setAiHome" checked></div>
-    <div class="row ai-sub"><label for="setAiSearch">AI library search <small class="set-hint">Type a request in plain English in the library search and press Enter (start with ? to force it).</small></label><input type="checkbox" id="setAiSearch" checked></div>
-    <div class="row ai-sub"><label for="setAiDigest">AI weekly digest <small class="set-hint">A short summary of your week at the top of History &amp; stats, written once a week.</small></label><input type="checkbox" id="setAiDigest" checked></div>
+    <div class="row ai-sub" data-dep="setAiFeatures"><label for="setAiLivePred">AI live-time predictions <small class="set-hint">When your channels go live next — schedule list, chips, hover cards, “Next live” sort.</small></label><input type="checkbox" id="setAiLivePred" checked></div>
+    <div class="row ai-sub" data-dep="setAiFeatures"><label for="setAiLiveTitles">Read stream titles for schedule announcements <small class="set-hint">Past titles and Twitch offline titles (“no stream tomorrow”, “back Monday 8pm”) adjust the predictions.</small></label><input type="checkbox" id="setAiLiveTitles" checked></div>
+    <div class="row ai-sub" data-dep="setAiFeatures"><label for="setAiAlerts">AI go-live alerts <small class="set-hint">Desktop notifications only for streams you’re likely to care about; the rest show quietly in the app. Channels set to always notify are never quieted.</small></label><input type="checkbox" id="setAiAlerts" checked></div>
+    <div class="row ai-sub" data-dep="setAiFeatures"><label for="setAiQueue">AI library picks <small class="set-hint">Smart fill picks the best 3 from a wider pool; new-upload auto-add skips uploads you’re unlikely to want.</small></label><input type="checkbox" id="setAiQueue" checked></div>
+    <div class="row ai-sub" data-dep="setAiFeatures"><label for="setAiQueueMem">AI remembers library removals <small class="set-hint" id="setAiQueueMemHint">Videos you take out of the Media library before finishing them are remembered here.</small></label><input type="checkbox" id="setAiQueueMem" checked><span class="set-actions"><button type="button" class="pin-btn" id="setAiQueueMemManage" style="display:none">Manage…</button></span></div>
+    <div class="row ai-sub" data-dep="setAiFeatures" style="margin-left:22px"><label for="setAiQueueMemUse">AI uses remembered removals when auto-adding <small class="set-hint" id="setAiQueueMemUseHint">Smart fill, auto-add and new uploads skip those videos and close matches.</small></label><input type="checkbox" id="setAiQueueMemUse" checked></div>
+    <div class="row ai-sub" data-dep="setAiFeatures"><label for="setAiVision">Send artwork with AI requests <small class="set-hint">Attaches video thumbnails and channel art so the model can see what it is judging. Uses more tokens; a model without image input falls back to text automatically.</small></label><input type="checkbox" id="setAiVision" checked></div>
+    <div class="row ai-sub" data-dep="setAiFeatures"><label for="setAiHome">AI home shelf <small class="set-hint">Orders “Popular live” in the empty slot by what you watch.</small></label><input type="checkbox" id="setAiHome" checked></div>
+    <div class="row ai-sub" data-dep="setAiFeatures"><label for="setAiSearch">AI library search <small class="set-hint">Type a request in plain English in the library search and press Enter (start with ? to force it).</small></label><input type="checkbox" id="setAiSearch" checked></div>
+    <div class="row ai-sub" data-dep="setAiFeatures"><label for="setAiDigest">AI weekly digest <small class="set-hint">A short summary of your week at the top of History &amp; stats, written once a week.</small></label><input type="checkbox" id="setAiDigest" checked></div>
     <div class="row"><label for="setAiTopicDepth">AI topic group levels <small class="set-hint">How deep AI grouping goes in the Media library, lists and History. Episodes never get their own group.</small></label><select id="setAiTopicDepth"><option value="1">1 · broad topics only</option><option value="2">2 · topic › subject</option><option value="3">3 levels</option><option value="4">4 levels</option><option value="5">5 · most specific</option></select></div>
     <div class="row"><label for="setAiTopicRestore">Removed AI groupings <small class="set-hint" id="setAiTopicRemovedHint">None removed. Use × on a topic header to remove a grouping.</small></label><span class="set-actions"><button type="button" class="pin-btn" id="setAiTopicRestore">Restore all</button></span></div>
     <div class="row"><label for="setTrProvider">Chat translation provider <small class="set-hint">Google's free endpoint, or your AI provider above (needs key + model).</small></label><select id="setTrProvider"><option value="google">Google (free, built in)</option><option value="ai">My AI provider</option></select></div>
@@ -537,16 +537,17 @@
     </div>
     <div class="row"><label for="setBackupLite">Privacy-lite backups <small class="set-hint">Exports exclude watch history, resume progress, the media library and local file paths.</small></label><input type="checkbox" id="setBackupLite"></div>
 
-    <div class="set-sub">Cloud sync (Supabase · free tier)</div>
+    <div class="settings-section">Cloud sync</div>
     <div class="cs-card" id="cloudSyncCard">
       <div class="cs-head">
         <div class="cs-head-left">
           <span class="cs-pill" id="csStatusPill">Not set up</span>
           <span class="hint" id="csStatusText">Link multiple laptops using your own free Supabase project with passphrase encryption.</span>
         </div>
-        <button type="button" class="pin-btn" id="csSyncNowBtn" disabled>Sync now</button>
+        <button type="button" class="pin-btn" id="csSyncNowBtn" data-keep-action-label="" disabled>Sync now</button>
       </div>
       <div class="hint" id="csBandwidth">This month: ↑ 0 B · ↓ 0 B of 5 GB free cap</div>
+      <div class="cs-buckets" id="csBuckets" hidden></div>
       <p class="hint cs-msg" id="csMessage" role="status" hidden></p>
 
       <div class="cs-grid">

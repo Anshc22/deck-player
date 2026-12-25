@@ -138,6 +138,7 @@ class TranscriptionService extends EventEmitter{
     await this.ready;url=String(url||'');if(!/^https?:\/\//i.test(url)||url.length>4096)throw Error('Open a web video or stream in a slot first.');
     if(this.webController)throw Error('Another web audio download is running. Wait for it or stop it first.');
     const controller=this.webController=new AbortController(),signal=controller.signal;let jar=null,partialFile=null,downloadPrefix=null,complete=false;
+    const task=(async()=>{
     try{
       if(!force){const cached=this.webFind(url);if(cached)return {file:cached,cached:true,live:false,title:this.web[path.basename(cached)].title};}
       const tool=await status();if(!tool?.installed||!tool.path){const e=Error('yt-dlp is needed to read audio from web videos. Install it, then try again.');e.missing=true;throw e;}
@@ -186,7 +187,10 @@ class TranscriptionService extends EventEmitter{
       this.web[path.basename(file)]=entry;await this.persistWeb();
       complete=true;return {file,cached:false,live:entry.live,title:entry.title};
     }catch(e){if(!complete&&partialFile){delete this.web[path.basename(partialFile)];await fsp.rm(partialFile,{force:true}).catch(()=>{});}if(!complete&&downloadPrefix)for(const name of await fsp.readdir(this.webDir).catch(()=>[]))if(name.startsWith(downloadPrefix))await fsp.rm(path.join(this.webDir,name),{force:true}).catch(()=>{});if(signal.aborted)throw signal.reason||Error('Stopped');if(videoRuntime.extractionIssue(e)&&!e.repairable)throw Object.assign(Error(videoRuntime.explain(e)),{repairable:true});throw e;}
-    finally{if(this.webController===controller)this.webController=null;if(jar)await fsp.rm(jar,{force:true}).catch(()=>{});if(complete)this.pruneWebAudio().catch(()=>{});}
+    finally{if(this.webController===controller)this.webController=null;if(this.webTask===task)this.webTask=null;if(jar)await fsp.rm(jar,{force:true}).catch(()=>{});if(complete)this.pruneWebAudio().catch(()=>{});}
+    })();
+    this.webTask=task;
+    return task;
   }
   list(){return this.jobs.map(j=>this.summary(j)).sort((a,b)=>b.createdAt-a.createdAt);}
   // True while any transcription work (including a web-audio download) can
@@ -361,7 +365,7 @@ class TranscriptionService extends EventEmitter{
   close(){
     if(this.closePromise)return this.closePromise;
     this.closed=true;this.thumbController?.abort(Error('Deck closed'));this.webController?.abort(Error('Deck closed'));
-    this.closePromise=(async()=>{await this.ready;for(const job of this.jobs)if(ACTIVE.has(job.state)){this.transition(job,'INTERRUPT',{interrupted:true,phase:'Interrupted — resume from the last completed section'});this.controllers.get(job.id)?.abort(Error('Deck closed'));}this.credentials.clear();await this.idle();await Promise.allSettled([...this.extraWrites.values(),...this.thumbJobs.values(),...(this.webTask?[this.webTask]:[])]);await this.persist();await this.writes;})();
+    this.closePromise=(async()=>{await this.ready;for(const job of this.jobs)if(ACTIVE.has(job.state)){this.transition(job,'INTERRUPT',{interrupted:true,phase:'Interrupted — resume from the last completed section'});this.controllers.get(job.id)?.abort(Error('Deck closed'));}this.credentials.clear();await this.idle();await Promise.allSettled([...this.extraWrites.values(),...this.thumbJobs.values(),...(this.webTask?[this.webTask]:[])]);try{for(const name of await fsp.readdir(this.webDir).catch(()=>[]))if(/^\.cookies-[a-f0-9]+\.txt$/i.test(name))await fsp.rm(path.join(this.webDir,name),{force:true}).catch(()=>{});}catch(_){}await this.persist();await this.writes;})();
     return this.closePromise;
   }
 }

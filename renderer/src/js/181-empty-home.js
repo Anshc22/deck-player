@@ -16,12 +16,16 @@
   const HOME_MIN_W = 560, HOME_MIN_H = 380;
   function homeOn() { try { return (typeof deckPrefGet === 'function' ? deckPrefGet('deck_empty_home') : localStorage.getItem('deck_empty_home')) !== '0'; } catch (e) { return true; } }
   // The card already shows the platform mark: no "Twitch · " prefix.
+  const HOME_ACRONYM_RE = /\b(cnn|nba|ign|bbc|espn|ufc|nfl|nhl|mlb|f1|tv|hd|uhd|ai|dgg|lol|cs2|csgo|gta|mmo|rpg|fps|vod|irl|asmr|nyt|wsj|cnbc|msnbc|fox|abc|cbs|nbc|pbs|npr|hbo|bbc1|bbc2)\b/gi;
+  function homeFixAcronyms(str) {
+    return String(str || '').replace(HOME_ACRONYM_RE, m => m.toUpperCase());
+  }
   function homeName(url, label) {
     let n = String(label || '').trim();
     if (!n || /^https?:/i.test(n)) { try { if (typeof deckFriendlyLabel === 'function') n = deckFriendlyLabel(url, label || url); } catch (e) { if (typeof deckWarn === 'function') deckWarn('181-empty-home:14', e); } }
     let out = String(n || url).replace(/^(LIVE|YouTube|Twitch|Kick)\s*·\s*/i, '').replace(/^(YouTube|Twitch|Kick)\s*·\s*/i, '');
     try { if (typeof deckCleanLocalTitle === 'function') out = deckCleanLocalTitle(out); } catch (_) {}
-    return out;
+    return homeFixAcronyms(out);
   }
   function homeThumb(url) {
     try { const t = deckLiveThumb(url); if (t) return t; } catch (e) { if (typeof deckWarn === 'function') deckWarn('181-empty-home:18', e); }

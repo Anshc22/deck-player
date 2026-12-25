@@ -365,7 +365,11 @@
       L.lastIds = ids;
       let n = 0;
       const place = (el, hidden, parentKey) => { el.style.order = String(n++); if (hidden) el.classList.add('lg-hidden'); if (parentKey) el.dataset.lgParent = parentKey; else delete el.dataset.lgParent; };
-      const isCur = (list) => list.some(x => x.el.classList.contains('current') || x.el.classList.contains('playing'));
+      const isCur = (list) => {
+        const hasPlayingSlot = Array.isArray(slots) && slots.some(s => s && s.url);
+        if (!hasPlayingSlot) return false;
+        return list.some(x => x.el.classList.contains('playing') || (x.el.classList.contains('current') && slots.some(s => s && s.url && x.url && (s.url === x.url || (typeof deckCanonUrl === 'function' && deckCanonUrl(s.url) === deckCanonUrl(x.url))))));
+      };
       const countLive = (list) => { try { return list.filter(x => liveStatus[x.url] === 'on').length; } catch (e) { if (typeof deckWarn === 'function') deckWarn('188-list-grouping:countLive', e); return 0; } };
       if (mode==='topics'||mode.startsWith('ai')) {
         const waiting=ids.filter(x=>!hsLocalCategory(x.mediaKey)),sorted=ids.filter(x=>hsLocalCategory(x.mediaKey));
@@ -504,8 +508,9 @@
       wrap.querySelector('.lg-all').addEventListener('click', (e) => {
         e.stopPropagation();
         const box = L.container();
-        // Only visible sections decide: a collapsed platform's channels don't count.
-        const all = box ? Array.from(box.querySelectorAll(':scope > .lg-head')) : [];
+        // Include off-screen headers held by DeckWindowedList; only visible sections decide anyOpen.
+        const kids = box ? (typeof DeckWindowedList !== 'undefined' ? DeckWindowedList.children(box) : Array.from(box.children)) : [];
+        const all = kids.filter(el => el && el.classList && el.classList.contains('lg-head'));
         const anyOpen = all.filter(h => !h.classList.contains('lg-hidden')).some(h => !lgCollapsed(id, h.dataset.lgKey));
         lgSetCollapsed(id, all.map(h => h.dataset.lgKey), anyOpen);
         if (!lgSyncCollapsed(id)) lgApply(id);
@@ -521,7 +526,8 @@
     const title = mode.startsWith('ai') ? 'Specific topics in expandable sections, based on available titles, descriptions, tags, chapters and saved speech. Shared with History & stats.' : mode === 'topics' ? 'Shared categories, manual corrections and aliases. Drag media onto a category to correct its classification.' : mode === 'off' ? 'Not grouped' : 'Grouped by platform, then by channel';
     if (sel.title !== title) sel.title = title;
     const box = L.container();
-    const heads = box ? Array.from(box.querySelectorAll(':scope > .lg-head')) : [];
+    const kids = box ? (typeof DeckWindowedList !== 'undefined' ? DeckWindowedList.children(box) : Array.from(box.children)) : [];
+    const heads = kids.filter(el => el && el.classList && el.classList.contains('lg-head'));
     const btn = wrap.querySelector('.lg-all');
     if (btn.hidden !== (mode === 'off')) btn.hidden = mode === 'off';
     const vis = heads.filter(h => !h.classList.contains('lg-hidden'));

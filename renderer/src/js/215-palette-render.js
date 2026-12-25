@@ -34,7 +34,7 @@
       (tabCounts[sec] ||= []).push(it);
       if (parsed.scope === 'all' || sec === parsed.scope) validAll.push(it);
     });
-    paletteItems = validAll.slice(0, DECK_PAL_MAX);
+    paletteItems = validAll.slice(0, parsed.scope === 'all' && query.trim() ? Math.min(DECK_PAL_MAX, 18) : DECK_PAL_MAX);
     const wantsSlash = /^\s*\//.test(query);
     if (!wantsSlash) {
       // Keep raw /slash URL commands below regular actions unless the user types "/".
@@ -73,7 +73,7 @@
         if (typeof deckIcon === 'function' && palSecIcons[section]) heading.insertAdjacentHTML('afterbegin', deckIcon(palSecIcons[section]));
         fragment.appendChild(heading); lastSection = section;
       }
-      const row = document.createElement('button'); row.type = 'button'; row.className = 'palette-item'; row.tabIndex = -1;
+      const row = document.createElement('button'); row.type = 'button'; row.className = 'palette-item'; row.tabIndex = -1; row.setAttribute('data-no-action-icon', '');
       row.id = 'paletteOption-' + index; row.setAttribute('role', 'option'); row.title = it.label; row._paletteItem = it;
       if (it.thumb && /^https?:\/\//i.test(it.thumb)) {
         const image = document.createElement('img'); image.className = 'pal-th' + (it.__ch ? ' pal-av' : ''); image.width = it.__ch ? 24 : 64; image.height = it.__ch ? 24 : 36; image.alt = ''; image.loading = 'lazy'; image.referrerPolicy = 'no-referrer'; image.src = it.thumb;

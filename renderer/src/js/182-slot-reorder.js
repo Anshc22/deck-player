@@ -111,7 +111,26 @@
     if (typeof deckHistStash !== 'undefined') deckRemapSlotStore(deckHistStash, order);
     if (typeof deckNormBase !== 'undefined') deckRemapSlotStore(deckNormBase, order);
     if (typeof CP !== 'undefined') deckRemapSlotStore(CP.room, order);
-    if (typeof deckReplaySeenAt !== 'undefined') deckRemapSlotStore(deckReplaySeenAt, order);
+    if (typeof deckReplaySeenAt !== 'undefined' && deckReplaySeenAt) {
+      const nextSeen = {};
+      Object.keys(deckReplaySeenAt).forEach((k) => {
+        const bar = k.indexOf('|');
+        if (bar > 0) {
+          const oldSlot = Number(k.slice(0, bar));
+          if (Number.isInteger(oldSlot) && oldSlot >= 0) {
+            const mapped = remap(oldSlot);
+            if (mapped >= 0) nextSeen[mapped + k.slice(bar)] = deckReplaySeenAt[k];
+            return;
+          }
+        }
+        nextSeen[k] = deckReplaySeenAt[k];
+      });
+      Object.keys(deckReplaySeenAt).forEach(k => delete deckReplaySeenAt[k]);
+      Object.assign(deckReplaySeenAt, nextSeen);
+    }
+    if (window.DeckNativeEngine && typeof window.DeckNativeEngine.stopChanged === 'function') {
+      try { window.DeckNativeEngine.stopChanged(changed); } catch (_) {}
+    }
     if (typeof deckShieldRemapSlots === 'function') deckShieldRemapSlots(order);
     order.forEach((from, to) => { slots[to] = previous[from]; });
     if (typeof lockedChat === 'number' && lockedChat >= 0 && typeof deckChatSetLock === 'function') {
