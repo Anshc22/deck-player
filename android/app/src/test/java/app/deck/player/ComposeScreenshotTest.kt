@@ -274,7 +274,11 @@ class ComposeScreenshotTest {
         val repo = makeRepo()
         val st = sampleState()
         composeRule.setContent {
-            DeckTheme { SavedScreen(state = st, repository = repo, initialSection = 2) }
+            DeckTheme {
+                androidx.compose.material3.Surface(color = app.deck.player.ui.theme.DeckBg) {
+                    SavedScreen(state = st, repository = repo, initialSection = 2)
+                }
+            }
         }
         saveShot("03-saved-favorites-live.png")
     }
@@ -284,7 +288,11 @@ class ComposeScreenshotTest {
         val repo = makeRepo()
         val st = sampleState()
         composeRule.setContent {
-            DeckTheme { SavedScreen(state = st, repository = repo, initialSection = 5) }
+            DeckTheme {
+                androidx.compose.material3.Surface(color = app.deck.player.ui.theme.DeckBg) {
+                    SavedScreen(state = st, repository = repo, initialSection = 5)
+                }
+            }
         }
         saveShot("04-history-stats.png")
     }
@@ -303,7 +311,7 @@ class ComposeScreenshotTest {
         val repo = makeRepo()
         val st = sampleState()
         composeRule.setContent {
-            DeckTheme { AccountSyncScreen(state = st, repository = repo) }
+            DeckTheme { DeckRootContent(state = st, repository = repo, initialTab = 3) }
         }
         saveShot("06-sync-and-settings.png")
     }
