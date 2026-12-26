@@ -314,3 +314,91 @@ test('lan-media same-hostname PCs connect cleanly by peerId and deleted peers ar
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('lan-media tracks active host outbound streams, exposes /lan/status, revokes on host stop, and clears on stream-bye', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-lan-host-ctrl-'));
+  const dirHost = path.join(tmp, 'host');
+  fs.mkdirSync(dirHost, { recursive: true });
+  const videoPath = path.join(tmp, 'Cracker.S01E01.1080p.mp4');
+  fs.writeFileSync(videoPath, crypto.randomBytes(64 * 1024));
+
+  const activityEvents = [];
+  const host = createLanMedia({
+    userDataDir: dirHost,
+    deviceName: 'Studio Desktop',
+    disableUdp: true,
+    onActivity: (ev) => activityEvents.push(ev)
+  });
+
+  try {
+    const info = await host.start();
+    host.registerCatalog([{
+      url: pathToFileURL(videoPath).href,
+      title: 'Cracker · S01E01',
+      show: 'Cracker',
+      season: 1,
+      episode: 1,
+      epTag: 'S01E01',
+      quality: '1080P'
+    }]);
+    const base = `http://127.0.0.1:${info.port}`;
+    const catRes = await reqRaw(`${base}/lan/catalog`, { 'X-Deck-Token': info.token });
+    const fileId = JSON.parse(catRes.body.toString('utf8')).items[0].id;
+
+    // 1. Client streams a byte range with client name + sid
+    const sid = 'st-test-001';
+    const stRes = await reqRaw(
+      `${base}/lan/stream/${fileId}/Cracker.S01E01.1080p.mp4?token=${encodeURIComponent(info.token)}&client=${encodeURIComponent('Surface Laptop')}&clientId=lan-surface-1&sid=${sid}&kind=stream`,
+      { Range: 'bytes=0-16383' }
+    );
+    assert.equal(stRes.status, 206);
+    assert.equal(stRes.body.length, 16384);
+
+    // 2. Host summary + /lan/status both report the active outbound stream
+    const active = host.getOutboundStreamsSummary();
+    assert.equal(active.length, 1);
+    assert.equal(active[0].id, sid);
+    assert.equal(active[0].hostDeviceName, 'Studio Desktop');
+    assert.equal(active[0].clientName, 'Surface Laptop');
+    assert.equal(active[0].show, 'Cracker');
+    assert.equal(active[0].epTag, 'S01E01');
+    assert.equal(active[0].bytesSent, 16384);
+    assert.ok(activityEvents.some(e => e.activeStreams && e.activeStreams.length === 1), 'onActivity must fire when stream starts');
+
+    const statusRes = await reqRaw(`${base}/lan/status`, { 'X-Deck-Token': info.token });
+    assert.equal(statusRes.status, 200);
+    const statusJson = JSON.parse(statusRes.body.toString('utf8'));
+    assert.equal(statusJson.activeStreams.length, 1);
+    assert.equal(statusJson.activeStreams[0].clientName, 'Surface Laptop');
+
+    // 3. Host turns off the stream -> removed immediately & subsequent requests with same sid get 403 revoked
+    const stopped = host.stopOutboundStream(sid);
+    assert.equal(stopped.ok, true);
+    assert.equal(stopped.stopped, 1);
+    assert.equal(stopped.activeStreams.length, 0);
+    assert.equal(host.getOutboundStreamsSummary().length, 0);
+
+    const retryRevoked = await reqRaw(
+      `${base}/lan/stream/${fileId}/Cracker.S01E01.1080p.mp4?token=${encodeURIComponent(info.token)}&client=${encodeURIComponent('Surface Laptop')}&clientId=lan-surface-1&sid=${sid}&kind=stream`,
+      { Range: 'bytes=16384-32767' }
+    );
+    assert.equal(retryRevoked.status, 403, 'Revoked stream session must be blocked with 403');
+    assert.equal(JSON.parse(retryRevoked.body.toString('utf8')).revoked, true);
+
+    // 4. Starting a brand-new stream session (fresh sid) works and /lan/stream-bye clears it cleanly
+    const sid2 = 'st-test-002';
+    const freshRes = await reqRaw(
+      `${base}/lan/stream/${fileId}/Cracker.S01E01.1080p.mp4?token=${encodeURIComponent(info.token)}&client=${encodeURIComponent('Surface Laptop')}&sid=${sid2}&kind=stream`,
+      { Range: 'bytes=0-4095' }
+    );
+    assert.equal(freshRes.status, 206);
+    assert.equal(host.getOutboundStreamsSummary().length, 1);
+
+    const byeRes = await reqRaw(`${base}/lan/stream-bye?token=${encodeURIComponent(info.token)}&sid=${sid2}`);
+    assert.equal(byeRes.status, 200);
+    assert.equal(host.getOutboundStreamsSummary().length, 0);
+  } finally {
+    host.stop();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

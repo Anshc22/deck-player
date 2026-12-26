@@ -9,15 +9,34 @@
   .tv-lib-add:hover { border-color: var(--focus); }
 
   /* LAN peer status bar inside TV & Local Library modal */
-  .tv-lan-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg-inset) 86%, var(--bg-raised)); flex-shrink: 0; flex-wrap: wrap; }
+  .tv-lan-bar { display: flex; flex-direction: column; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg-inset) 86%, var(--bg-raised)); flex-shrink: 0; }
   .tv-lan-bar[hidden] { display: none; }
+  .tv-lan-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; width: 100%; }
   .tv-lan-peers { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
   .tv-lan-lbl { font-size: var(--fs-11); text-transform: uppercase; letter-spacing: .06em; color: var(--text-dim); font-weight: 600; }
   .tv-peer-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-raised); font-size: var(--fs-11_5); color: var(--text); }
   .tv-peer-pill small { color: var(--text-dim); font-size: var(--fs-11); }
   .tv-peer-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--text-dim); }
-  .tv-peer-pill.online { border-color: color-mix(in srgb, var(--ok, #3fb950) 45%, var(--line)); }
-  .tv-peer-pill.online .tv-peer-dot { background: var(--ok, #3fb950); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok, #3fb950) 24%, transparent); }
+  .tv-peer-pill.online, .tv-peer-pill.active-count { border-color: color-mix(in srgb, var(--ok, #3fb950) 45%, var(--line)); }
+  .tv-peer-pill.online .tv-peer-dot, .tv-peer-pill.active-count .tv-peer-dot, .tv-peer-pill.self .tv-peer-dot { background: var(--ok, #3fb950); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok, #3fb950) 24%, transparent); }
+  .tv-peer-pill.is-hosting { border-color: color-mix(in srgb, var(--focus) 60%, var(--line)); }
+  .tv-hosting-tag { padding: 1px 6px; border-radius: 999px; font-size: var(--fs-10); font-weight: 600; background: color-mix(in srgb, var(--focus) 18%, var(--bg-inset)); color: var(--focus-ink, var(--focus)); border: 1px solid color-mix(in srgb, var(--focus) 45%, transparent); }
+  .tv-lan-activity { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--focus) 38%, var(--line)); background: color-mix(in srgb, var(--focus) 6%, var(--bg-raised)); }
+  .tv-lan-act-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .tv-lan-act-title { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-11); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text); }
+  .tv-stream-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 26%, transparent); flex-shrink: 0; }
+  .tv-lan-act-list { display: flex; flex-direction: column; gap: 5px; }
+  .tv-stream-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg-inset); flex-wrap: wrap; }
+  .tv-stream-row.is-host { border-color: color-mix(in srgb, var(--focus) 38%, var(--line)); }
+  .tv-stream-info { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; flex: 1 1 auto; font-size: var(--fs-12); }
+  .tv-stream-route { display: inline-flex; align-items: center; gap: 4px; color: var(--text); white-space: nowrap; }
+  .tv-stream-arrow { color: var(--focus-ink, var(--focus)); font-weight: 700; }
+  .tv-stream-media { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 340px; }
+  .tv-stream-meta { font-size: var(--fs-11); color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tv-stream-stop-btn { padding: 3px 10px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--tally, #ff5a36) 55%, var(--line)); background: color-mix(in srgb, var(--tally, #ff5a36) 14%, var(--bg-raised)); color: var(--text); font: inherit; font-size: var(--fs-11_5); font-weight: 600; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+  .tv-stream-stop-btn:hover:not(:disabled) { border-color: var(--tally, #ff5a36); background: color-mix(in srgb, var(--tally, #ff5a36) 24%, var(--bg-raised)); }
+  .tv-stream-stop-btn:disabled { opacity: .55; cursor: default; }
+  .tv-stream-readonly { font-size: var(--fs-11); color: var(--text-dim); padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line); background: var(--bg-raised); white-space: nowrap; }
   .tv-peer-pill.unpaired .tv-peer-dot { background: #f5b971; }
   .tv-peer-pill.offline { opacity: .72; }
   .tv-peer-pill.self { border-color: color-mix(in srgb, var(--focus) 42%, var(--line)); }

@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { _electron: electron } = require('playwright-core');
@@ -418,6 +419,149 @@ function copyRealProfile(dst) {
         }, null, { timeout: 6000 });
         const fallbackCheck = await win.evaluate(() => window.__deck25.nowPlayingBar());
         console.log('BROKEN_THUMB_FALLBACK:', JSON.stringify({ hasThumbImg: fallbackCheck.hasThumbImg, isJpeg: /^data:image\/jpeg/i.test(fallbackCheck.thumbSrc || '') }));
+
+        // Verify Active Devices + Host Streaming Activity + Host-only Stop Stream inside #tvLibraryModal!
+        await win.evaluate(async () => {
+          await window.__deck25.tvLanPublish(true);
+          window.__deck25.tvLibraryOpen();
+        });
+        await win.waitForSelector('#tvLibraryModal #tvLanBar', { timeout: 10000 });
+        await win.waitForTimeout(600);
+
+        // Trigger a real outbound stream from THIS app's own LAN server to a simulated remote client ("Living Room PC")
+        const selfLan = await win.evaluate(async () => {
+          const info = await window.deck.lanSelfInfo();
+          const st = window.__deck25.tvLanState();
+          return { info, hostStreams: st && st.hostStreams };
+        });
+        const selfBase = `http://127.0.0.1:${selfLan.info.port}`;
+        const selfCat = await new Promise((resolve, reject) => {
+          const req = http.request(`${selfBase}/lan/catalog`, {
+            headers: { 'X-Deck-Token': selfLan.info.token, 'X-Deck-Account': selfLan.info.accountTag }
+          }, (res) => {
+            const chunks = [];
+            res.on('data', c => chunks.push(c));
+            res.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (e) { reject(e); } });
+          });
+          req.on('error', reject);
+          req.end();
+        });
+        assert.ok(Array.isArray(selfCat.items) && selfCat.items.length >= 1, 'Host catalog must include locally saved episode');
+        const hostFileId = selfCat.items[0].id;
+        const hostSid = 'qa-host-stream-001';
+        const hostStreamUrl = `${selfBase}/lan/stream/${hostFileId}/${encodeURIComponent(selfCat.items[0].fileName)}?token=${encodeURIComponent(selfLan.info.token)}&acct=${encodeURIComponent(selfLan.info.accountTag)}&client=${encodeURIComponent('Bedroom Tablet')}&clientId=lan-bedroom-tab&sid=${hostSid}&kind=stream`;
+        const streamPullStatus = await new Promise((resolve, reject) => {
+          const req = http.request(hostStreamUrl, { headers: { Range: 'bytes=0-16383' } }, (res) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode));
+          });
+          req.on('error', reject);
+          req.end();
+        });
+        assert.equal(streamPullStatus, 206, 'Simulated remote client must receive 206 stream from host');
+
+        await win.evaluate(() => window.__deck25.tvLanRefreshActivity());
+        await win.waitForSelector('#tvLibraryModal #tvLanActivity .tv-stream-row.is-host [data-stop-stream]', { timeout: 8000 });
+        await win.waitForTimeout(250);
+
+        const activityCheck = await win.evaluate(() => {
+          const bar = document.getElementById('tvLanBar');
+          const act = document.getElementById('tvLanActivity');
+          const activeBadge = bar ? (bar.querySelector('.tv-peer-pill.active-count')?.textContent?.trim() || '') : '';
+          const selfHosting = bar ? (bar.querySelector('.tv-peer-pill.self .tv-hosting-tag')?.textContent?.trim() || '') : '';
+          const rows = act ? Array.from(act.querySelectorAll('.tv-stream-row')).map(r => ({
+            isHost: r.classList.contains('is-host'),
+            text: r.textContent.replace(/\s+/g, ' ').trim(),
+            hasStopBtn: !!r.querySelector('[data-stop-stream]'),
+            hasReadonly: !!r.querySelector('.tv-stream-readonly')
+          })) : [];
+          return { activeBadge, selfHosting, rows };
+        });
+        console.log('LAN_ACTIVITY_UI_CHECK:', JSON.stringify(activityCheck));
+        assert.match(activityCheck.activeBadge, /2 active/i, 'Active devices badge must show 2 active');
+        assert.match(activityCheck.selfHosting, /Hosting 1/i, 'This PC pill must show Hosting 1');
+        assert.ok(activityCheck.rows.some(r => r.isHost && r.hasStopBtn && /Bedroom Tablet/i.test(r.text)), 'Host stream row must show target device and Stop stream button');
+        assert.ok(activityCheck.rows.some(r => !r.isHost && !r.hasStopBtn && r.hasReadonly && /LanDemoShow/i.test(r.text)), 'Remote peer host stream row must be visible and read-only');
+        await win.screenshot({ path: path.join(OUT, '11-tv-library-active-devices-and-host-streams.png') });
+
+        // Host clicks "Stop stream" -> stream row disappears and client follow-up gets 403 revoked!
+        await win.locator('#tvLibraryModal [data-stop-stream]').first().click();
+        await win.waitForFunction(() => !document.querySelector('#tvLibraryModal .tv-stream-row.is-host'), null, { timeout: 6000 });
+        await win.waitForTimeout(200);
+        const afterStopStatus = await new Promise((resolve, reject) => {
+          const req = http.request(hostStreamUrl, { headers: { Range: 'bytes=16384-32767' } }, (res) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode));
+          });
+          req.on('error', reject);
+          req.end();
+        });
+        console.log('HOST_STOP_REVOKED_STATUS:', afterStopStatus);
+        assert.equal(afterStopStatus, 403, 'Stopped stream session must return 403 Forbidden to the remote client');
+        await win.screenshot({ path: path.join(OUT, '12-tv-library-after-host-stop-stream.png') });
+
+        // Verify show consolidation: exact Harry Potter filenames in F:\Downloads\Potter\ merge into 1 show entity
+        // (both same-folder AND TVMaze canonical merge), while distinct spin-offs (Bosch vs Bosch: Legacy) stay separate!
+        const mergeCheck = await win.evaluate(() => {
+          const epA = window.__deck25.tvParseLocal('', 'file:///F:/Downloads/Potter/Harry.Potter.S01E01.The.Boy.Who.Lived.1080p.WEBRip.10Bit.DDP5.1.mkv');
+          const epB = window.__deck25.tvParseLocal('', 'file:///F:/Downloads/Potter/Harry.Potter.and.the.Philosophers.Stone.S01E02.1080p.HEVC.x265-MeGusta.mkv');
+          const epC = window.__deck25.tvParseLocal('', 'file:///C:/Videos/Random/Harry.Potter.and.the.Philosophers.Stone.S01E03.1080p.mkv');
+          const bosch1 = window.__deck25.tvParseLocal('', 'file:///F:/Downloads/Bosch/Bosch.S01E01.1080p.mkv');
+          const bosch2 = window.__deck25.tvParseLocal('', 'file:///F:/Downloads/Bosch.Legacy/Bosch.Legacy.S01E01.1080p.mkv');
+          const fakeCache = {
+            'harry potter': { at: Date.now(), data: { id: 70001, name: 'Harry Potter', poster: '' } },
+            'harry potter and the philosophers stone': { at: Date.now(), data: { id: 70001, name: 'Harry Potter', poster: '' } },
+            'bosch': { at: Date.now(), data: { id: 470, name: 'Bosch', poster: '' } },
+            'bosch legacy': { at: Date.now(), data: { id: 58958, name: 'Bosch: Legacy', poster: '' } }
+          };
+          const mkGroup = (ep) => ({
+            key: ep.show.toLowerCase(),
+            name: ep.show,
+            year: '',
+            seasons: new Map([[ep.season, [ep]]]),
+            episodes: [ep]
+          });
+          // 1) Same folder WITHOUT TVMaze cache (offline / before fetch)
+          const sameFolderMerged = window.__deck25.tvConsolidateShows([mkGroup(epA), mkGroup(epB)], {});
+          // 2) Different folders WITH TVMaze cache + spin-off guard
+          const tvmazeMerged = window.__deck25.tvConsolidateShows([mkGroup(epA), mkGroup(epC), mkGroup(bosch1), mkGroup(bosch2)], fakeCache);
+
+          // Also seed the two Harry Potter files into deck_resume_v1 and re-open TV Library modal to verify 1 card visually
+          const res = JSON.parse(localStorage.getItem('deck_resume_v1') || '{}');
+          res['file:///F:/Downloads/Potter/Harry.Potter.S01E01.The.Boy.Who.Lived.1080p.WEBRip.10Bit.DDP5.1.mkv'] = {
+            u: 'file:///F:/Downloads/Potter/Harry.Potter.S01E01.The.Boy.Who.Lived.1080p.WEBRip.10Bit.DDP5.1.mkv',
+            t: 100, dur: 3000, label: 'Harry.Potter.S01E01.The.Boy.Who.Lived.1080p.WEBRip.10Bit.DDP5.1.mkv', at: Date.now()
+          };
+          res['file:///F:/Downloads/Potter/Harry.Potter.and.the.Philosophers.Stone.S01E02.1080p.HEVC.x265-MeGusta.mkv'] = {
+            u: 'file:///F:/Downloads/Potter/Harry.Potter.and.the.Philosophers.Stone.S01E02.1080p.HEVC.x265-MeGusta.mkv',
+            t: 200, dur: 3000, label: 'Harry.Potter.and.the.Philosophers.Stone.S01E02.1080p.HEVC.x265-MeGusta.mkv', at: Date.now()
+          };
+          localStorage.setItem('deck_resume_v1', JSON.stringify(res));
+          window.__deck25.tvLibraryOpen();
+          return {
+            sameFolderCount: sameFolderMerged.length,
+            sameFolderName: sameFolderMerged[0] && sameFolderMerged[0].name,
+            sameFolderEps: sameFolderMerged[0] && sameFolderMerged[0].episodes.length,
+            tvmazeCount: tvmazeMerged.length,
+            tvmazeNames: tvmazeMerged.map(g => g.name + '(' + g.episodes.length + ')')
+          };
+        });
+        await win.waitForTimeout(350);
+        const hpCards = await win.evaluate(() => {
+          return Array.from(document.querySelectorAll('#tvLibraryModal .tv-show-card'))
+            .filter(c => /harry potter/i.test(c.textContent || ''))
+            .map(c => c.textContent.replace(/\s+/g, ' ').trim());
+        });
+        console.log('SHOW_MERGE_CHECK:', JSON.stringify({ ...mergeCheck, hpCards }));
+        assert.equal(mergeCheck.sameFolderCount, 1, 'Same-folder Harry Potter S01E01 + S01E02 must merge into 1 show even without TVMaze');
+        assert.equal(mergeCheck.sameFolderName, 'Harry Potter');
+        assert.equal(mergeCheck.sameFolderEps, 2);
+        assert.equal(mergeCheck.tvmazeCount, 3, 'TVMaze must merge Harry Potter across folders while keeping Bosch & Bosch: Legacy separate');
+        assert.equal(hpCards.length, 1, 'TV Library modal must render exactly 1 Harry Potter card, got: ' + JSON.stringify(hpCards));
+        assert.match(hpCards[0], /1S · 2E/, 'Merged Harry Potter card must show 1S · 2E');
+        await win.screenshot({ path: path.join(OUT, '13-tv-library-consolidated-harry-potter.png') });
+        await win.keyboard.press('Escape');
+        await win.waitForTimeout(200);
         assert.equal(fallbackCheck.hasThumbImg, true, 'Broken HTTP thumbnail must fall back to live <video> frame');
       }
     }

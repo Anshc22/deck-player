@@ -18,7 +18,17 @@ const { pathToFileURL } = require('url');
 const UDP_DISCOVERY_PORT = 41973;
 const MAX_UDP_PEERS = 64;
 const UDP_PEER_TTL_MS = 10 * 60 * 1000;
+const STREAM_IDLE_TTL_MS = 45 * 1000;
+const REVOKED_SID_TTL_MS = 10 * 60 * 1000;
+const REVOKED_FALLBACK_TTL_MS = 20 * 1000;
 const ENC_TOKEN_PREFIX = 'enc:';
+
+function normalizeRemoteIp(raw) {
+  const s = String(raw || '').trim();
+  if (s.startsWith('::ffff:')) return s.slice(7);
+  if (s === '::1') return '127.0.0.1';
+  return s;
+}
 
 function isPrivateLanHost(rawHost) {
   const h = String(rawHost || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
@@ -247,6 +257,7 @@ function createLanMedia(opts) {
   const listenPort = Number.isInteger(o.port) ? o.port : 0;
   const enableUdp = o.enableUdp !== false && !o.disableUdp;
   const onProgress = typeof o.onProgress === 'function' ? o.onProgress : () => {};
+  const onActivity = typeof o.onActivity === 'function' ? o.onActivity : () => {};
   const makeThumbFn = typeof o.makeThumb === 'function' ? o.makeThumb : null;
   const thumbCacheDir = o.thumbCacheDir || path.join(userDataDir, 'local-thumbs');
   const nativeImageRef = o.nativeImage || null;
@@ -324,12 +335,149 @@ function createLanMedia(opts) {
   const catalogById = new Map(); // fileId -> { id, path, url, fileName, ext, size, mtimeMs, title, show, season, episode, epTag, quality, subs }
   const udpPeers = new Map();    // peerId -> { deviceName, peerId, ips, port, fileCount, lastSeenAt }
   const activeTransfers = new Map(); // transferId -> { req, writeStream, partPath, cancelled, fileId }
+  const outboundStreams = new Map(); // sessionKey -> { id, hasSid, fileId, title, show, epTag, fileName, kind, clientPeerId, clientName, clientIp, startedAt, lastActivityAt, bytesSent, activeSockets: Set }
+  const revokedStreams = new Map();  // key -> expiresAt
 
   let server = null;
   let actualPort = 0;
   let udpSock = null;
   let udpTimer = null;
+  let activitySweepTimer = null;
+  let lastActivityEmitAt = 0;
   let started = false;
+
+  function pruneRevoked(now) {
+    for (const [k, exp] of revokedStreams.entries()) {
+      if (exp <= now) revokedStreams.delete(k);
+    }
+  }
+
+  function isStreamRevoked(sessionKey, fallbackKey) {
+    const now = Date.now();
+    pruneRevoked(now);
+    if (sessionKey && revokedStreams.has(sessionKey)) return true;
+    if (fallbackKey && revokedStreams.has(fallbackKey)) return true;
+    return false;
+  }
+
+  function pruneOutboundStreams() {
+    const now = Date.now();
+    let changed = false;
+    for (const [k, s] of outboundStreams.entries()) {
+      if (!s) { outboundStreams.delete(k); changed = true; continue; }
+      const ttl = s.kind === 'download' ? 3000 : STREAM_IDLE_TTL_MS;
+      if (s.activeSockets.size === 0 && (now - (s.lastActivityAt || 0)) > ttl) {
+        outboundStreams.delete(k);
+        changed = true;
+      }
+    }
+    if (outboundStreams.size === 0 && activitySweepTimer) {
+      clearInterval(activitySweepTimer);
+      activitySweepTimer = null;
+    }
+    return changed;
+  }
+
+  function ensureActivitySweep() {
+    if (activitySweepTimer || outboundStreams.size === 0) return;
+    activitySweepTimer = setInterval(() => {
+      if (pruneOutboundStreams()) emitActivity(true);
+    }, 5000);
+    if (activitySweepTimer.unref) activitySweepTimer.unref();
+  }
+
+  function getOutboundStreamsSummary() {
+    pruneOutboundStreams();
+    const out = [];
+    for (const s of outboundStreams.values()) {
+      out.push({
+        id: s.id,
+        fileId: s.fileId,
+        title: s.title,
+        show: s.show,
+        epTag: s.epTag,
+        fileName: s.fileName,
+        kind: s.kind,
+        hostPeerId: peerId,
+        hostDeviceName: liveDeviceName,
+        clientPeerId: s.clientPeerId,
+        clientName: s.clientName,
+        clientIp: s.clientIp,
+        startedAt: s.startedAt,
+        lastActivityAt: s.lastActivityAt,
+        bytesSent: s.bytesSent,
+        activeConnections: s.activeSockets.size
+      });
+    }
+    out.sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0));
+    return out;
+  }
+
+  function emitActivity(force) {
+    const now = Date.now();
+    if (!force && (now - lastActivityEmitAt) < 1500) return;
+    lastActivityEmitAt = now;
+    try {
+      onActivity({
+        hostPeerId: peerId,
+        hostDeviceName: liveDeviceName,
+        activeStreams: getOutboundStreamsSummary(),
+        ts: now
+      });
+    } catch (_) {}
+  }
+
+  function resolveClientIdentity(req, u) {
+    const clientIp = normalizeRemoteIp(req && req.socket && req.socket.remoteAddress);
+    let clientPeerId = String(req.headers['x-deck-client-id'] || u.searchParams.get('clientId') || '').trim().slice(0, 64);
+    let clientName = String(req.headers['x-deck-client'] || u.searchParams.get('client') || '').trim().slice(0, 60);
+    if (!clientName) {
+      if (clientPeerId && udpPeers.has(clientPeerId)) {
+        clientName = udpPeers.get(clientPeerId).deviceName || '';
+      } else if (clientIp) {
+        for (const up of udpPeers.values()) {
+          if (up && Array.isArray(up.ips) && up.ips.includes(clientIp)) {
+            clientName = up.deviceName || '';
+            if (!clientPeerId && up.peerId) clientPeerId = up.peerId;
+            break;
+          }
+        }
+      }
+    }
+    if (!clientName) clientName = clientIp || 'Other device';
+    const sid = String(req.headers['x-deck-sid'] || u.searchParams.get('sid') || '').trim().slice(0, 64);
+    const rawKind = String(req.headers['x-deck-stream-kind'] || u.searchParams.get('kind') || '').trim().toLowerCase();
+    const kind = rawKind === 'download' ? 'download' : 'stream';
+    return { clientIp, clientPeerId, clientName, sid, kind };
+  }
+
+  function stopOutboundStream(sessionId) {
+    const target = String(sessionId || '').trim();
+    const now = Date.now();
+    const targets = (!target || target === 'all')
+      ? Array.from(outboundStreams.values())
+      : (outboundStreams.has(target) ? [outboundStreams.get(target)] : []);
+    let stopped = 0;
+    for (const s of targets) {
+      if (!s) continue;
+      stopped++;
+      revokedStreams.set(s.id, now + REVOKED_SID_TTL_MS);
+      if (!s.hasSid) {
+        const fbKey = (s.clientPeerId || s.clientIp || 'client') + ':' + s.fileId;
+        revokedStreams.set(fbKey, now + REVOKED_FALLBACK_TTL_MS);
+      }
+      for (const rec of Array.from(s.activeSockets)) {
+        try { if (rec.stream) rec.stream.destroy(); } catch (_) {}
+        try { if (rec.res && !rec.res.destroyed) rec.res.destroy(); } catch (_) {}
+        try { if (rec.req && !rec.req.destroyed) rec.req.destroy(); } catch (_) {}
+      }
+      s.activeSockets.clear();
+      outboundStreams.delete(s.id);
+    }
+    pruneOutboundStreams();
+    emitActivity(true);
+    return { ok: true, stopped, activeStreams: getOutboundStreamsSummary() };
+  }
 
   function registerCatalog(entries) {
     const list = Array.isArray(entries) ? entries : [];
@@ -382,7 +530,7 @@ function createLanMedia(opts) {
   function handleRequest(req, res) {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Range, X-Deck-Token, X-Deck-Account, Authorization');
+    res.setHeader('Access-Control-Allow-Headers', 'Range, X-Deck-Token, X-Deck-Account, X-Deck-Client, X-Deck-Client-Id, X-Deck-Sid, X-Deck-Stream-Kind, Authorization');
     res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges');
     if (req.method === 'OPTIONS') {
       res.writeHead(204);
@@ -423,7 +571,31 @@ function createLanMedia(opts) {
 
     if (u.pathname === '/lan/ping') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ ok: true, deviceName: liveDeviceName, peerId, arch: process.arch, fileCount: catalogById.size, version: 1 }));
+      res.end(JSON.stringify({ ok: true, deviceName: liveDeviceName, peerId, arch: process.arch, fileCount: catalogById.size, activeStreams: getOutboundStreamsSummary(), version: 1 }));
+      return;
+    }
+
+    if (u.pathname === '/lan/status') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: true, deviceName: liveDeviceName, peerId, arch: process.arch, fileCount: catalogById.size, activeStreams: getOutboundStreamsSummary(), ts: Date.now() }));
+      return;
+    }
+
+    if (u.pathname === '/lan/stream-bye') {
+      const sid = String(u.searchParams.get('sid') || '').trim().slice(0, 64);
+      if (sid && outboundStreams.has(sid)) {
+        const s = outboundStreams.get(sid);
+        for (const rec of Array.from(s.activeSockets)) {
+          try { if (rec.stream) rec.stream.destroy(); } catch (_) {}
+          try { if (rec.res && !rec.res.destroyed) rec.res.destroy(); } catch (_) {}
+        }
+        s.activeSockets.clear();
+        outboundStreams.delete(sid);
+        pruneOutboundStreams();
+        emitActivity(true);
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: true }));
       return;
     }
 
@@ -447,7 +619,7 @@ function createLanMedia(opts) {
         });
       }
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ ok: true, deviceName: liveDeviceName, peerId, arch: process.arch, items }));
+      res.end(JSON.stringify({ ok: true, deviceName: liveDeviceName, peerId, arch: process.arch, activeStreams: getOutboundStreamsSummary(), items }));
       return;
     }
 
@@ -457,6 +629,14 @@ function createLanMedia(opts) {
       if (!entry) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: false, error: 'File not registered' }));
+        return;
+      }
+      const client = resolveClientIdentity(req, u);
+      const fallbackKey = (client.clientPeerId || client.clientIp || 'client') + ':' + entry.id;
+      const sessionKey = client.sid || (fallbackKey + ':' + client.kind);
+      if (isStreamRevoked(sessionKey, client.sid ? '' : fallbackKey)) {
+        res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ok: false, revoked: true, error: 'Stream stopped by host device.' }));
         return;
       }
       let st;
@@ -470,6 +650,64 @@ function createLanMedia(opts) {
       const mime = MIME_BY_EXT[entry.ext] || 'application/octet-stream';
       const ifRange = String(req.headers['if-range'] || '').trim();
       const rangeHeader = (!ifRange || ifRange === etag) ? req.headers.range : '';
+
+      const trackAndPipe = (stream) => {
+        const now = Date.now();
+        let sess = outboundStreams.get(sessionKey);
+        const isNew = !sess;
+        if (!sess) {
+          sess = {
+            id: sessionKey,
+            hasSid: !!client.sid,
+            fileId: entry.id,
+            title: entry.title || entry.fileName,
+            show: entry.show || '',
+            epTag: entry.epTag || '',
+            fileName: entry.fileName,
+            kind: client.kind,
+            clientPeerId: client.clientPeerId,
+            clientName: client.clientName,
+            clientIp: client.clientIp,
+            startedAt: now,
+            lastActivityAt: now,
+            bytesSent: 0,
+            activeSockets: new Set()
+          };
+          outboundStreams.set(sessionKey, sess);
+        } else {
+          sess.lastActivityAt = now;
+          if (client.clientName && client.clientName !== client.clientIp) sess.clientName = client.clientName;
+          if (client.clientPeerId) sess.clientPeerId = client.clientPeerId;
+          if (client.clientIp) sess.clientIp = client.clientIp;
+        }
+        const sockRec = { req, res, stream };
+        sess.activeSockets.add(sockRec);
+        ensureActivitySweep();
+        if (isNew) emitActivity(true);
+
+        let cleaned = false;
+        const cleanup = () => {
+          if (cleaned) return;
+          cleaned = true;
+          sess.activeSockets.delete(sockRec);
+          sess.lastActivityAt = Date.now();
+          if (sess.kind === 'download' && sess.activeSockets.size === 0) {
+            outboundStreams.delete(sessionKey);
+            emitActivity(true);
+          }
+        };
+        stream.on('data', (chunk) => {
+          sess.bytesSent += chunk.length;
+          sess.lastActivityAt = Date.now();
+          emitActivity(false);
+        });
+        req.on('close', () => { cleanup(); try { stream.destroy(); } catch (_) {} });
+        res.on('close', cleanup);
+        res.on('finish', cleanup);
+        stream.on('close', cleanup);
+        stream.on('error', () => { cleanup(); try { res.end(); } catch (_) {} });
+        stream.pipe(res);
+      };
 
       if (rangeHeader) {
         const range = parseRangeHeader(rangeHeader, fileSize);
@@ -488,10 +726,7 @@ function createLanMedia(opts) {
           'Cache-Control': 'no-store'
         });
         if (req.method === 'HEAD') { res.end(); return; }
-        const stream = fs.createReadStream(entry.path, { start: range.start, end: range.end });
-        req.on('close', () => { try { stream.destroy(); } catch (_) {} });
-        stream.on('error', () => { try { res.end(); } catch (_) {} });
-        stream.pipe(res);
+        trackAndPipe(fs.createReadStream(entry.path, { start: range.start, end: range.end }));
         return;
       }
 
@@ -503,10 +738,7 @@ function createLanMedia(opts) {
         'Cache-Control': 'no-store'
       });
       if (req.method === 'HEAD') { res.end(); return; }
-      const stream = fs.createReadStream(entry.path);
-      req.on('close', () => { try { stream.destroy(); } catch (_) {} });
-      stream.on('error', () => { try { res.end(); } catch (_) {} });
-      stream.pipe(res);
+      trackAndPipe(fs.createReadStream(entry.path));
       return;
     }
 
@@ -664,6 +896,8 @@ function createLanMedia(opts) {
 
   function stop() {
     for (const [tid] of activeTransfers) cancelDownload(tid);
+    stopOutboundStream('all');
+    if (activitySweepTimer) { clearInterval(activitySweepTimer); activitySweepTimer = null; }
     if (udpTimer) { clearInterval(udpTimer); udpTimer = null; }
     if (udpSock) { try { udpSock.close(); } catch (_) {} udpSock = null; }
     if (server) { try { server.close(); } catch (_) {} server = null; }
@@ -682,6 +916,7 @@ function createLanMedia(opts) {
       port: actualPort,
       token,
       fileCount: catalogById.size,
+      activeStreams: getOutboundStreamsSummary(),
       accountSignedIn: acct.signedIn,
       accountEmail: acct.email,
       accountTag: acct.accountTag,
@@ -772,6 +1007,7 @@ function createLanMedia(opts) {
         accountTag: selfAcct.accountTag || peer.accountTag || '',
         latencyMs: winner.latencyMs,
         fileCount: Array.isArray(cat && cat.items) ? cat.items.length : 0,
+        activeStreams: Array.isArray(cat && cat.activeStreams) ? cat.activeStreams : (Array.isArray(winner.ping && winner.ping.activeStreams) ? winner.ping.activeStreams : []),
         items: Array.isArray(cat && cat.items) ? cat.items : []
       };
     } catch (e) {
@@ -862,7 +1098,13 @@ function createLanMedia(opts) {
         return reject(new Error('Refused non-LAN peer transfer URL.'));
       }
 
-      const headers = { 'X-Deck-Token': tokenStr };
+      const headers = {
+        'X-Deck-Token': tokenStr,
+        'X-Deck-Client': liveDeviceName,
+        'X-Deck-Client-Id': peerId,
+        'X-Deck-Sid': transferId,
+        'X-Deck-Stream-Kind': 'download'
+      };
       const acctTag = o.accountTag || getAccountInfo().accountTag;
       if (acctTag) headers['X-Deck-Account'] = acctTag;
       if (existingBytes > 0) {
@@ -1115,6 +1357,8 @@ function createLanMedia(opts) {
     probePeers,
     downloadFromPeer,
     cancelDownload,
+    getOutboundStreamsSummary,
+    stopOutboundStream,
     broadcastBeacon
   };
 }
@@ -1161,6 +1405,12 @@ function register(ipcMain, electron, deps) {
       try {
         const w = getWin();
         if (w && !w.isDestroyed()) w.webContents.send('lan-download-progress', ev);
+      } catch (_) {}
+    },
+    onActivity: (ev) => {
+      try {
+        const w = getWin();
+        if (w && !w.isDestroyed()) w.webContents.send('lan-activity-changed', ev);
       } catch (_) {}
     }
   });
@@ -1214,6 +1464,21 @@ function register(ipcMain, electron, deps) {
     return await lan.downloadFromPeer(p);
   });
   ipcMain.handle('lan-download-cancel', async (_e, transferId) => lan.cancelDownload(transferId));
+  ipcMain.handle('lan-activity', async () => {
+    try {
+      await lan.start();
+      return { ok: true, self: lan.getSelfInfo(), activeStreams: lan.getOutboundStreamsSummary() };
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e), activeStreams: [] };
+    }
+  });
+  ipcMain.handle('lan-stop-stream', async (_e, sessionId) => {
+    try {
+      return lan.stopOutboundStream(sessionId);
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  });
   ipcMain.handle('lan-pick-transfers-dir', async () => {
     const w = getWin();
     const cur = getTransfersDir();

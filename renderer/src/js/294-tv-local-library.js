@@ -471,12 +471,70 @@
     const lanState = {
       selfInfo: null,
       peers: [],
+      hostStreams: [],
       probing: false,
       lastProbedAt: 0,
       transfersDir: ''
     };
     let activeModalRender = null;
+    let activeLanBarRender = null;
     let activeModalRoot = null;
+
+    function tvFmtDurationShort(ms) {
+      const sec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+      if (sec < 60) return sec + 's';
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      if (m < 60) return m + 'm ' + (s < 10 ? '0' : '') + s + 's';
+      const h = Math.floor(m / 60);
+      return h + 'h ' + (m % 60) + 'm';
+    }
+
+    async function tvRefreshLanActivity() {
+      try {
+        if (window.deck && typeof window.deck.lanActivity === 'function') {
+          const r = await window.deck.lanActivity();
+          if (r && r.ok) {
+            if (r.self) lanState.selfInfo = Object.assign({}, lanState.selfInfo || {}, r.self);
+            lanState.hostStreams = Array.isArray(r.activeStreams) ? r.activeStreams : [];
+          }
+        }
+      } catch (_) {}
+      const onlinePeers = (lanState.peers || []).filter(p => p && p.online && p.ip && p.port && p.token);
+      if (onlinePeers.length) {
+        const acctFallback = (lanState.selfInfo && lanState.selfInfo.accountTag) || '';
+        await Promise.all(onlinePeers.map(async (p) => {
+          try {
+            const acct = p.accountTag || acctFallback;
+            const statusUrl = 'http://' + p.ip + ':' + p.port + '/lan/status?token=' + encodeURIComponent(p.token) + (acct ? ('&acct=' + encodeURIComponent(acct)) : '');
+            const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+            const t = ctrl ? setTimeout(() => ctrl.abort(), 2000) : 0;
+            try {
+              const resp = await fetch(statusUrl, { mode: 'cors', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+              if (resp && resp.ok) {
+                const data = await resp.json();
+                if (data && data.ok && Array.isArray(data.activeStreams)) {
+                  p.activeStreams = data.activeStreams;
+                }
+              }
+            } finally {
+              if (t) clearTimeout(t);
+            }
+          } catch (_) {}
+        }));
+      }
+      if (typeof activeLanBarRender === 'function') activeLanBarRender();
+      return { hostStreams: lanState.hostStreams, peers: lanState.peers };
+    }
+
+    if (window.deck && typeof window.deck.onLanActivity === 'function') {
+      window.deck.onLanActivity((ev) => {
+        if (ev && Array.isArray(ev.activeStreams)) {
+          lanState.hostStreams = ev.activeStreams;
+          if (typeof activeLanBarRender === 'function') activeLanBarRender();
+        }
+      });
+    }
 
     function tvFmtBytes(n) {
       const v = Number(n) || 0;
@@ -848,6 +906,9 @@
         ? (show + ' · ' + epTag + (epTitle ? ' · ' + epTitle : ''))
         : (baseClean || combined);
 
+      const parentDir = pathParts.length >= 2 ? pathParts.slice(0, -1).join('/').toLowerCase() : '';
+      const grandDir = pathParts.length >= 3 ? pathParts.slice(0, -2).join('/').toLowerCase() : '';
+
       return {
         isLocal,
         isEpisode: !!(show && season != null),
@@ -859,8 +920,180 @@
         quality,
         epTag,
         cleanTitle,
-        fileName: fileBase || ''
+        fileName: fileBase || '',
+        parentFolder: parentFolder || '',
+        parentDir,
+        grandDir
       };
+    }
+
+    const TV_GENERIC_DIRS = new Set([
+      'downloads', 'download', 'videos', 'video', 'movies', 'movie', 'tv', 'tv shows', 'tvshows',
+      'shows', 'series', 'desktop', 'documents', 'deck transfers', 'transfers', 'media',
+      'torrents', 'torrent', 'incoming', 'complete', 'completed', 'temp', 'tmp', 'new folder', 'files'
+    ]);
+
+    function tvNormShowKey(name) {
+      return String(name || '')
+        .toLowerCase()
+        .replace(/&/g, ' and ')
+        .replace(/['’`]/g, '')
+        .replace(/\((?:19|20)\d{2}\)/g, ' ')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .replace(/\b(?:19|20)\d{2}\b\s*$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function tvShowDirOf(item) {
+      if (!item || !item.parentDir) return '';
+      const pf = String(item.parentFolder || '').trim();
+      const isSeasonSub = /^(?:season\s*\d{1,2}|s\d{1,2}|series\s*\d{1,2}|specials|extras)$/i.test(pf);
+      const dir = isSeasonSub ? (item.grandDir || '') : item.parentDir;
+      if (!dir) return '';
+      const segs = dir.split('/').filter(Boolean);
+      if (segs.length < 2) return '';
+      const leaf = segs[segs.length - 1].toLowerCase().trim();
+      if (!leaf || TV_GENERIC_DIRS.has(leaf)) return '';
+      return dir;
+    }
+
+    function tvWordPrefixMatch(a, b) {
+      if (!a || !b || a === b) return a === b;
+      const shorter = a.length < b.length ? a : b;
+      const longer = a.length < b.length ? b : a;
+      if (shorter.length < 4) return false;
+      return longer.startsWith(shorter + ' ');
+    }
+
+    function tvLookupMetaEntry(showName, cache) {
+      if (!cache || !showName) return null;
+      const rawKey = String(showName || '').trim().toLowerCase();
+      if (cache[rawKey] && cache[rawKey].data) return cache[rawKey].data;
+      const norm = tvNormShowKey(showName);
+      if (!norm) return null;
+      if (cache[norm] && cache[norm].data) return cache[norm].data;
+      for (const [k, v] of Object.entries(cache)) {
+        if (v && v.data && tvNormShowKey(k) === norm) return v.data;
+      }
+      return null;
+    }
+
+    function tvShowMeta(sh, cache) {
+      if (!sh || !cache) return null;
+      if (cache[sh.key] && cache[sh.key].data) return cache[sh.key].data;
+      if (Array.isArray(sh.aliasKeys)) {
+        for (const ak of sh.aliasKeys) {
+          if (cache[ak] && cache[ak].data) return cache[ak].data;
+        }
+      }
+      return tvLookupMetaEntry(sh.name, cache);
+    }
+
+    function tvConsolidateShowGroups(rawGroups, metaCache) {
+      const groups = (rawGroups || []).map((g) => {
+        const meta = tvLookupMetaEntry(g.name, metaCache);
+        const normName = tvNormShowKey(g.name);
+        const metaId = meta && meta.id != null ? String(meta.id) : '';
+        const metaNorm = meta && meta.name ? tvNormShowKey(meta.name) : '';
+        const showDirs = new Set();
+        const epKeys = new Set();
+        for (const ep of (g.episodes || [])) {
+          const sd = tvShowDirOf(ep);
+          if (sd) showDirs.add(sd);
+          if (ep.season != null && ep.episode != null) epKeys.add(ep.season + ':' + ep.episode);
+        }
+        return {
+          ...g,
+          aliasKeys: new Set([g.key]),
+          normName,
+          meta,
+          metaId,
+          metaNorm,
+          showDirs,
+          epKeys
+        };
+      });
+
+      const hasConflictingMeta = (a, b) => {
+        if (a.metaId && b.metaId) return a.metaId !== b.metaId;
+        if (a.metaNorm && b.metaNorm) return a.metaNorm !== b.metaNorm;
+        return false;
+      };
+
+      const sharesShowDir = (a, b) => {
+        for (const d of a.showDirs) if (b.showDirs.has(d)) return true;
+        return false;
+      };
+
+      const hasOverlappingEpisodes = (a, b) => {
+        if (!a.epKeys.size || !b.epKeys.size) return false;
+        for (const ek of a.epKeys) if (b.epKeys.has(ek)) return true;
+        return false;
+      };
+
+      const shouldMerge = (a, b) => {
+        if (hasConflictingMeta(a, b)) return false;
+        if (a.normName && b.normName && a.normName === b.normName) return true;
+        if (a.metaId && b.metaId && a.metaId === b.metaId) return true;
+        if (a.metaNorm && b.metaNorm && a.metaNorm === b.metaNorm) return true;
+        if (sharesShowDir(a, b)) {
+          if (tvWordPrefixMatch(a.normName, b.normName)) return true;
+          if (!hasOverlappingEpisodes(a, b)) return true;
+        }
+        return false;
+      };
+
+      const mergeInto = (dst, src) => {
+        for (const ak of src.aliasKeys) dst.aliasKeys.add(ak);
+        for (const d of src.showDirs) dst.showDirs.add(d);
+        for (const ek of src.epKeys) dst.epKeys.add(ek);
+        if (!dst.year && src.year) dst.year = src.year;
+        if (!dst.meta && src.meta) {
+          dst.meta = src.meta;
+          dst.metaId = src.metaId;
+          dst.metaNorm = src.metaNorm;
+        }
+        if (dst.meta && dst.meta.name) {
+          dst.name = dst.meta.name;
+          dst.key = dst.meta.name.toLowerCase();
+          dst.normName = tvNormShowKey(dst.name);
+        } else if (src.name && dst.name && src.name.length < dst.name.length) {
+          dst.name = src.name;
+          dst.key = src.key;
+          dst.normName = src.normName;
+        }
+        for (const ep of src.episodes) {
+          dst.episodes.push(ep);
+          const sNum = ep.season != null ? ep.season : 1;
+          if (!dst.seasons.has(sNum)) dst.seasons.set(sNum, []);
+          dst.seasons.get(sNum).push(ep);
+        }
+      };
+
+      const merged = [];
+      for (const g of groups) {
+        const hit = merged.find(m => shouldMerge(m, g));
+        if (hit) mergeInto(hit, g);
+        else {
+          if (g.meta && g.meta.name) {
+            g.aliasKeys.add(g.key);
+            g.name = g.meta.name;
+            g.key = g.meta.name.toLowerCase();
+            g.aliasKeys.add(g.key);
+          }
+          merged.push(g);
+        }
+      }
+
+      return merged.map((g) => ({
+        key: g.key,
+        aliasKeys: Array.from(g.aliasKeys),
+        name: g.name,
+        year: g.year,
+        seasons: g.seasons,
+        episodes: g.episodes
+      }));
     }
 
     function tvCacheRead() {
@@ -908,6 +1141,7 @@
             ? rawSummary
             : (rawSummary.slice(0, 320).replace(/\s+\S*$/, '').replace(/[,;:\s]+$/, '') + '…');
           const data = {
+            id: d.id != null ? d.id : null,
             name: d.name,
             premiered: d.premiered ? d.premiered.slice(0, 4) : '',
             rating: d.rating && d.rating.average ? d.rating.average : null,
@@ -1061,7 +1295,10 @@
         const peerMap = tvLanPeersRead();
         const remotePeers = Object.values(peerMap).filter(p => p && !p.deleted && p.peerId && p.peerId !== selfId);
         const res = await window.deck.lanProbePeers(remotePeers);
-        if (res && res.self) lanState.selfInfo = Object.assign({}, lanState.selfInfo || {}, res.self);
+        if (res && res.self) {
+          lanState.selfInfo = Object.assign({}, lanState.selfInfo || {}, res.self);
+          if (Array.isArray(res.self.activeStreams)) lanState.hostStreams = res.self.activeStreams;
+        }
         if (res && res.transfersDir) lanState.transfersDir = res.transfersDir;
         lanState.authRequired = !!(res && res.authRequired);
         lanState.peers = (res && Array.isArray(res.peers)) ? res.peers : [];
@@ -1075,11 +1312,59 @@
       }
     }
 
-    function tvBuildStreamUrl(peer, remoteItem) {
+    function tvBuildStreamUrl(peer, remoteItem, sid) {
       const safeName = encodeURIComponent(remoteItem.fileName || 'video.mp4');
       const acct = peer.accountTag || (lanState.selfInfo && lanState.selfInfo.accountTag) || '';
-      return 'http://' + peer.ip + ':' + peer.port + '/lan/stream/' + encodeURIComponent(remoteItem.id) + '/' + safeName +
-        '?token=' + encodeURIComponent(peer.token) + (acct ? ('&acct=' + encodeURIComponent(acct)) : '');
+      const selfName = currentDeviceName || (lanState.selfInfo && lanState.selfInfo.deviceName) || '';
+      const selfPid = (lanState.selfInfo && lanState.selfInfo.peerId) || '';
+      let q = '?token=' + encodeURIComponent(peer.token);
+      if (acct) q += '&acct=' + encodeURIComponent(acct);
+      if (selfName) q += '&client=' + encodeURIComponent(selfName);
+      if (selfPid) q += '&clientId=' + encodeURIComponent(selfPid);
+      if (sid) q += '&sid=' + encodeURIComponent(sid);
+      q += '&kind=stream';
+      return 'http://' + peer.ip + ':' + peer.port + '/lan/stream/' + encodeURIComponent(remoteItem.id) + '/' + safeName + q;
+    }
+
+    function tvSendStreamBye(origin) {
+      if (!origin || !origin.byeUrl || origin._byeSent) return;
+      origin._byeSent = true;
+      try { fetch(origin.byeUrl, { mode: 'cors', cache: 'no-store' }).catch(() => {}); } catch (_) {}
+    }
+
+    function tvWatchClientStreamSlot(slotIdx, streamUrl, origin) {
+      let sawVideo = false;
+      let revokedNotified = false;
+      let tries = 0;
+      const onErr = async () => {
+        if (revokedNotified) return;
+        try {
+          const r = await fetch(streamUrl, { method: 'HEAD', mode: 'cors', cache: 'no-store' });
+          if (r && r.status === 403) {
+            revokedNotified = true;
+            const hostName = tvDeviceDisplayName(origin.peer.deviceName, origin.peer.peerId, origin.peer.arch);
+            const msg = 'Stream stopped by host (' + hostName + ').';
+            if (typeof deckToast === 'function') deckToast(msg, 'warn');
+            else if (typeof errorLine !== 'undefined' && errorLine) errorLine.textContent = msg;
+          }
+        } catch (_) {}
+      };
+      const iv = setInterval(() => {
+        tries++;
+        const s = (typeof slots !== 'undefined' && slots[slotIdx]) ? slots[slotIdx] : null;
+        if (!s || s.url !== streamUrl) {
+          clearInterval(iv);
+          if (sawVideo || tries > 5) tvSendStreamBye(origin);
+          return;
+        }
+        if (!sawVideo) {
+          const v = (typeof screens !== 'undefined' && screens[slotIdx]) ? screens[slotIdx].querySelector('video') : null;
+          if (v) {
+            sawVideo = true;
+            v.addEventListener('error', onErr, { once: true });
+          }
+        }
+      }, 1500);
     }
 
     function tvBuildLanThumbUrl(peer, remoteItem) {
@@ -1172,7 +1457,11 @@
 
     function tvStartLanStream(item, match, closeCb, targetSlot) {
       if (!match || !match.peer || !match.item) return false;
-      const streamUrl = tvBuildStreamUrl(match.peer, match.item);
+      const sid = 'st-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+      const streamUrl = tvBuildStreamUrl(match.peer, match.item, sid);
+      const acct = match.peer.accountTag || (lanState.selfInfo && lanState.selfInfo.accountTag) || '';
+      const byeUrl = 'http://' + match.peer.ip + ':' + match.peer.port + '/lan/stream-bye?sid=' + encodeURIComponent(sid) +
+        '&token=' + encodeURIComponent(match.peer.token) + (acct ? ('&acct=' + encodeURIComponent(acct)) : '');
       const slotIdx = typeof targetSlot === 'number' ? targetSlot : activeSlot;
       const cleanTitle = (item && item.cleanTitle) || match.item.title || match.item.fileName || 'LAN Stream';
       const showName = (item && item.show) || match.item.show || '';
@@ -1182,7 +1471,9 @@
       const originUrl = (item && item.url) || match.item.url || '';
       const initialThumb = tvLookupCachedThumb(showName, epTag, originUrl) || tvBuildLanThumbUrl(match.peer, match.item);
 
-      lanStreamOriginMap.set(streamUrl, {
+      const originObj = {
+        sid,
+        byeUrl,
         originUrl,
         peer: match.peer,
         remoteItem: match.item,
@@ -1192,7 +1483,8 @@
         episode,
         epTag,
         thumb: initialThumb
-      });
+      };
+      lanStreamOriginMap.set(streamUrl, originObj);
       if (initialThumb) lanStreamThumbMap.set(streamUrl, initialThumb);
       try {
         if (typeof dmSetMeta === 'function') dmSetMeta(streamUrl, initialThumb ? { title: cleanTitle, art: initialThumb } : { title: cleanTitle });
@@ -1208,6 +1500,7 @@
         }).catch(() => {});
       }
       loadUrl(streamUrl, slotIdx);
+      tvWatchClientStreamSlot(slotIdx, streamUrl, originObj);
       if (item && item.pos > 10 && !item.watched) {
         tvApplyResumeOnStream(slotIdx, streamUrl, item.pos);
       }
@@ -1504,7 +1797,8 @@
         }
       }
 
-      const shows = Array.from(showsMap.values()).map((sh) => {
+      const consolidatedShows = tvConsolidateShowGroups(Array.from(showsMap.values()), tvCacheRead());
+      const shows = consolidatedShows.map((sh) => {
         sh.episodes.sort((a, b) => ((a.season || 0) - (b.season || 0)) || ((a.episode || 0) - (b.episode || 0)) || a.cleanTitle.localeCompare(b.cleanTitle));
         sh.seasons.forEach((arr) => arr.sort((a, b) => ((a.episode || 0) - (b.episode || 0)) || a.cleanTitle.localeCompare(b.cleanTitle)));
         const watchedCount = sh.episodes.filter(e => e.watched).length;
@@ -1567,9 +1861,11 @@
         '</div>';
       document.body.appendChild(bd);
 
+      let activityPollT = 0;
       const close = () => {
         tvCloseCtxMenu();
-        if (activeModalRoot === bd) { activeModalRoot = null; activeModalRender = null; }
+        if (activityPollT) { clearInterval(activityPollT); activityPollT = 0; }
+        if (activeModalRoot === bd) { activeModalRoot = null; activeModalRender = null; activeLanBarRender = null; }
         bd.remove();
       };
       bd.addEventListener('click', (e) => { if (e.target === bd) close(); });
@@ -1648,12 +1944,23 @@
         const self = lanState.selfInfo;
         const signedOut = !!(lanState.authRequired || (self && self.requireSyncAccount && !self.accountSignedIn));
         const peers = lanState.peers || [];
+        const hostStreams = Array.isArray(lanState.hostStreams) ? lanState.hostStreams : [];
         lanBar.hidden = false;
 
         const rawSelfName = currentDeviceName || (self && self.deviceName) || 'This PC';
         const hasSameNamePeer = peers.some(p => p && String(p.deviceName || '').toLowerCase() === rawSelfName.toLowerCase());
         const selfArchTag = self && self.arch ? (String(self.arch).toLowerCase() === 'arm64' ? 'ARM64' : String(self.arch)) : '';
         const selfName = (hasSameNamePeer && selfArchTag) ? (rawSelfName + ' (' + selfArchTag + ')') : rawSelfName;
+        const onlinePeers = peers.filter(p => p && p.online);
+        const activeCount = 1 + onlinePeers.length;
+        const activeSummaryHtml = !signedOut
+          ? '<span class="tv-peer-pill active-count" title="Currently active devices on your LAN (' + activeCount + ' online)">' +
+              '<i class="tv-peer-dot"></i><b>' + activeCount + ' active</b>' +
+            '</span>'
+          : '';
+        const selfHostingTag = hostStreams.length
+          ? '<span class="tv-hosting-tag" title="This PC is actively hosting ' + hostStreams.length + ' stream' + (hostStreams.length === 1 ? '' : 's') + '">Hosting ' + hostStreams.length + '</span>'
+          : '';
         const isEditingSelf = editingDeviceTarget && editingDeviceTarget.kind === 'self';
         const selfChipHtml = isEditingSelf
           ? '<form class="tv-rename-form" id="tvRenameForm">' +
@@ -1661,8 +1968,8 @@
               '<button type="submit" class="tv-lan-btn primary" data-keep-action-label="">Save</button>' +
               '<button type="button" class="tv-lan-btn" id="tvRenameCancel" data-keep-action-label="">Cancel</button>' +
             '</form>'
-          : '<span class="tv-peer-pill self" title="This PC\'s name shown to your other devices (click ✎ to rename)">' +
-              '<small>This PC:</small><b>' + escHtml(selfName) + '</b>' +
+          : '<span class="tv-peer-pill self' + (hostStreams.length ? ' is-hosting' : '') + '" title="This PC\'s name shown to your other devices (click ✎ to rename)">' +
+              '<i class="tv-peer-dot"></i><small>This PC:</small><b>' + escHtml(selfName) + '</b>' + selfHostingTag +
               '<button type="button" class="tv-rename-btn" id="tvRenameSelfBtn" title="Rename this device" aria-label="Rename this device" data-no-action-icon="">✎</button>' +
             '</span>';
 
@@ -1694,10 +2001,14 @@
               ? '<button type="button" class="tv-remove-peer-btn" data-remove-peer="' + escHtml(p.peerId || '') + '" title="Remove ' + escHtml(dispName) + ' from synced devices" aria-label="Remove ' + escHtml(dispName) + '" data-no-action-icon="">×</button>'
               : '';
             if (p.online) {
-              return '<span class="tv-peer-pill online" title="Connected via your Cloud Sync account (' + escHtml(p.ip || '') + ' · ' + (p.latencyMs || 1) + ' ms)">' +
+              const pStreams = Array.isArray(p.activeStreams) ? p.activeStreams : [];
+              const pHostTag = pStreams.length
+                ? '<span class="tv-hosting-tag" title="Hosting ' + pStreams.length + ' active stream' + (pStreams.length === 1 ? '' : 's') + '">Hosting ' + pStreams.length + '</span>'
+                : '';
+              return '<span class="tv-peer-pill online' + (pStreams.length ? ' is-hosting' : '') + '" title="Active on LAN (' + escHtml(p.ip || '') + ' · ' + (p.latencyMs || 1) + ' ms)">' +
                 '<i class="tv-peer-dot"></i><b>' + escHtml(dispName) + '</b>' +
                 '<small>' + (p.fileCount || (p.items ? p.items.length : 0)) + ' files · ' + (p.latencyMs || 1) + ' ms</small>' +
-                renameBtn +
+                pHostTag + renameBtn +
               '</span>';
             }
             if (p.unpaired) {
@@ -1713,23 +2024,126 @@
               renameBtn + removeBtn +
             '</span>';
           }).join('');
-          middleHtml = acctChip + (chipsHtml || (lanState.probing ? '<span class="tv-peer-pill checking">Checking your other devices…</span>' : '<span class="tv-peer-pill offline"><small>No other devices synced yet</small></span>'));
+          middleHtml = activeSummaryHtml + acctChip + (chipsHtml || (lanState.probing ? '<span class="tv-peer-pill checking">Checking your other devices…</span>' : '<span class="tv-peer-pill offline"><small>No other devices synced yet</small></span>'));
         }
+
+        // Collect all live streaming / hosting activity across This PC (host) and online peers
+        const allStreams = [];
+        const seenStreamIds = new Set();
+        const pushStream = (st, isLocalHost, peerObj) => {
+          if (!st || !st.id || seenStreamIds.has(st.id)) return;
+          seenStreamIds.add(st.id);
+          const hostName = isLocalHost
+            ? selfName
+            : tvDeviceDisplayName((peerObj && peerObj.deviceName) || st.hostDeviceName || 'Host PC', (peerObj && peerObj.peerId) || st.hostPeerId, peerObj && peerObj.arch);
+          const clientPeerMatch = st.clientPeerId ? peers.find(x => x && x.peerId === st.clientPeerId) : null;
+          const clientIsSelf = !!(self && self.peerId && st.clientPeerId && self.peerId === st.clientPeerId);
+          const clientName = clientIsSelf
+            ? (selfName + ' (this PC)')
+            : tvDeviceDisplayName(st.clientName || (clientPeerMatch && clientPeerMatch.deviceName) || st.clientIp || 'Other device', st.clientPeerId, clientPeerMatch && clientPeerMatch.arch);
+          const mediaLabel = st.show && st.epTag ? (st.show + ' · ' + st.epTag) : (st.title || st.fileName || 'Local video');
+          allStreams.push({
+            id: st.id,
+            isLocalHost,
+            hostName,
+            clientName,
+            mediaLabel,
+            kind: st.kind === 'download' ? 'Transfer' : 'Streaming',
+            bytesSent: Number(st.bytesSent) || 0,
+            elapsedMs: st.startedAt ? Math.max(0, Date.now() - st.startedAt) : 0
+          });
+        };
+        hostStreams.forEach(st => pushStream(st, true, null));
+        onlinePeers.forEach(p => {
+          if (Array.isArray(p.activeStreams)) p.activeStreams.forEach(st => pushStream(st, false, p));
+        });
+
+        const localHostCount = allStreams.filter(s => s.isLocalHost).length;
+        const activityHtml = allStreams.length
+          ? '<div class="tv-lan-activity" id="tvLanActivity">' +
+              '<div class="tv-lan-act-head">' +
+                '<span class="tv-lan-act-title"><i class="tv-stream-dot"></i>Active host streams (' + allStreams.length + ')</span>' +
+                (localHostCount > 1 ? '<button type="button" class="tv-stream-stop-btn" id="tvLanStopAllBtn" data-no-action-icon="" data-keep-action-label="">Stop all (' + localHostCount + ')</button>' : '') +
+              '</div>' +
+              '<div class="tv-lan-act-list">' +
+                allStreams.map((st) => {
+                  const metaParts = [st.kind];
+                  if (st.elapsedMs >= 1000) metaParts.push(tvFmtDurationShort(st.elapsedMs));
+                  if (st.bytesSent > 0) metaParts.push(tvFmtBytes(st.bytesSent) + ' sent');
+                  const ctrlHtml = st.isLocalHost
+                    ? '<button type="button" class="tv-stream-stop-btn" data-stop-stream="' + escHtml(st.id) + '" title="Turn off this stream sent to ' + escHtml(st.clientName) + '" data-no-action-icon="" data-keep-action-label="">Stop stream</button>'
+                    : '<span class="tv-stream-readonly" title="Hosted by ' + escHtml(st.hostName) + ' — only the host computer can stop this stream">Hosted by ' + escHtml(st.hostName) + '</span>';
+                  return '<div class="tv-stream-row' + (st.isLocalHost ? ' is-host' : '') + '">' +
+                    '<div class="tv-stream-info">' +
+                      '<span class="tv-stream-route"><b>' + escHtml(st.hostName) + '</b><span class="tv-stream-arrow">→</span><b>' + escHtml(st.clientName) + '</b></span>' +
+                      '<span class="tv-stream-media" title="' + escHtml(st.mediaLabel) + '">' + escHtml(st.mediaLabel) + '</span>' +
+                      '<span class="tv-stream-meta">' + escHtml(metaParts.join(' · ')) + '</span>' +
+                    '</div>' +
+                    ctrlHtml +
+                  '</div>';
+                }).join('') +
+              '</div>' +
+            '</div>'
+          : '';
 
         // Do not clobber an active inline device rename input during background peer/poster refreshes.
         const activeRenameInp = lanBar.querySelector('#tvRenameInput');
         if (editingDeviceTarget && activeRenameInp && document.activeElement === activeRenameInp) return;
         const folderTip = lanState.transfersDir ? ('Saved files folder: ' + lanState.transfersDir) : 'Open downloaded files folder';
         lanBar.innerHTML =
-          '<div class="tv-lan-peers">' +
-            selfChipHtml +
-            middleHtml +
+          '<div class="tv-lan-top">' +
+            '<div class="tv-lan-peers">' +
+              selfChipHtml +
+              middleHtml +
+            '</div>' +
+            '<div class="tv-lan-utils">' +
+              (!signedOut ? '<button type="button" class="tv-lan-btn" id="tvLanRefreshBtn" data-no-action-icon="" data-keep-action-label=""' + (lanState.probing ? ' disabled' : '') + '>' + (lanState.probing ? 'Checking…' : '↻ Refresh') + '</button>' : '') +
+              '<button type="button" class="tv-lan-btn" id="tvLanOpenDirBtn" data-no-action-icon="" title="' + escHtml(folderTip) + '" data-keep-action-label="">Downloads folder</button>' +
+              '<button type="button" class="tv-lan-btn" id="tvLanPickDirBtn" data-no-action-icon="" title="Choose where saved episodes &amp; videos are stored" data-keep-action-label="">Change…</button>' +
+            '</div>' +
           '</div>' +
-          '<div class="tv-lan-utils">' +
-            (!signedOut ? '<button type="button" class="tv-lan-btn" id="tvLanRefreshBtn" data-no-action-icon="" data-keep-action-label=""' + (lanState.probing ? ' disabled' : '') + '>' + (lanState.probing ? 'Checking…' : '↻ Refresh') + '</button>' : '') +
-            '<button type="button" class="tv-lan-btn" id="tvLanOpenDirBtn" data-no-action-icon="" title="' + escHtml(folderTip) + '" data-keep-action-label="">Downloads folder</button>' +
-            '<button type="button" class="tv-lan-btn" id="tvLanPickDirBtn" data-no-action-icon="" title="Choose where saved episodes &amp; videos are stored" data-keep-action-label="">Change…</button>' +
-          '</div>';
+          activityHtml;
+
+        lanBar.querySelectorAll('[data-stop-stream]').forEach((btn) => {
+          btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const sid = btn.getAttribute('data-stop-stream');
+            if (!sid || !window.deck || typeof window.deck.lanStopStream !== 'function') return;
+            const match = allStreams.find(x => x.id === sid);
+            btn.disabled = true;
+            try {
+              const r = await window.deck.lanStopStream(sid);
+              if (r && r.ok) {
+                lanState.hostStreams = Array.isArray(r.activeStreams) ? r.activeStreams : [];
+                renderLanBar();
+                if (typeof deckToast === 'function') {
+                  deckToast(match ? ('Stopped stream of ' + match.mediaLabel + ' to ' + match.clientName + '.') : 'Stopped active stream.', 'info');
+                }
+              }
+            } catch (_) {
+              btn.disabled = false;
+            }
+          });
+        });
+
+        const stopAllBtn = lanBar.querySelector('#tvLanStopAllBtn');
+        if (stopAllBtn) {
+          stopAllBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            if (!window.deck || typeof window.deck.lanStopStream !== 'function') return;
+            stopAllBtn.disabled = true;
+            try {
+              const r = await window.deck.lanStopStream('all');
+              if (r && r.ok) {
+                lanState.hostStreams = Array.isArray(r.activeStreams) ? r.activeStreams : [];
+                renderLanBar();
+                if (typeof deckToast === 'function') deckToast('Stopped all outbound streams from this PC.', 'info');
+              }
+            } catch (_) {
+              stopAllBtn.disabled = false;
+            }
+          });
+        }
 
         const signInBtn = lanBar.querySelector('#tvLanSignInBtn');
         if (signInBtn) signInBtn.addEventListener('click', () => tvOpenCloudSyncSettings(close));
@@ -2408,9 +2822,10 @@
         }
 
         if (selectedShow) {
-          const sh = lib.shows.find(x => x.key === selectedShow);
+          const sh = lib.shows.find(x => x.key === selectedShow || (Array.isArray(x.aliasKeys) && x.aliasKeys.includes(selectedShow)));
           if (!sh) { selectedShow = ''; render(); return; }
-          const meta = (metaCache[sh.key] && metaCache[sh.key].data) || null;
+          if (sh.key !== selectedShow) selectedShow = sh.key;
+          const meta = tvShowMeta(sh, metaCache);
           const seasonNums = Array.from(sh.seasons.keys()).sort((a, b) => a - b);
           if (selectedSeason == null || !sh.seasons.has(selectedSeason)) selectedSeason = seasonNums[0];
 
@@ -2555,7 +2970,7 @@
         const continueItems = [];
         shows.forEach((sh) => {
           const inp = sh.episodes.find(e => !e.watched && e.pct > 0 && (e.presentHere !== false || !!e.remoteMatch));
-          if (inp) continueItems.push({ item: inp, show: sh, meta: (metaCache[sh.key] && metaCache[sh.key].data) || null });
+          if (inp) continueItems.push({ item: inp, show: sh, meta: tvShowMeta(sh, metaCache) });
         });
         movies.forEach((m) => {
           if (!m.watched && m.pct > 0 && (m.presentHere !== false || !!m.remoteMatch)) continueItems.push({ item: m, show: null, meta: null });
@@ -2601,7 +3016,7 @@
           const grid = document.createElement('div');
           grid.className = 'tv-poster-grid';
           shows.forEach((sh) => {
-            const meta = (metaCache[sh.key] && metaCache[sh.key].data) || null;
+            const meta = tvShowMeta(sh, metaCache);
             const pct = sh.totalCount ? Math.round((sh.watchedCount / sh.totalCount) * 100) : 0;
             const allMissing = sh.checkedCount > 0 && sh.presentCount === 0;
             const partialMissing = sh.checkedCount > 0 && sh.presentCount > 0 && sh.presentCount < sh.totalCount;
@@ -2701,6 +3116,7 @@
       activeModalRoot = bd;
       activeModalRoot._updateBatchBar = tvUpdateBatchBar;
       activeModalRender = () => { if (bd.isConnected) render(); };
+      activeLanBarRender = () => { if (bd.isConnected) renderLanBar(); };
       render();
 
       const initialLib = tvCollectLocalLibrary({ includeRemotePeers: false });
@@ -2711,7 +3127,14 @@
         }
         await tvPublishSelfCatalog(true);
         await tvProbeRemotePeers();
+        if (bd.isConnected) await tvRefreshLanActivity();
       })().catch(() => {});
+
+      activityPollT = setInterval(() => {
+        if (!bd.isConnected) { clearInterval(activityPollT); activityPollT = 0; return; }
+        if (document.hidden) return;
+        tvRefreshLanActivity().catch(() => {});
+      }, 5000);
 
       try { bd.querySelector('.tv-lib-modal').focus({ preventScroll: true }); } catch (_) {}
       return bd;
@@ -2873,6 +3296,7 @@
     try {
       Object.assign(window.__deck25 || (window.__deck25 = {}), {
         tvParseLocal: deckParseLocalMedia,
+        tvConsolidateShows: tvConsolidateShowGroups,
         tvLibraryShows: tvCollectLocalLibrary,
         tvLibraryOpen: tvOpenModal,
         tvNextEpisode: tvFindNextEpisode,
@@ -2882,6 +3306,8 @@
         tvRecordDevice: tvRecordDeviceForUrl,
         tvLanPublish: tvPublishSelfCatalog,
         tvLanProbe: tvProbeRemotePeers,
+        tvLanRefreshActivity: tvRefreshLanActivity,
+        tvLanStopStream: (sid) => (window.deck && typeof window.deck.lanStopStream === 'function' ? window.deck.lanStopStream(sid) : Promise.resolve({ ok: false })),
         tvLanState: () => lanState,
         tvSetLanThumb: tvSetLanStreamThumb,
         tvTipThumb: (u) => (typeof deckTipThumb === 'function' ? deckTipThumb(u) : ''),
