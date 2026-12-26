@@ -9,8 +9,9 @@ import app.deck.player.data.PreferencesStore
 import app.deck.player.data.SupabaseSyncClient
 import app.deck.player.data.SyncStorage
 import app.deck.player.data.TvMazeClient
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -56,7 +57,7 @@ class DeckFeaturesTest {
     }
 
     @Test
-    fun playlistsFavoritesWatchLaterAndSearchWorkEndToEnd() = runTest {
+    fun playlistsFavoritesWatchLaterAndSearchWorkEndToEnd() = runBlocking {
         val tmp = Files.createTempDirectory("deck-repo-").toFile()
         try {
             val mem = MemStorage()
@@ -67,7 +68,8 @@ class DeckFeaturesTest {
                 tvMazeClient = TvMazeClient(File(tmp, "maze.json")),
                 prefsStore = PreferencesStore(File(tmp, "prefs.json")),
                 platformMetaClient = PlatformMetaClient(),
-                cacheRootDir = tmp
+                cacheRootDir = tmp,
+                startBackgroundLoops = false
             )
 
             repo.addOnlineItemToLibrary("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Rick Astley Classic")
@@ -75,7 +77,15 @@ class DeckFeaturesTest {
             repo.toggleWatchLater("https://www.youtube.com/watch?v=vndWIXZtD1A", "Theo Claude Guide")
             repo.createPlaylist("Tech Talks")
             repo.addToPlaylist("Tech Talks", "https://www.youtube.com/watch?v=vndWIXZtD1A", "Theo Claude Guide")
-            delay(250)
+
+            val deadline = System.currentTimeMillis() + 5000L
+            while (System.currentTimeMillis() < deadline) {
+                val cur = repo.uiState.value
+                if (cur.library.size == 1 && cur.favorites.size == 1 && cur.watchLater.size == 1 && cur.playlists.size == 1 && cur.playlists[0].items.size == 1) {
+                    break
+                }
+                withContext(Dispatchers.IO) { Thread.sleep(40L) }
+            }
 
             val st = repo.uiState.value
             assertEquals(1, st.library.size)

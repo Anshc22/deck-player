@@ -1,10 +1,10 @@
 package app.deck.player
 
 import android.graphics.Bitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
+import android.graphics.Canvas
+import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import app.deck.player.data.AppPreferences
 import app.deck.player.data.BandwidthStats
 import app.deck.player.data.BucketMeta
@@ -27,7 +27,6 @@ import app.deck.player.data.PlaylistGroup
 import app.deck.player.data.PreferencesStore
 import app.deck.player.data.SavedMediaItem
 import app.deck.player.data.SupabaseSyncClient
-import app.deck.player.data.SyncMerge
 import app.deck.player.data.SyncStorage
 import app.deck.player.data.SyncStatus
 import app.deck.player.data.TvEpisodeItem
@@ -36,7 +35,6 @@ import app.deck.player.data.TvShowGroup
 import app.deck.player.ui.AccountSyncScreen
 import app.deck.player.ui.DeckRootContent
 import app.deck.player.ui.SavedScreen
-import app.deck.player.ui.TvLibraryScreen
 import app.deck.player.ui.UniversalSearchOverlay
 import app.deck.player.ui.theme.DeckTheme
 import org.junit.Assert.assertTrue
@@ -56,7 +54,7 @@ import java.nio.file.Files
 class ComposeScreenshotTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val outDir: File by lazy {
         File(System.getProperty("screenshotDir") ?: "build/screenshots").apply { mkdirs() }
@@ -81,7 +79,8 @@ class ComposeScreenshotTest {
             tvMazeClient = TvMazeClient(File(tmp, "maze.json")),
             prefsStore = PreferencesStore(File(tmp, "prefs.json")),
             platformMetaClient = PlatformMetaClient(),
-            cacheRootDir = tmp
+            cacheRootDir = tmp,
+            startBackgroundLoops = false
         )
     }
 
@@ -231,12 +230,23 @@ class ComposeScreenshotTest {
 
     private fun saveShot(fileName: String) {
         composeRule.waitForIdle()
-        val bmp = composeRule.onRoot().captureToImage().asAndroidBitmap()
-        val out = File(outDir, fileName)
-        FileOutputStream(out).use { fos ->
-            bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)
+        var outFile: File? = null
+        composeRule.activityRule.scenario.onActivity { activity ->
+            val root = activity.findViewById<View>(android.R.id.content)
+            val w = root.width.coerceAtLeast(824)
+            val h = root.height.coerceAtLeast(1830)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            root.draw(canvas)
+            val out = File(outDir, fileName)
+            FileOutputStream(out).use { fos ->
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)
+            }
+            bmp.recycle()
+            outFile = out
         }
-        assertTrue("Screenshot $fileName must exist and be non-empty", out.exists() && out.length() > 5_000L)
+        val f = outFile
+        assertTrue("Screenshot $fileName must exist and be non-empty", f != null && f.exists() && f.length() > 5_000L)
     }
 
     @Test

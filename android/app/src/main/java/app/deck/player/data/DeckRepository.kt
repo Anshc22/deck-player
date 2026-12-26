@@ -38,7 +38,8 @@ class DeckRepository(
     val tvMazeClient: TvMazeClient,
     val prefsStore: PreferencesStore,
     val platformMetaClient: PlatformMetaClient,
-    private val cacheRootDir: File? = null
+    private val cacheRootDir: File? = null,
+    startBackgroundLoops: Boolean = true
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _uiState = MutableStateFlow(
@@ -55,21 +56,23 @@ class DeckRepository(
     private var autoSyncJob: Job? = null
 
     init {
-        scope.launch {
-            downloadManager.tasks.collect { map ->
-                _uiState.update { it.copy(downloads = map) }
+        if (startBackgroundLoops) {
+            scope.launch {
+                downloadManager.tasks.collect { map ->
+                    _uiState.update { it.copy(downloads = map) }
+                }
             }
-        }
-        scope.launch {
-            rebuildUiState()
-            lanClient.startUdpListener(scope) {
-                scope.launch { probeLanPeers() }
+            scope.launch {
+                rebuildUiState()
+                lanClient.startUdpListener(scope) {
+                    scope.launch { probeLanPeers() }
+                }
+                if (syncClient.currentStatus().let { it.signedIn && it.unlocked && it.enabled }) {
+                    syncNow(silent = true)
+                }
+                probeLanPeers()
+                startAutoSyncLoop()
             }
-            if (syncClient.currentStatus().let { it.signedIn && it.unlocked && it.enabled }) {
-                syncNow(silent = true)
-            }
-            probeLanPeers()
-            startAutoSyncLoop()
         }
     }
 
