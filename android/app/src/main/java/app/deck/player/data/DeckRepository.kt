@@ -710,6 +710,7 @@ class DeckRepository(
                         title = s.name,
                         subtitle = "${s.episodes.size} eps · ${s.onlinePeerNames.joinToString(", ").ifBlank { "Offline" }}",
                         url = firstEp?.originUrl.orEmpty(),
+                        platform = "local",
                         thumbUrl = s.posterUrl,
                         episodeId = firstEp?.id,
                         badge = "TV SHOW"
@@ -725,6 +726,7 @@ class DeckRepository(
                             title = "${ep.epTag} · ${ep.title}".trimStart(' ', '·'),
                             subtitle = "${ep.show} · ${if (ep.localPath != null) "Offline" else ep.peerName ?: "PC"}",
                             url = ep.originUrl,
+                            platform = "local",
                             thumbUrl = ep.thumbUrl ?: s.posterUrl,
                             episodeId = ep.id,
                             badge = if (ep.localPath != null) "OFFLINE" else "STREAM"
@@ -743,6 +745,7 @@ class DeckRepository(
                         title = m.title,
                         subtitle = if (m.localPath != null) "Offline movie" else "Stream · ${m.peerName ?: "PC"}",
                         url = m.originUrl,
+                        platform = "local",
                         thumbUrl = m.thumbUrl,
                         episodeId = m.id,
                         badge = "MOVIE"
@@ -761,6 +764,7 @@ class DeckRepository(
                             title = it.title,
                             subtitle = it.subtitle,
                             url = it.url,
+                            platform = it.platform,
                             thumbUrl = it.thumbUrl,
                             badge = badge
                         )
@@ -782,6 +786,7 @@ class DeckRepository(
                             title = it.title,
                             subtitle = "Playlist · ${pl.name}",
                             url = it.url,
+                            platform = it.platform,
                             thumbUrl = it.thumbUrl,
                             badge = "PLAYLIST"
                         )
@@ -798,6 +803,7 @@ class DeckRepository(
                         title = h.title,
                         subtitle = listOf(h.channel, h.platform.uppercase()).filter { it.isNotBlank() }.joinToString(" · "),
                         url = h.url,
+                        platform = h.platform,
                         thumbUrl = h.thumbUrl,
                         badge = "HISTORY"
                     )

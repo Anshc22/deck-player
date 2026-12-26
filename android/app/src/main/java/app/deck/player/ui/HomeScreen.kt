@@ -180,7 +180,7 @@ fun HomeScreen(
             }
         }
 
-        // Live Now strip (Twitch & Kick Favorites currently streaming)
+        // Live Now strip (Twitch & Kick Favorites currently streaming — exact Desktop .dk-avp + .dk-plat-badge combo)
         if (liveChannels.isNotEmpty()) {
             item(key = "live_hdr", contentType = "section") {
                 SectionHeader(title = "Live Now (${liveChannels.size})", actionLabel = "Favorites", onAction = { onJumpToTab(2) })
@@ -192,17 +192,30 @@ fun HomeScreen(
                             shape = RoundedCornerShape(14.dp),
                             color = DeckSurface,
                             modifier = Modifier
-                                .width(200.dp)
+                                .width(228.dp)
                                 .border(1.dp, DeckRed.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                                 .clickable { WebMediaActivity.launch(context, ch.url, ch.channelName) }
                         ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(DeckRed))
-                                    Text(ch.channelName, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = DeckText, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    Text("${ch.viewerCount}", fontSize = 11.sp, color = DeckRed, fontWeight = FontWeight.SemiBold)
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                ChannelPlatformAvatar(
+                                    channelName = ch.channelName,
+                                    platform = ch.platform,
+                                    avatarUrl = ch.avatarUrl,
+                                    size = 38.dp,
+                                    isLive = true,
+                                    ringColor = DeckSurface
+                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(ch.channelName, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = DeckText, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                        Text("${ch.viewerCount}", fontSize = 11.sp, color = DeckRed, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    Text(ch.streamTitle.ifBlank { ch.gameName.ifBlank { "Live stream" } }, fontSize = 11.sp, color = DeckTextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                Text(ch.streamTitle.ifBlank { ch.gameName.ifBlank { "Live stream" } }, fontSize = 11.sp, color = DeckTextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -401,6 +414,16 @@ private fun ContinueCard(item: ContinueItem, onClick: () -> Unit) {
                 }
                 Box(
                     modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color(0xCC12151A))
+                        .padding(4.dp)
+                ) {
+                    PlatformIcon(platform = item.platform, size = 14.dp)
+                }
+                Box(
+                    modifier = Modifier
                         .align(Alignment.Center)
                         .size(38.dp)
                         .clip(CircleShape)
@@ -426,14 +449,20 @@ private fun ContinueCard(item: ContinueItem, onClick: () -> Unit) {
 }
 
 @Composable
-fun CompactMediaRow(item: SavedMediaItem, liveBadge: String? = null, onClick: () -> Unit) {
+fun CompactMediaRow(
+    item: SavedMediaItem,
+    liveBadge: String? = null,
+    channelMode: Boolean = false,
+    avatarOverride: String? = null,
+    onClick: () -> Unit
+) {
     val context = LocalContext.current
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = DeckSurface,
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, if (liveBadge != null) DeckRed.copy(alpha = 0.5f) else DeckBorder, RoundedCornerShape(12.dp))
+            .border(1.dp, if (liveBadge != null) DeckRed.copy(alpha = 0.55f) else DeckBorder, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
     ) {
         Row(
@@ -441,48 +470,87 @@ fun CompactMediaRow(item: SavedMediaItem, liveBadge: String? = null, onClick: ()
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .width(84.dp)
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(DeckSurfaceHigh),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!item.thumbUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context).data(item.thumbUrl).size(240, 135).build(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = DeckTextMuted)
-                }
-                if (liveBadge != null) {
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = DeckRed,
-                        modifier = Modifier.align(Alignment.TopStart).padding(4.dp)
+            if (channelMode) {
+                ChannelPlatformAvatar(
+                    channelName = item.title,
+                    platform = item.platform,
+                    avatarUrl = avatarOverride ?: item.avatarUrl,
+                    size = 42.dp,
+                    isLive = liveBadge != null,
+                    ringColor = DeckSurface
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .width(84.dp)
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(DeckSurfaceHigh),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!item.thumbUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context).data(item.thumbUrl).size(240, 135).build(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = DeckTextMuted)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(4.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xD912151A))
+                            .padding(2.dp)
                     ) {
-                        Text(liveBadge, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
+                        PlatformIcon(platform = item.platform, size = 12.dp)
+                    }
+                    if (liveBadge != null) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = DeckRed,
+                            modifier = Modifier.align(Alignment.TopStart).padding(4.dp)
+                        ) {
+                            Text(liveBadge, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
+                        }
                     }
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(item.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = DeckText, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    buildString {
-                        append(item.subtitle)
-                        if (item.watched) append(" · ✓ Watched")
-                        else if (item.resumeSec > 10L) append(" · ${formatShortTime(item.resumeSec)}")
-                    },
-                    fontSize = 11.sp,
-                    color = if (item.watched) DeckGreen else DeckTextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(item.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = DeckText, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (channelMode && liveBadge != null) {
+                        Surface(shape = RoundedCornerShape(4.dp), color = DeckRed) {
+                            Text(liveBadge, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!channelMode) {
+                        ChannelPlatformAvatar(
+                            channelName = item.subtitle.ifBlank { item.title },
+                            platform = item.platform,
+                            avatarUrl = avatarOverride ?: item.avatarUrl,
+                            size = 18.dp,
+                            ringColor = DeckSurface
+                        )
+                    }
+                    Text(
+                        buildString {
+                            append(item.subtitle)
+                            if (item.watched) append(" · ✓ Watched")
+                            else if (item.resumeSec > 10L) append(" · ${formatShortTime(item.resumeSec)}")
+                        },
+                        fontSize = 11.sp,
+                        color = if (item.watched) DeckGreen else DeckTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

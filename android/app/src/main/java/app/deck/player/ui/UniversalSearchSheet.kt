@@ -241,24 +241,13 @@ fun UniversalSearchOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 64.dp, height = 40.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(DeckSurfaceHigh),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (!hit.thumbUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(context).data(hit.thumbUrl).size(192, 120).build(),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = DeckTextMuted, modifier = Modifier.size(18.dp))
-                            }
-                        }
+                        ChannelPlatformAvatar(
+                            channelName = hit.title,
+                            platform = hit.platform,
+                            avatarUrl = hit.thumbUrl,
+                            size = 36.dp,
+                            ringColor = DeckSurface
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(hit.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = DeckText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(hit.subtitle, fontSize = 11.sp, color = DeckTextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)

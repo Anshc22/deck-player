@@ -169,6 +169,7 @@ fun SavedScreen(
                 emptyLabel = "No favorites synced yet.",
                 favUrls = favUrls,
                 liveMap = state.liveStatus,
+                channelMode = true,
                 onRemove = { repository.toggleFavorite(it.url, it.title) },
                 repository = repository,
                 onOpen = { WebMediaActivity.launch(context, it.url, it.title) }
@@ -247,16 +248,28 @@ fun SavedScreen(
                                     }
                                 }
                         ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(h.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = DeckText, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                val sub = listOf(
-                                    h.channel,
-                                    h.platform.replaceFirstChar { it.uppercase() },
-                                    if (h.watchMs > 60_000L) formatDurationMs(h.watchMs) else ""
-                                ).filter { it.isNotBlank() }.joinToString(" · ")
-                                if (sub.isNotBlank()) {
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(sub, fontSize = 11.sp, color = DeckTextMuted)
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                ChannelPlatformAvatar(
+                                    channelName = h.channel.ifBlank { h.title },
+                                    platform = h.platform,
+                                    size = 36.dp,
+                                    ringColor = DeckSurface
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(h.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = DeckText, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    val sub = listOf(
+                                        h.channel,
+                                        h.platform.replaceFirstChar { it.uppercase() },
+                                        if (h.watchMs > 60_000L) formatDurationMs(h.watchMs) else ""
+                                    ).filter { it.isNotBlank() }.joinToString(" · ")
+                                    if (sub.isNotBlank()) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(sub, fontSize = 11.sp, color = DeckTextMuted)
+                                    }
                                 }
                             }
                         }
@@ -374,6 +387,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.savedItemList(
     emptyLabel: String,
     favUrls: Set<String>,
     liveMap: Map<String, app.deck.player.data.LiveChannelStatus>,
+    channelMode: Boolean = false,
     onRemove: (SavedMediaItem) -> Unit,
     repository: DeckRepository,
     onOpen: (SavedMediaItem) -> Unit
@@ -392,8 +406,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.savedItemList(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 CompactMediaRow(
-                    item = if (live != null) item.copy(subtitle = "LIVE · ${live.viewerCount} · ${live.streamTitle.ifBlank { item.subtitle }}") else item,
+                    item = if (live != null) item.copy(subtitle = "${live.viewerCount} watching · ${live.streamTitle.ifBlank { item.subtitle }}") else item,
                     liveBadge = if (live != null) "LIVE" else null,
+                    channelMode = channelMode,
+                    avatarOverride = live?.avatarUrl ?: liveMap[item.url.lowercase()]?.avatarUrl,
                     onClick = { onOpen(item) }
                 )
             }

@@ -62,7 +62,8 @@ data class LiveChannelStatus(
     val viewerCount: Int = 0,
     val streamTitle: String = "",
     val gameName: String = "",
-    val thumbUrl: String? = null
+    val thumbUrl: String? = null,
+    val avatarUrl: String? = null
 )
 
 @Immutable
@@ -84,6 +85,7 @@ data class NowPlayingState(
     val title: String,
     val subtitle: String,
     val url: String,
+    val platform: String = "local",
     val episodeId: String? = null,
     val localPath: String? = null,
     val streamUrl: String? = null,
@@ -102,6 +104,7 @@ data class SearchResultItem(
     val title: String,
     val subtitle: String,
     val url: String,
+    val platform: String = "web",
     val thumbUrl: String? = null,
     val episodeId: String? = null,
     val badge: String = ""
@@ -248,6 +251,7 @@ data class SavedMediaItem(
     val subtitle: String = "",
     val platform: String = "web", // youtube, twitch, kick, local, web
     val thumbUrl: String? = null,
+    val avatarUrl: String? = null,
     val addedAt: Long = 0,
     val resumeSec: Long = 0,
     val durationSec: Long = 0,

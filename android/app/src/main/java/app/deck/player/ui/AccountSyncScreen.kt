@@ -548,6 +548,6 @@ private fun SettingToggleRow(label: String, checked: Boolean, onCheckedChange: (
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = DeckAccent,
     unfocusedBorderColor = DeckBorder,
-    focusedContainerColor = DeckSurfaceHigh,
-    unfocusedContainerColor = DeckSurfaceHigh
+    focusedContainerColor = app.deck.player.ui.theme.DeckInset,
+    unfocusedContainerColor = app.deck.player.ui.theme.DeckInset
 )

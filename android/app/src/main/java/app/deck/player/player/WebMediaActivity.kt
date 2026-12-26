@@ -82,11 +82,13 @@ class WebMediaActivity : ComponentActivity() {
         }
 
         val app = application as DeckApp
+        val plat = DeckRepository.detectPlatform(activeUrl)
         app.repository.setNowPlaying(
             NowPlayingState(
                 title = activeTitle,
-                subtitle = DeckRepository.detectPlatform(activeUrl).replaceFirstChar { it.uppercase() },
+                subtitle = plat.replaceFirstChar { it.uppercase() },
                 url = activeUrl,
+                platform = plat,
                 thumbUrl = DeckRepository.youtubeThumb(activeUrl),
                 isNativeVideo = false
             )

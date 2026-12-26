@@ -9,25 +9,39 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-val DeckBg = Color(0xFF0B0D12)
-val DeckSurface = Color(0xFF131720)
-val DeckSurfaceHigh = Color(0xFF1B212E)
-val DeckBorder = Color(0xFF263042)
-val DeckText = Color(0xFFF1F5F9)
-val DeckTextMuted = Color(0xFF94A3B8)
-val DeckAccent = Color(0xFF38BDF8)
-val DeckGreen = Color(0xFF22C55E)
-val DeckAmber = Color(0xFFF59E0B)
-val DeckRed = Color(0xFFEF4444)
-val DeckPurple = Color(0xFFA855F7)
+// Exact Desktop Deck Studio Theme tokens (`renderer/src/css/01-base-layout-slots.css`)
+val DeckBg = Color(0xFF12151A)         // --bg
+val DeckSurface = Color(0xFF1A1F26)    // --bg-raised
+val DeckSurfaceHigh = Color(0xFF222831)
+val DeckInset = Color(0xFF0C0E12)      // --bg-inset
+val DeckBorder = Color(0xFF2A3038)     // --line
+val DeckText = Color(0xFFE9E7E0)       // --text
+val DeckTextMuted = Color(0xFF8B93A1)  // --text-dim
+val DeckAccent = Color(0xFFFFB64A)     // --focus (Desktop Deck warm studio amber)
+val DeckTally = Color(0xFFFF5A36)      // --tally (Desktop Deck studio tally orange-red)
+val DeckTallyDim = Color(0xFF7A2E1E)   // --tally-dim
+val DeckGreen = Color(0xFF2FBF71)      // Desktop Deck watched/online green
+val DeckAmber = Color(0xFFFFB64A)
+val DeckRed = Color(0xFFFF5A36)
+val DeckPurple = Color(0xFF9146FF)     // --twitch
+
+// Platform brand colors (`01-base-layout-slots.css` & `DECK_PLAT_SVG`)
+val BrandYouTube = Color(0xFFFF0033)
+val BrandTwitch = Color(0xFF9146FF)
+val BrandKick = Color(0xFF53FC18)
+val BrandSpotify = Color(0xFF1DB954)
+val BrandDgg = Color(0xFF59AEEA)
+val BrandRumble = Color(0xFF85C742)
 
 private val DeckColorScheme = darkColorScheme(
     primary = DeckAccent,
-    onPrimary = Color(0xFF06131D),
-    primaryContainer = Color(0xFF113047),
-    onPrimaryContainer = Color(0xFFBAE6FD),
+    onPrimary = Color(0xFF1A0D08), // --on-accent
+    primaryContainer = Color(0xFF332615),
+    onPrimaryContainer = Color(0xFFFFE0B2),
     secondary = DeckGreen,
-    onSecondary = Color(0xFF041A0C),
+    onSecondary = Color(0xFF061A0E),
+    tertiary = DeckTally,
+    onTertiary = Color(0xFF1A0D08),
     background = DeckBg,
     onBackground = DeckText,
     surface = DeckSurface,
@@ -35,7 +49,7 @@ private val DeckColorScheme = darkColorScheme(
     surfaceVariant = DeckSurfaceHigh,
     onSurfaceVariant = DeckTextMuted,
     outline = DeckBorder,
-    error = DeckRed,
+    error = DeckTally,
     onError = Color.White
 )
 

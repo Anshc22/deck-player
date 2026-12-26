@@ -293,24 +293,13 @@ fun NowPlayingMiniBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 48.dp, height = 30.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(DeckSurface),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (!np.thumbUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(context).data(np.thumbUrl).size(160, 90).build(),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = DeckAccent, modifier = Modifier.size(18.dp))
-                    }
-                }
+                ChannelPlatformAvatar(
+                    channelName = np.title,
+                    platform = np.platform,
+                    avatarUrl = np.thumbUrl,
+                    size = 34.dp,
+                    ringColor = DeckSurfaceHigh
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(np.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DeckText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(

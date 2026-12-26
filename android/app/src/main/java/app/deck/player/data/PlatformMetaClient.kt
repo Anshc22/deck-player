@@ -83,7 +83,7 @@ class PlatformMetaClient(
 
     private fun checkTwitchChannel(item: SavedMediaItem): LiveChannelStatus? {
         val login = extractTwitchLogin(item.url) ?: return null
-        val query = """query { user(login: "$login") { displayName stream { title viewersCount game { name } previewImageURL(width: 320, height: 180) } } }"""
+        val query = """query { user(login: "$login") { displayName profileImageURL(width: 150) stream { title viewersCount game { name } previewImageURL(width: 320, height: 180) } } }"""
         val body = buildJsonObject { put("query", query) }.toString()
         val req = Request.Builder()
             .url("https://gql.twitch.tv/gql")
@@ -96,9 +96,10 @@ class PlatformMetaClient(
                 val root = SyncMerge.json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
                 val user = (root["data"] as? JsonObject)?.get("user") as? JsonObject ?: return@use null
                 val display = user["displayName"]?.jsonPrimitive?.contentOrNull ?: login
+                val avatar = user["profileImageURL"]?.jsonPrimitive?.contentOrNull
                 val stream = user["stream"] as? JsonObject
                 if (stream == null) {
-                    LiveChannelStatus(item.url, "twitch", display, isLive = false)
+                    LiveChannelStatus(item.url, "twitch", display, isLive = false, avatarUrl = avatar)
                 } else {
                     val game = (stream["game"] as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty()
                     LiveChannelStatus(
@@ -109,7 +110,8 @@ class PlatformMetaClient(
                         viewerCount = stream["viewersCount"]?.jsonPrimitive?.intOrNull ?: 0,
                         streamTitle = stream["title"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                         gameName = game,
-                        thumbUrl = stream["previewImageURL"]?.jsonPrimitive?.contentOrNull
+                        thumbUrl = stream["previewImageURL"]?.jsonPrimitive?.contentOrNull,
+                        avatarUrl = avatar
                     )
                 }
             }
@@ -130,9 +132,11 @@ class PlatformMetaClient(
                 val root = SyncMerge.json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
                 val ls = root["livestream"] as? JsonObject
                 val live = ls != null && (ls["is_live"]?.jsonPrimitive?.booleanOrNull != false)
-                val name = (root["user"] as? JsonObject)?.get("username")?.jsonPrimitive?.contentOrNull ?: slug
+                val userObj = root["user"] as? JsonObject
+                val name = userObj?.get("username")?.jsonPrimitive?.contentOrNull ?: slug
+                val avatar = userObj?.get("profile_pic")?.jsonPrimitive?.contentOrNull
                 if (!live) {
-                    LiveChannelStatus(item.url, "kick", name, isLive = false)
+                    LiveChannelStatus(item.url, "kick", name, isLive = false, avatarUrl = avatar)
                 } else {
                     val thumb = (ls?.get("thumbnail") as? JsonObject)?.get("url")?.jsonPrimitive?.contentOrNull
                     LiveChannelStatus(
@@ -142,7 +146,8 @@ class PlatformMetaClient(
                         isLive = true,
                         viewerCount = ls?.get("viewer_count")?.jsonPrimitive?.intOrNull ?: 0,
                         streamTitle = ls?.get("session_title")?.jsonPrimitive?.contentOrNull.orEmpty(),
-                        thumbUrl = thumb
+                        thumbUrl = thumb,
+                        avatarUrl = avatar
                     )
                 }
             }
