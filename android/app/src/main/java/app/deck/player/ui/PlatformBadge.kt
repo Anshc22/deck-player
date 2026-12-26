@@ -238,6 +238,12 @@ fun ChannelPlatformAvatar(
                 ),
             contentAlignment = Alignment.Center
         ) {
+            Text(
+                text = initials,
+                fontSize = (size.value * 0.36f).coerceIn(10f, 16f).sp,
+                fontWeight = FontWeight.Bold,
+                color = DeckText
+            )
             if (!avatarUrl.isNullOrBlank()) {
                 AsyncImage(
                     model = ImageRequest.Builder(context)
@@ -247,13 +253,6 @@ fun ChannelPlatformAvatar(
                     contentDescription = channelName,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Text(
-                    text = initials,
-                    fontSize = (size.value * 0.36f).coerceIn(10f, 16f).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DeckText
                 )
             }
         }

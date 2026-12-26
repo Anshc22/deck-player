@@ -61,7 +61,7 @@ class DeckApp : Application(), ImageLoaderFactory {
         lanClient = LanPeerClient()
         downloadManager = LanDownloadManager(transfersRoot, mediaHttpClient)
         tvMazeClient = TvMazeClient(File(cacheDir, "tvmaze_cache.json"))
-        platformMetaClient = PlatformMetaClient(mediaHttpClient)
+        platformMetaClient = PlatformMetaClient(mediaHttpClient, File(cacheDir, "avatar_cache.json"))
         repository = DeckRepository(
             syncClient = syncClient,
             lanClient = lanClient,

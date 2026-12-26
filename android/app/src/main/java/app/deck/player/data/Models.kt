@@ -69,7 +69,10 @@ data class LiveChannelStatus(
 @Immutable
 data class ChannelStat(
     val name: String,
-    val watchMs: Long
+    val watchMs: Long,
+    val platform: String = "web",
+    val url: String = "",
+    val avatarUrl: String? = null
 )
 
 @Immutable
@@ -284,7 +287,8 @@ data class HistoryRow(
     val platform: String,
     val watchMs: Long,
     val lastAt: Long,
-    val thumbUrl: String? = null
+    val thumbUrl: String? = null,
+    val avatarUrl: String? = null
 )
 
 @Immutable

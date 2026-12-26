@@ -236,6 +236,7 @@ class DeckRepository(
             if ("favorites" in r.pulledBuckets) {
                 refreshLiveStatus()
             }
+            warmMissingAvatarsAsync()
         }
         return r
     }
@@ -262,6 +263,9 @@ class DeckRepository(
         _uiState.update { it.copy(checkingLive = true) }
         val map = platformMetaClient.checkFavoritesLiveStatus(favs)
         _uiState.update { it.copy(liveStatus = map, checkingLive = false) }
+        if (map.values.any { !it.avatarUrl.isNullOrBlank() }) {
+            rebuildUiState()
+        }
     }
 
     fun renamePeer(peerId: String, rawDeviceName: String, newAlias: String) {
@@ -311,8 +315,10 @@ class DeckRepository(
             val root = cacheRootDir ?: return@launch
             val coilDir = File(root, "coil_images")
             val tvCache = File(root, "tvmaze_cache.json")
+            val avCache = File(root, "avatar_cache.json")
             runCatching { coilDir.deleteRecursively() }
             runCatching { tvCache.delete() }
+            runCatching { avCache.delete() }
             rebuildUiState()
             postSnack("Cleared image & poster cache.")
         }
@@ -975,7 +981,7 @@ class DeckRepository(
         val watchLater = parseSavedList("deck_watchlater_v1", resumeMap, watchedMap, isWrapperObject = false)
         val playlists = parsePlaylists(resumeMap, watchedMap)
         val history = parseHistory()
-        val stats = computeHistoryStats(history)
+        val stats = computeHistoryStats(history, shows)
         val continueList = buildContinueWatching(resumeMap, allEps)
         val cacheBytes = computeCacheBytes()
 
@@ -1006,14 +1012,64 @@ class DeckRepository(
             if (f.isFile) return f.length()
             return f.listFiles()?.sumOf { dirSize(it) } ?: 0L
         }
-        return dirSize(File(root, "coil_images")) + dirSize(File(root, "tvmaze_cache.json"))
+        return dirSize(File(root, "coil_images")) +
+            dirSize(File(root, "tvmaze_cache.json")) +
+            dirSize(File(root, "avatar_cache.json"))
     }
 
-    private fun computeHistoryStats(history: List<HistoryRow>): HistoryStatsSummary {
+    private fun resolveKnownAvatar(url: String, channel: String, platform: String): String? {
+        val live = _uiState.value.liveStatus[url]?.avatarUrl?.takeIf { it.isNotBlank() }
+        if (live != null) return live
+        val cached = platformMetaClient.getCachedAvatar(url)?.takeIf { it.isNotBlank() }
+        if (cached != null) return cached
+        if (channel.isNotBlank()) {
+            val tv = tvMazeClient.getCached(channel)?.takeUnless { it.miss }?.posterUrl?.takeIf { it.isNotBlank() }
+            if (tv != null) return tv
+        }
+        return null
+    }
+
+    private var avatarWarmJob: Job? = null
+
+    private fun warmMissingAvatarsAsync() {
+        if (!startBackgroundLoops) return
+        if (avatarWarmJob?.isActive == true) return
+        avatarWarmJob = scope.launch(Dispatchers.IO) {
+            val st = _uiState.value
+            val candidates = LinkedHashMap<String, String>()
+            fun consider(url: String, plat: String, avatar: String?) {
+                if (!avatar.isNullOrBlank()) return
+                if (url.isBlank() || !url.startsWith("http")) return
+                if (plat != "youtube" && plat != "twitch" && plat != "kick") return
+                if (platformMetaClient.getCachedAvatar(url) != null) return
+                candidates.putIfAbsent(url, plat)
+            }
+            st.historyStats.topChannels.forEach { consider(it.url, it.platform, it.avatarUrl) }
+            st.favorites.forEach { consider(it.url, it.platform, it.avatarUrl) }
+            st.history.take(20).forEach { consider(it.url, it.platform, it.avatarUrl) }
+            st.library.take(12).forEach { consider(it.url, it.platform, it.avatarUrl) }
+            if (candidates.isEmpty()) return@launch
+            var updated = 0
+            for ((url, plat) in candidates.entries.take(16)) {
+                val resolved = runCatching { platformMetaClient.resolveChannelAvatar(url, plat) }.getOrNull()
+                if (!resolved.isNullOrBlank()) updated++
+            }
+            if (updated > 0) rebuildUiState()
+        }
+    }
+
+    private fun computeHistoryStats(
+        history: List<HistoryRow>,
+        shows: List<TvShowGroup> = emptyList()
+    ): HistoryStatsSummary {
         if (history.isEmpty()) return HistoryStatsSummary()
         var total = 0L
         val byPlat = HashMap<String, Long>()
-        val byChan = HashMap<String, Long>()
+        val byChanMs = HashMap<String, Long>()
+        val byChanPlat = HashMap<String, HashMap<String, Long>>()
+        val byChanUrl = HashMap<String, String>()
+        val byChanAvatar = HashMap<String, String>()
+        val showPosters = shows.associate { it.name.lowercase() to it.posterUrl }
         for (h in history) {
             val ms = h.watchMs.coerceAtLeast(0L)
             total += ms
@@ -1021,13 +1077,30 @@ class DeckRepository(
             byPlat[p] = (byPlat[p] ?: 0L) + ms
             val ch = h.channel.ifBlank { h.title.take(32) }
             if (ch.isNotBlank() && ms > 0L) {
-                byChan[ch] = (byChan[ch] ?: 0L) + ms
+                byChanMs[ch] = (byChanMs[ch] ?: 0L) + ms
+                val pm = byChanPlat.getOrPut(ch) { HashMap() }
+                pm[p] = (pm[p] ?: 0L) + ms
+                if (h.url.isNotBlank() && !byChanUrl.containsKey(ch)) byChanUrl[ch] = h.url
+                if (!h.avatarUrl.isNullOrBlank() && !byChanAvatar.containsKey(ch)) byChanAvatar[ch] = h.avatarUrl
             }
         }
-        val top = byChan.entries
+        val top = byChanMs.entries
             .sortedByDescending { it.value }
             .take(5)
-            .map { ChannelStat(it.key, it.value) }
+            .map { (ch, ms) ->
+                val domPlat = byChanPlat[ch]?.maxByOrNull { it.value }?.key ?: "other"
+                val repUrl = byChanUrl[ch].orEmpty()
+                val av = byChanAvatar[ch]
+                    ?: showPosters[ch.lowercase()]
+                    ?: resolveKnownAvatar(repUrl, ch, domPlat)
+                ChannelStat(
+                    channel = ch,
+                    watchMs = ms,
+                    platform = domPlat,
+                    url = repUrl,
+                    avatarUrl = av
+                )
+            }
         return HistoryStatsSummary(
             totalWatchMs = total,
             totalEntries = history.size,
@@ -1110,6 +1183,7 @@ class DeckRepository(
         val url: String
         val title: String
         var thumb: String? = null
+        var avatar: String? = null
         var addedAt = 0L
         var sub = ""
         if (el is JsonPrimitive && el.isString) {
@@ -1122,6 +1196,7 @@ class DeckRepository(
                 ?: el["name"]?.jsonPrimitive?.contentOrNull
                 ?: url
             thumb = el["thumb"]?.jsonPrimitive?.contentOrNull ?: el["thumbnail"]?.jsonPrimitive?.contentOrNull
+            avatar = el["avatar"]?.jsonPrimitive?.contentOrNull ?: el["avatarUrl"]?.jsonPrimitive?.contentOrNull
             addedAt = el["addedAt"]?.jsonPrimitive?.longOrNull ?: el["updatedAt"]?.jsonPrimitive?.longOrNull ?: 0L
             sub = el["channel"]?.jsonPrimitive?.contentOrNull ?: el["author"]?.jsonPrimitive?.contentOrNull ?: ""
         } else {
@@ -1132,6 +1207,7 @@ class DeckRepository(
         val resObj = resumeMap[rk] as? JsonObject
         val wObj = watchedMap[rk] as? JsonObject
         val plat = detectPlatform(url)
+        val resolvedAvatar = avatar?.takeIf { it.isNotBlank() } ?: resolveKnownAvatar(url, sub.ifBlank { title }, plat)
         return SavedMediaItem(
             key = rk.ifBlank { url },
             url = url,
@@ -1139,6 +1215,7 @@ class DeckRepository(
             subtitle = sub.ifBlank { plat.replaceFirstChar { it.uppercase() } },
             platform = plat,
             thumbUrl = thumb ?: youtubeThumb(url),
+            avatarUrl = resolvedAvatar,
             addedAt = addedAt,
             resumeSec = resObj?.get("t")?.jsonPrimitive?.doubleOrNull?.toLong() ?: 0L,
             durationSec = resObj?.get("dur")?.jsonPrimitive?.doubleOrNull?.toLong() ?: 0L,
@@ -1164,13 +1241,16 @@ class DeckRepository(
                         val title = eo["title"]?.jsonPrimitive?.contentOrNull ?: url
                         val ch = eo["channel"]?.jsonPrimitive?.contentOrNull.orEmpty()
                         val plat = eo["plat"]?.jsonPrimitive?.contentOrNull ?: detectPlatform(url)
+                        val av = eo["avatar"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                            ?: resolveKnownAvatar(url, ch, plat)
                         val prev = byUrl[url]
                         if (prev == null) {
-                            byUrl[url] = HistoryRow(url, url, cleanMediaTitle(title), ch, plat, ms, last, youtubeThumb(url))
+                            byUrl[url] = HistoryRow(url, url, cleanMediaTitle(title), ch, plat, ms, last, youtubeThumb(url), av)
                         } else {
                             byUrl[url] = prev.copy(
                                 watchMs = prev.watchMs + ms,
-                                lastAt = maxOf(prev.lastAt, last)
+                                lastAt = maxOf(prev.lastAt, last),
+                                avatarUrl = prev.avatarUrl ?: av
                             )
                         }
                     }
@@ -1181,16 +1261,21 @@ class DeckRepository(
             for (el in parsed) {
                 val eo = el as? JsonObject ?: continue
                 val url = eo["url"]?.jsonPrimitive?.contentOrNull ?: continue
+                val ch = eo["channel"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val plat = eo["plat"]?.jsonPrimitive?.contentOrNull ?: detectPlatform(url)
+                val av = eo["avatar"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: resolveKnownAvatar(url, ch, plat)
                 rows.add(
                     HistoryRow(
                         key = url,
                         url = url,
                         title = cleanMediaTitle(eo["title"]?.jsonPrimitive?.contentOrNull ?: url),
-                        channel = eo["channel"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                        platform = eo["plat"]?.jsonPrimitive?.contentOrNull ?: detectPlatform(url),
+                        channel = ch,
+                        platform = plat,
                         watchMs = eo["ms"]?.jsonPrimitive?.longOrNull ?: 0L,
                         lastAt = eo["at"]?.jsonPrimitive?.longOrNull ?: eo["ts"]?.jsonPrimitive?.longOrNull ?: 0L,
-                        thumbUrl = youtubeThumb(url)
+                        thumbUrl = youtubeThumb(url),
+                        avatarUrl = av
                     )
                 )
             }

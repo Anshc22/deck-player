@@ -256,6 +256,7 @@ fun SavedScreen(
                                 ChannelPlatformAvatar(
                                     channelName = h.channel.ifBlank { h.title },
                                     platform = h.platform,
+                                    avatarUrl = h.avatarUrl,
                                     size = 36.dp,
                                     ringColor = DeckSurface
                                 )
@@ -365,17 +366,30 @@ private fun HistoryStatsCard(stats: HistoryStatsSummary) {
             }
             val maxChan = stats.topChannels.firstOrNull()?.watchMs?.coerceAtLeast(1L) ?: 1L
             stats.topChannels.forEach { ch ->
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        Text(ch.name, fontSize = 12.sp, color = DeckText, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text(formatDurationMs(ch.watchMs), fontSize = 11.sp, color = DeckTextMuted)
-                    }
-                    LinearProgressIndicator(
-                        progress = { (ch.watchMs.toFloat() / maxChan.toFloat()).coerceIn(0.04f, 1f) },
-                        color = DeckGreen,
-                        trackColor = DeckSurfaceHigh,
-                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ChannelPlatformAvatar(
+                        channelName = ch.name,
+                        platform = ch.platform,
+                        avatarUrl = ch.avatarUrl,
+                        size = 28.dp,
+                        ringColor = DeckSurface
                     )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text(ch.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = DeckText, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text(formatDurationMs(ch.watchMs), fontSize = 11.sp, color = DeckTextMuted)
+                        }
+                        LinearProgressIndicator(
+                            progress = { (ch.watchMs.toFloat() / maxChan.toFloat()).coerceIn(0.04f, 1f) },
+                            color = DeckGreen,
+                            trackColor = DeckSurfaceHigh,
+                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
+                        )
+                    }
                 }
             }
         }

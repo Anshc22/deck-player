@@ -159,10 +159,10 @@ class ComposeScreenshotTest {
             totalEntries = 148,
             platformMs = mapOf("youtube" to 7L * 3600_000L, "local" to 4L * 3600_000L, "twitch" to 3L * 3600_000L),
             topChannels = listOf(
-                ChannelStat("Bosch", 4L * 3600_000L + 12L * 60_000L),
-                ChannelStat("Shroud", 3L * 3600_000L + 20L * 60_000L),
-                ChannelStat("Theo · t3.gg", 2L * 3600_000L + 45L * 60_000L),
-                ChannelStat("Slow Horses", 1L * 3600_000L + 50L * 60_000L)
+                ChannelStat("Bosch", 4L * 3600_000L + 12L * 60_000L, platform = "local", url = "file:///C:/TV/Bosch/Bosch.S03E02.1080p.mkv"),
+                ChannelStat("Shroud", 3L * 3600_000L + 20L * 60_000L, platform = "twitch", url = "https://www.twitch.tv/shroud"),
+                ChannelStat("Theo · t3.gg", 2L * 3600_000L + 45L * 60_000L, platform = "youtube", url = "https://www.youtube.com/watch?v=vndWIXZtD1A"),
+                ChannelStat("Slow Horses", 1L * 3600_000L + 50L * 60_000L, platform = "local", url = "file:///C:/TV/SlowHorses/Slow.Horses.S01E01.1080p.mkv")
             )
         )
         return DeckUiState(
