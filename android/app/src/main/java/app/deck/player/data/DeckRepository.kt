@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -42,6 +44,7 @@ class DeckRepository(
     private val startBackgroundLoops: Boolean = true
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val rebuildMutex = Mutex()
     private val _uiState = MutableStateFlow(
         DeckUiState(
             syncStatus = syncClient.currentStatus(),
@@ -842,8 +845,9 @@ class DeckRepository(
         }
     }
 
-    private suspend fun rebuildUiState() = withContext(Dispatchers.Default) {
-        val downloaded = downloadManager.scanDownloadedFiles()
+    private suspend fun rebuildUiState() = rebuildMutex.withLock {
+        withContext(Dispatchers.Default) {
+            val downloaded = downloadManager.scanDownloadedFiles()
         val downloadedByName = downloaded.associateBy { it.fileName.lowercase() }
         val downloadedById = downloaded.associateBy { it.fileId }
         val resumeMap = readJsonObject("deck_resume_v1")
@@ -1002,6 +1006,7 @@ class DeckRepository(
                 downloadedBytesTotal = downloaded.sumOf { d -> d.size },
                 cacheBytes = cacheBytes
             )
+        }
         }
     }
 
