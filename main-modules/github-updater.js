@@ -99,13 +99,29 @@ function buildSilentInstallCommand({ pid, installerPath, installDir, execPath, n
   const logLine = logPath
     ? `"[$(Get-Date -Format o)] exit=$exitCode elevated=${needsElevation} dir=${esc(installDir)} err=$errMsg" | Out-File -FilePath '${esc(logPath)}' -Encoding utf8 -Append`
     : '';
+  // Wait for the main PID plus any lingering Electron child processes (GPU/media/renderer)
+  // that share execPath, and verify execPath is unlocked before invoking NSIS /S so a
+  // partial overwrite can never leave an old EXE paired with a new app.asar (ASAR integrity crash).
+  const execEsc = esc(execPath);
+  const waitChildren = [
+    `$targetExe = '${execEsc}'`,
+    '$deadline = (Get-Date).AddSeconds(10)',
+    'while ((Get-Date) -lt $deadline) { $alive = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $targetExe } catch { $false } }); if ($alive.Count -eq 0) { break }; Start-Sleep -Milliseconds 300 }',
+    '$alive = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $targetExe } catch { $false } }); if ($alive.Count -gt 0) { $alive | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500 }'
+  ].join('; ');
+  const lockCheck = [
+    '$locked = $false',
+    'if (Test-Path -LiteralPath $targetExe) { $locked = $true; for ($i = 0; $i -lt 5; $i++) { try { $fs = [IO.File]::Open($targetExe, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None); $fs.Close(); $locked = $false; break } catch { Start-Sleep -Milliseconds 500 } } }'
+  ].join('; ');
   return [
     `Wait-Process -Id ${Number(pid) || 0} -Timeout 20 -ErrorAction SilentlyContinue`,
     'Start-Sleep -Milliseconds 600',
-    `$exitCode = -1; $errMsg = ''; try { $p = Start-Process -FilePath '${esc(installerPath)}' -ArgumentList '${esc(argLine)}'${verb} -Wait -PassThru -ErrorAction Stop; if ($p) { $exitCode = $p.ExitCode } } catch { $errMsg = $_.Exception.Message }`,
+    waitChildren,
+    lockCheck,
+    `$exitCode = -1; $errMsg = ''; if ($locked) { $errMsg = 'execPath still locked after waiting for processes' } else { try { $p = Start-Process -FilePath '${esc(installerPath)}' -ArgumentList '${esc(argLine)}'${verb} -Wait -PassThru -ErrorAction Stop; if ($p) { $exitCode = $p.ExitCode } } catch { $errMsg = $_.Exception.Message } }`,
     logLine,
     `Remove-Item -LiteralPath '${esc(installerPath)}' -Force -ErrorAction SilentlyContinue`,
-    `if ($exitCode -eq 0 -and (Test-Path -LiteralPath '${esc(execPath)}')) { Start-Process -FilePath 'explorer.exe' -ArgumentList '"${esc(execPath)}"' }`
+    `if ($exitCode -eq 0 -and (Test-Path -LiteralPath '${execEsc}')) { Start-Process -FilePath 'explorer.exe' -ArgumentList '"${execEsc}"' }`
   ].filter(Boolean).join('; ');
 }
 

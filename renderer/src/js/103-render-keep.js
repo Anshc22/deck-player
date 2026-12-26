@@ -145,33 +145,61 @@
     let lastRunAt = 0;
     let lastSig = '';
     let lastDataSig = '';
+    const viewStateSig = (el) => {
+      try {
+        if (!el) return '';
+        const id = el.id || '';
+        const val = (k) => { const n = document.getElementById(k); return n ? String(n.value || '') : ''; };
+        if (id === 'favChips') {
+          const liveChk = document.getElementById('favLiveOnly');
+          const liveOn = (typeof deckFavLiveOnly !== 'undefined' ? deckFavLiveOnly : !!(liveChk && liveChk.checked)) ? '1' : '0';
+          const tagVal = typeof deckFavTag !== 'undefined' ? String(deckFavTag || '') : val('favTagFilter');
+          const batchOn = (typeof deckBatch === 'object' && deckBatch && deckBatch.on) ? ('1:' + (deckBatch.sel ? deckBatch.sel.size : 0)) : '0';
+          const v189 = typeof deck189CurrentFilter === 'function' ? JSON.stringify(deck189CurrentFilter('library') || '') : '';
+          const q = typeof libraryQuery === 'string' ? libraryQuery : val('librarySearch');
+          return `f:${liveOn}|${tagVal}|${val('favSort')}|${batchOn}|${q}|${val('duLibrarySort')}|${val('duLibraryGroup')}|${val('duLibraryView')}|${v189}`;
+        }
+        if (id === 'chips' || id === 'wlList' || id === 'continueList') {
+          const q = typeof libraryQuery === 'string' ? libraryQuery : val('librarySearch');
+          const v189 = id === 'wlList' && typeof deck189CurrentFilter === 'function' ? JSON.stringify(deck189CurrentFilter('watchlater') || '') : '';
+          return `l:${q}|${val('duLibrarySort')}|${val('duLibraryGroup')}|${val('duLibraryView')}|${v189}`;
+        }
+        if (id === 'queueList') {
+          const v189 = typeof deck189CurrentFilter === 'function' ? JSON.stringify(deck189CurrentFilter('queue') || '') : '';
+          return `q:${val('qSearch')}|${v189}`;
+        }
+        return '';
+      } catch (_) { return ''; }
+    };
     const itemsSig = (el, items) => {
+      const vs = viewStateSig(el);
       if (el && el.id === 'continueList' && typeof loadResumeMap === 'function') {
         try {
           const m = loadResumeMap() || {};
           const keys = Object.keys(m);
-          return 'c:' + keys.length + '|' + keys.join('|');
-        } catch (_) { return ''; }
+          return vs + '#c:' + keys.length + '|' + keys.join('|');
+        } catch (_) { return vs; }
       }
-      if (!Array.isArray(items)) return '';
-      let s = String(items.length) + ':' + (typeof ytQueueIndex === 'number' ? ytQueueIndex : '');
+      if (!Array.isArray(items)) return vs;
+      let s = vs + '#' + String(items.length) + ':' + (typeof ytQueueIndex === 'number' ? ytQueueIndex : '');
       for (let i = 0; i < items.length; i++) s += '|' + (items[i] && items[i].url ? items[i].url : '');
       return s;
     };
     const dataSig = (el, items) => {
       try {
+        const vs = viewStateSig(el);
         if (el && el.id === 'continueList' && typeof loadResumeMap === 'function') {
           const m = loadResumeMap() || {};
           const keys = Object.keys(m);
-          let s = 'c:' + keys.length;
+          let s = vs + '#c:' + keys.length;
           for (let i = 0; i < keys.length; i++) {
             const r = m[keys[i]];
             if (r) s += '|' + keys[i] + ':' + Math.round(r.t || 0) + '/' + Math.round(r.dur || 0);
           }
           return s;
         }
-        if (!Array.isArray(items)) return '';
-        let s = String(items.length) + ':' + (el && el.id === 'queueList' && typeof ytQueueIndex === 'number' ? ytQueueIndex : '');
+        if (!Array.isArray(items)) return vs;
+        let s = vs + '#' + String(items.length) + ':' + (el && el.id === 'queueList' && typeof ytQueueIndex === 'number' ? ytQueueIndex : '');
         const hasLive = typeof liveStatus === 'object' && liveStatus;
         const hasVinfo = typeof deckVinfoGet === 'function';
         const hasWatch = typeof deckWatchInfo === 'function';
@@ -182,7 +210,8 @@
           const lv = hasLive && u ? (liveStatus[u] || '') : '';
           const vi = hasVinfo && u ? deckVinfoGet(u) : null;
           const wi = hasWatch && u ? deckWatchInfo(u) : null;
-          s += '|' + u + '\x1f' + (it.label || it.title || '') + '\x1f' + lv + '\x1f' + (vi && vi.thumb ? '1' : '0') + (wi && wi.done ? 'D' : '') + (it.done ? 'd' : '');
+          const tags = Array.isArray(it.tags) && it.tags.length ? it.tags.join(',') : '';
+          s += '|' + u + '\x1f' + (it.label || it.title || '') + '\x1f' + lv + '\x1f' + (vi && vi.thumb ? '1' : '0') + (wi && wi.done ? 'D' : '') + (it.done ? 'd' : '') + (it.pinned ? 'P' : '') + (tags ? '\x1f' + tags : '');
         }
         return s;
       } catch (_) { return ''; }
@@ -254,7 +283,10 @@
       lastDataSig = dataSig(el, items);
       lastRunAt = Date.now();
       if (!el || (typeof deckBootDone !== 'undefined' && !deckBootDone) || !el.childNodes.length) {
-        return orig.apply(self, args);
+        const res = orig.apply(self, args);
+        lastSig = itemsSig(el, items);
+        lastDataSig = dataSig(el, items);
+        return res;
       }
       let outer = el && !pend.has(el);
       // A second synchronous render (add then remove, remove then Undo) must
@@ -270,7 +302,11 @@
       __rkBypass = true;
       let r;
       try { r = orig.apply(self, args); }
-      finally { __rkBypass = prevBypass; }
+      finally {
+        __rkBypass = prevBypass;
+        lastSig = itemsSig(el, items);
+        lastDataSig = dataSig(el, items);
+      }
       if (outer && !settle(el, false)) requestAnimationFrame(() => settle(el, true));
       return r;
     };

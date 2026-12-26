@@ -280,6 +280,10 @@ test('buildSilentInstallCommand waits for exit, runs silent /S /D=, cleans temp 
     execPath: 'F:\\Software\\Deck App\\Deck-Standard-x64.exe'
   });
   assert.match(cmd, /Wait-Process -Id 4321/);
+  assert.match(cmd, /\$targetExe = 'F:\\Software\\Deck App\\Deck-Standard-x64\.exe'/);
+  assert.match(cmd, /Stop-Process -Force/);
+  assert.match(cmd, /\[IO\.File\]::Open\(\$targetExe/);
+  assert.match(cmd, /execPath still locked/);
   assert.match(cmd, /-ArgumentList '\/S \/D=F:\\Software\\Deck App' -Wait/);
   assert.doesNotMatch(cmd, /-Verb RunAs/);
   assert.match(cmd, /Remove-Item -LiteralPath 'C:\\Temp\\Deck-Setup-1\.3\.10-x64\.exe'/);
