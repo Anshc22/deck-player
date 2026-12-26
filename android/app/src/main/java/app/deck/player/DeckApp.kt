@@ -6,6 +6,8 @@ import app.deck.player.data.AndroidSecureStore
 import app.deck.player.data.DeckRepository
 import app.deck.player.data.LanDownloadManager
 import app.deck.player.data.LanPeerClient
+import app.deck.player.data.PlatformMetaClient
+import app.deck.player.data.PreferencesStore
 import app.deck.player.data.SupabaseSyncClient
 import app.deck.player.data.TvMazeClient
 import app.deck.player.service.LanDownloadService
@@ -20,6 +22,8 @@ import java.util.concurrent.TimeUnit
 class DeckApp : Application(), ImageLoaderFactory {
     lateinit var secureStore: AndroidSecureStore
         private set
+    lateinit var prefsStore: PreferencesStore
+        private set
     lateinit var syncClient: SupabaseSyncClient
         private set
     lateinit var lanClient: LanPeerClient
@@ -27,6 +31,8 @@ class DeckApp : Application(), ImageLoaderFactory {
     lateinit var downloadManager: LanDownloadManager
         private set
     lateinit var tvMazeClient: TvMazeClient
+        private set
+    lateinit var platformMetaClient: PlatformMetaClient
         private set
     lateinit var repository: DeckRepository
         private set
@@ -50,11 +56,21 @@ class DeckApp : Application(), ImageLoaderFactory {
         ).apply { mkdirs() }
 
         secureStore = AndroidSecureStore(this)
+        prefsStore = PreferencesStore(File(filesDir, "deck_android_prefs.json"))
         syncClient = SupabaseSyncClient(secureStore, mediaHttpClient)
         lanClient = LanPeerClient()
         downloadManager = LanDownloadManager(transfersRoot, mediaHttpClient)
         tvMazeClient = TvMazeClient(File(cacheDir, "tvmaze_cache.json"))
-        repository = DeckRepository(syncClient, lanClient, downloadManager, tvMazeClient)
+        platformMetaClient = PlatformMetaClient(mediaHttpClient)
+        repository = DeckRepository(
+            syncClient = syncClient,
+            lanClient = lanClient,
+            downloadManager = downloadManager,
+            tvMazeClient = tvMazeClient,
+            prefsStore = prefsStore,
+            platformMetaClient = platformMetaClient,
+            cacheRootDir = cacheDir
+        )
     }
 
     override fun newImageLoader(): ImageLoader {

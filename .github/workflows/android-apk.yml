@@ -26,9 +26,16 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Run JVM unit & Desktop interop tests
+      - name: Run JVM unit, Desktop interop & Compose screenshot tests
         working-directory: android
         run: gradle testDebugUnitTest --stacktrace
+
+      - name: Upload rendered Compose UI screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: Deck-Android-Screenshots
+          path: android/app/build/screenshots/*.png
+          retention-days: 30
 
       - name: Generate sideload signing keystore (when repo secret not set)
         run: |
@@ -65,15 +72,15 @@ jobs:
           echo "--- Native libs inside APK ---"
           unzip -l "$APK" | grep '\.so$' || true
           mkdir -p android/release
-          cp "$APK" android/release/Deck-Android-v1.3.38.apk
-          sha256sum android/release/Deck-Android-v1.3.38.apk | tee android/release/SHA256SUMS.txt
-          ls -lh android/release/Deck-Android-v1.3.38.apk
+          cp "$APK" android/release/Deck-Android-v1.3.39.apk
+          sha256sum android/release/Deck-Android-v1.3.39.apk | tee android/release/SHA256SUMS.txt
+          ls -lh android/release/Deck-Android-v1.3.39.apk
 
       - name: Upload Deck Android Release APK
         uses: actions/upload-artifact@v4
         with:
           name: Deck-Android-Release-APK
           path: |
-            android/release/Deck-Android-v1.3.38.apk
+            android/release/Deck-Android-v1.3.39.apk
             android/release/SHA256SUMS.txt
           retention-days: 90

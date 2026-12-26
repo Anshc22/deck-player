@@ -20,18 +20,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -74,6 +79,7 @@ fun AccountSyncScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val st = state.syncStatus
+    val prefs = state.prefs
 
     var projectUrl by rememberSaveable(st.url) { mutableStateOf(st.url) }
     var anonKey by rememberSaveable { mutableStateOf("") }
@@ -110,7 +116,7 @@ fun AccountSyncScreen(
         item(key = "sync_hdr") {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Account & Cloud Sync", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = DeckText)
+                    Text("Account, Sync & Settings", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = DeckText)
                     Text("Encrypted Supabase sync · identical to Desktop Deck", fontSize = 12.sp, color = DeckTextMuted)
                 }
                 Surface(
@@ -141,7 +147,6 @@ fun AccountSyncScreen(
             }
         }
 
-        // Connected dashboard
         if (st.signedIn && st.unlocked) {
             item(key = "connected_card") {
                 Surface(
@@ -202,16 +207,8 @@ fun AccountSyncScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 st.buckets.entries.sortedBy { it.key }.forEach { (name, meta) ->
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = DeckSurfaceHigh
-                                    ) {
-                                        Text(
-                                            "$name · r${meta.revision}",
-                                            fontSize = 11.sp,
-                                            color = DeckText,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
+                                    Surface(shape = RoundedCornerShape(8.dp), color = DeckSurfaceHigh) {
+                                        Text("$name · r${meta.revision}", fontSize = 11.sp, color = DeckText, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                                     }
                                 }
                             }
@@ -220,7 +217,6 @@ fun AccountSyncScreen(
                 }
             }
         } else {
-            // Step 1: Supabase Project
             item(key = "step1") {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -296,7 +292,6 @@ fun AccountSyncScreen(
                 }
             }
 
-            // Step 2: Account Sign-in
             if (st.configured && !st.signedIn) {
                 item(key = "step2") {
                     Surface(
@@ -331,23 +326,11 @@ fun AccountSyncScreen(
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
                                         enabled = !busy && email.isNotBlank(),
-                                        onClick = {
-                                            scope.launch {
-                                                busy = true
-                                                repository.sendOtp(email)
-                                                busy = false
-                                            }
-                                        }
+                                        onClick = { scope.launch { busy = true; repository.sendOtp(email); busy = false } }
                                     ) { Text("Send Code", color = DeckText) }
                                     Button(
                                         enabled = !busy && email.isNotBlank() && otpCode.isNotBlank(),
-                                        onClick = {
-                                            scope.launch {
-                                                busy = true
-                                                repository.verifyOtp(email, otpCode)
-                                                busy = false
-                                            }
-                                        },
+                                        onClick = { scope.launch { busy = true; repository.verifyOtp(email, otpCode); busy = false } },
                                         colors = ButtonDefaults.buttonColors(containerColor = DeckAccent, contentColor = Color(0xFF06131D))
                                     ) { Text("Verify") }
                                 }
@@ -364,13 +347,7 @@ fun AccountSyncScreen(
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         enabled = !busy && email.isNotBlank() && password.length >= 6,
-                                        onClick = {
-                                            scope.launch {
-                                                busy = true
-                                                repository.signInPassword(email, password, create = false)
-                                                busy = false
-                                            }
-                                        },
+                                        onClick = { scope.launch { busy = true; repository.signInPassword(email, password, create = false); busy = false } },
                                         colors = ButtonDefaults.buttonColors(containerColor = DeckAccent, contentColor = Color(0xFF06131D))
                                     ) { Text("Sign In") }
                                     OutlinedButton(
@@ -389,7 +366,6 @@ fun AccountSyncScreen(
                 }
             }
 
-            // Step 3: Unlock E2EE Passphrase
             if (st.signedIn && !st.unlocked) {
                 item(key = "step3") {
                     Surface(
@@ -399,11 +375,7 @@ fun AccountSyncScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("3. Unlock Encrypted Vault", fontWeight = FontWeight.SemiBold, color = DeckText)
-                            Text(
-                                "Signed in as ${st.email}. Enter the same sync passphrase you use on Desktop Deck (minimum 8 characters).",
-                                fontSize = 12.sp,
-                                color = DeckTextMuted
-                            )
+                            Text("Signed in as ${st.email}. Enter the same sync passphrase you use on Desktop Deck.", fontSize = 12.sp, color = DeckTextMuted)
                             OutlinedTextField(
                                 value = passphrase,
                                 onValueChange = { passphrase = it },
@@ -432,11 +404,69 @@ fun AccountSyncScreen(
                                     }
                                     Text("Unlock & Sync", fontWeight = FontWeight.SemiBold)
                                 }
-                                OutlinedButton(
-                                    enabled = !busy,
-                                    onClick = { scope.launch { repository.signOut() } }
-                                ) { Text("Sign Out", color = DeckText) }
+                                OutlinedButton(enabled = !busy, onClick = { scope.launch { repository.signOut() } }) {
+                                    Text("Sign Out", color = DeckText)
+                                }
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Playback & App Settings card
+        item(key = "app_settings") {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = DeckSurface,
+                modifier = Modifier.fillMaxWidth().border(1.dp, DeckBorder, RoundedCornerShape(16.dp))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Playback & App Settings", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = DeckText)
+
+                    SettingToggleRow("Auto-Next Episode (10s countdown)", prefs.autoNextEpisode) { v ->
+                        repository.updatePreferences { it.copy(autoNextEpisode = v) }
+                    }
+                    SettingToggleRow("Wi-Fi Only Downloads", prefs.wifiOnlyDownloads) { v ->
+                        repository.updatePreferences { it.copy(wifiOnlyDownloads = v) }
+                    }
+                    SettingToggleRow("Background Audio Playback", prefs.backgroundAudio) { v ->
+                        repository.updatePreferences { it.copy(backgroundAudio = v) }
+                    }
+
+                    Text("Default Speed", fontSize = 12.sp, color = DeckTextMuted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { sp ->
+                            FilterChip(
+                                selected = kotlin.math.abs(prefs.defaultSpeed - sp) < 0.05f,
+                                onClick = { repository.updatePreferences { it.copy(defaultSpeed = sp) } },
+                                label = { Text("${sp}x", fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckAccent.copy(alpha = 0.2f), selectedLabelColor = DeckAccent)
+                            )
+                        }
+                    }
+
+                    Text("Auto-Sync Interval", fontSize = 12.sp, color = DeckTextMuted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(30 to "30s", 60 to "60s", 90 to "90s", 300 to "5m", 0 to "Manual").forEach { (sec, lbl) ->
+                            FilterChip(
+                                selected = prefs.autoSyncSec == sec,
+                                onClick = { repository.updatePreferences { it.copy(autoSyncSec = sec) } },
+                                label = { Text(lbl, fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckAccent.copy(alpha = 0.2f), selectedLabelColor = DeckAccent)
+                            )
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Image & Poster Cache", fontSize = 13.sp, color = DeckText)
+                            Text(formatBytes(state.cacheBytes), fontSize = 11.sp, color = DeckTextMuted)
+                        }
+                        OutlinedButton(onClick = { repository.clearAppCaches() }) {
+                            Icon(Icons.Default.CleaningServices, contentDescription = null, tint = DeckAccent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Clear Cache", color = DeckText, fontSize = 12.sp)
                         }
                     }
                 }
@@ -474,10 +504,7 @@ fun AccountSyncScreen(
                     color = DeckSurface,
                     modifier = Modifier.fillMaxWidth().border(1.dp, DeckBorder, RoundedCornerShape(12.dp))
                 ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(f.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = DeckText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${f.show.ifBlank { "Video" }} · ${formatBytes(f.size)}", fontSize = 11.sp, color = DeckTextMuted)
@@ -502,6 +529,18 @@ fun AccountSyncScreen(
         }
 
         item(key = "sync_bottom") { Spacer(Modifier.height(12.dp)) }
+    }
+}
+
+@Composable
+private fun SettingToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 13.sp, color = DeckText, modifier = Modifier.weight(1f))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF06131D), checkedTrackColor = DeckAccent)
+        )
     }
 }
 

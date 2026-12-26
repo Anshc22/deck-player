@@ -42,6 +42,73 @@ data class SyncStatus(
 
 @Immutable
 @Serializable
+data class AppPreferences(
+    val defaultSpeed: Float = 1.0f,
+    val defaultAspectMode: String = "fit", // "fit" | "fill" | "stretch"
+    val autoNextEpisode: Boolean = true,
+    val wifiOnlyDownloads: Boolean = false,
+    val subtitleFontScale: Float = 1.0f, // 0.8f .. 1.5f
+    val autoSyncSec: Int = 90, // 30 | 60 | 90 | 300 | 0 (manual)
+    val backgroundAudio: Boolean = false,
+    val subDelaysMs: Map<String, Long> = emptyMap()
+)
+
+@Immutable
+data class LiveChannelStatus(
+    val url: String,
+    val platform: String,
+    val channelName: String,
+    val isLive: Boolean,
+    val viewerCount: Int = 0,
+    val streamTitle: String = "",
+    val gameName: String = "",
+    val thumbUrl: String? = null
+)
+
+@Immutable
+data class ChannelStat(
+    val name: String,
+    val watchMs: Long
+)
+
+@Immutable
+data class HistoryStatsSummary(
+    val totalWatchMs: Long = 0L,
+    val totalEntries: Int = 0,
+    val platformMs: Map<String, Long> = emptyMap(),
+    val topChannels: List<ChannelStat> = emptyList()
+)
+
+@Immutable
+data class NowPlayingState(
+    val title: String,
+    val subtitle: String,
+    val url: String,
+    val episodeId: String? = null,
+    val localPath: String? = null,
+    val streamUrl: String? = null,
+    val token: String? = null,
+    val accountTag: String? = null,
+    val thumbUrl: String? = null,
+    val resumeSec: Long = 0L,
+    val durationSec: Long = 0L,
+    val isNativeVideo: Boolean = false
+)
+
+@Immutable
+data class SearchResultItem(
+    val id: String,
+    val category: String, // "tv", "movie", "library", "queue", "favorites", "playlists", "history"
+    val title: String,
+    val subtitle: String,
+    val url: String,
+    val thumbUrl: String? = null,
+    val episodeId: String? = null,
+    val badge: String = ""
+)
+
+@Immutable
+@Serializable
 data class SyncedLanPeerRecord(
     val peerId: String = "",
     val deviceName: String = "",
@@ -197,6 +264,7 @@ data class ContinueItem(
     val resumeSec: Long,
     val durationSec: Long,
     val updatedAt: Long,
+    val episodeId: String? = null,
     val localPath: String? = null,
     val streamUrl: String? = null,
     val token: String? = null,
@@ -224,6 +292,7 @@ data class PlaylistGroup(
 @Immutable
 data class DeckUiState(
     val syncStatus: SyncStatus = SyncStatus(),
+    val prefs: AppPreferences = AppPreferences(),
     val peers: List<OnlineLanPeer> = emptyList(),
     val probingPeers: Boolean = false,
     val shows: List<TvShowGroup> = emptyList(),
@@ -235,8 +304,13 @@ data class DeckUiState(
     val watchLater: List<SavedMediaItem> = emptyList(),
     val playlists: List<PlaylistGroup> = emptyList(),
     val history: List<HistoryRow> = emptyList(),
+    val historyStats: HistoryStatsSummary = HistoryStatsSummary(),
+    val liveStatus: Map<String, LiveChannelStatus> = emptyMap(),
+    val checkingLive: Boolean = false,
+    val nowPlaying: NowPlayingState? = null,
     val downloads: Map<String, DownloadTaskState> = emptyMap(),
     val downloadedFiles: List<DownloadedFile> = emptyList(),
     val downloadedBytesTotal: Long = 0,
+    val cacheBytes: Long = 0,
     val snackMessage: String? = null
 )

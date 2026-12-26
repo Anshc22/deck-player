@@ -8,6 +8,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -22,8 +24,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * Keeps large LAN episode downloads running smoothly even when the phone screen locks,
- * with live progress, MB/s speed, ETA, and a one-tap Cancel action.
+ * Foreground Service keeping single and batch season LAN downloads alive when the screen locks,
+ * respecting the Wi-Fi-only preference, with live progress, MB/s speed, ETA, and Cancel action.
  */
 class LanDownloadService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -51,28 +53,48 @@ class LanDownloadService : Service() {
             return START_NOT_STICKY
         }
 
-        val epId = intent?.getStringExtra(EXTRA_EPISODE_ID).orEmpty()
-        val ep = app.repository.findEpisodeById(epId)
-        if (ep == null) {
+        if (app.repository.uiState.value.prefs.wifiOnlyDownloads && !isOnWifiOrEthernet(this)) {
+            app.repository.postSnack("Wi-Fi only downloads enabled — connect to Wi-Fi or change in Sync settings.")
             if (!app.downloadManager.hasActiveDownloads()) stopSelfGracefully()
             return START_NOT_STICKY
         }
 
-        val initNotif = buildNotification("Downloading ${ep.title}", "Connecting to ${ep.peerName ?: "PC"}…", 0, true, "")
+        val episodeIds = intent?.getStringArrayListExtra(EXTRA_EPISODE_IDS)
+            ?: intent?.getStringExtra(EXTRA_EPISODE_ID)?.takeIf { it.isNotBlank() }?.let { arrayListOf(it) }
+            ?: arrayListOf()
+
+        val episodes = episodeIds.mapNotNull { app.repository.findEpisodeById(it) }
+            .filter { it.localPath == null && !it.streamUrl.isNullOrBlank() }
+
+        if (episodes.isEmpty()) {
+            if (!app.downloadManager.hasActiveDownloads()) stopSelfGracefully()
+            return START_NOT_STICKY
+        }
+
+        val firstTitle = episodes.first().title
+        val initNotif = buildNotification(
+            if (episodes.size > 1) "Downloading ${episodes.size} episodes…" else "Downloading $firstTitle",
+            "Connecting to ${episodes.first().peerName ?: "PC"}…",
+            0,
+            true,
+            ""
+        )
         startForegroundCompat(initNotif)
-        runCatching { wakeLock?.acquire(30 * 60 * 1000L) }
+        runCatching { wakeLock?.acquire(60 * 60 * 1000L) }
 
         serviceScope.launch {
-            var lastNotifMs = 0L
-            app.downloadManager.downloadEpisode(ep) { st ->
-                val now = System.currentTimeMillis()
-                val isFinal = st.status in setOf("done", "cancelled", "error")
-                if (isFinal || now - lastNotifMs >= 450L) {
-                    lastNotifMs = now
-                    updateNotification(st)
+            for (ep in episodes) {
+                var lastNotifMs = 0L
+                app.downloadManager.downloadEpisode(ep) { st ->
+                    val now = System.currentTimeMillis()
+                    val isFinal = st.status in setOf("done", "cancelled", "error")
+                    if (isFinal || now - lastNotifMs >= 450L) {
+                        lastNotifMs = now
+                        updateNotification(st)
+                    }
                 }
+                app.repository.refreshDownloadedFiles()
             }
-            app.repository.refreshDownloadedFiles()
             if (!app.downloadManager.hasActiveDownloads()) {
                 stopSelfGracefully()
             }
@@ -183,6 +205,7 @@ class LanDownloadService : Service() {
         const val ACTION_START = "app.deck.player.action.START_DOWNLOAD"
         const val ACTION_CANCEL = "app.deck.player.action.CANCEL_DOWNLOAD"
         const val EXTRA_EPISODE_ID = "episode_id"
+        const val EXTRA_EPISODE_IDS = "episode_ids"
         const val EXTRA_TRANSFER_ID = "transfer_id"
 
         fun ensureChannel(context: Context) {
@@ -196,10 +219,24 @@ class LanDownloadService : Service() {
             }
         }
 
+        fun isOnWifiOrEthernet(context: Context): Boolean {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        }
+
         fun startDownload(context: Context, episodeId: String) {
+            startBatchDownload(context, listOf(episodeId))
+        }
+
+        fun startBatchDownload(context: Context, episodeIds: List<String>) {
+            if (episodeIds.isEmpty()) return
             val i = Intent(context, LanDownloadService::class.java).apply {
                 action = ACTION_START
-                putExtra(EXTRA_EPISODE_ID, episodeId)
+                putStringArrayListExtra(EXTRA_EPISODE_IDS, ArrayList(episodeIds))
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(i)

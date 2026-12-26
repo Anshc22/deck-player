@@ -27,9 +27,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -41,6 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import app.deck.player.data.DeckRepository
 import app.deck.player.data.DeckUiState
 import app.deck.player.data.DownloadTaskState
+import app.deck.player.data.OnlineLanPeer
 import app.deck.player.data.TvEpisodeItem
 import app.deck.player.data.TvShowGroup
 import app.deck.player.player.VideoPlayerActivity
@@ -70,6 +74,7 @@ import app.deck.player.service.LanDownloadService
 import app.deck.player.ui.theme.DeckAccent
 import app.deck.player.ui.theme.DeckBorder
 import app.deck.player.ui.theme.DeckGreen
+import app.deck.player.ui.theme.DeckRed
 import app.deck.player.ui.theme.DeckSurface
 import app.deck.player.ui.theme.DeckSurfaceHigh
 import app.deck.player.ui.theme.DeckText
@@ -81,13 +86,15 @@ import kotlinx.coroutines.launch
 @Composable
 fun TvLibraryScreen(
     state: DeckUiState,
-    repository: DeckRepository
+    repository: DeckRepository,
+    onOpenSearch: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var offlineOnly by rememberSaveable { mutableStateOf(false) }
     var selectedShowKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingPeer by remember { mutableStateOf<OnlineLanPeer?>(null) }
 
     val activeTransfers = remember(state.downloads) {
         state.downloads.values.filter { it.status == "starting" || it.status == "downloading" }
@@ -119,7 +126,6 @@ fun TvLibraryScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header + Refresh
         item(key = "tv_hdr", contentType = "header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -133,6 +139,9 @@ fun TvLibraryScreen(
                         fontSize = 12.sp,
                         color = DeckTextMuted
                     )
+                }
+                IconButton(onClick = onOpenSearch) {
+                    Icon(Icons.Default.Search, contentDescription = "Search", tint = DeckText)
                 }
                 if (state.probingPeers) {
                     CircularProgressIndicator(
@@ -148,7 +157,7 @@ fun TvLibraryScreen(
             }
         }
 
-        // Peer status chips
+        // Peer status chips (tap to rename or remove offline PC)
         if (state.peers.isNotEmpty()) {
             item(key = "peer_chips", contentType = "peers") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -156,11 +165,13 @@ fun TvLibraryScreen(
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = if (peer.online) DeckGreen.copy(alpha = 0.14f) else DeckSurface,
-                            modifier = Modifier.border(
-                                1.dp,
-                                if (peer.online) DeckGreen.copy(alpha = 0.45f) else DeckBorder,
-                                RoundedCornerShape(20.dp)
-                            )
+                            modifier = Modifier
+                                .border(
+                                    1.dp,
+                                    if (peer.online) DeckGreen.copy(alpha = 0.45f) else DeckBorder,
+                                    RoundedCornerShape(20.dp)
+                                )
+                                .clickable { editingPeer = peer }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -178,6 +189,7 @@ fun TvLibraryScreen(
                                     fontSize = 12.sp,
                                     color = if (peer.online) DeckText else DeckTextMuted
                                 )
+                                Icon(Icons.Default.Edit, contentDescription = "Edit PC", tint = DeckTextMuted, modifier = Modifier.size(12.dp))
                             }
                         }
                     }
@@ -215,7 +227,7 @@ fun TvLibraryScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Search shows or movies…", fontSize = 13.sp) },
+                    placeholder = { Text("Filter shows or movies…", fontSize = 13.sp) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -239,7 +251,6 @@ fun TvLibraryScreen(
             }
         }
 
-        // Empty state
         if (filteredShows.isEmpty() && filteredMovies.isEmpty()) {
             item(key = "empty_tv", contentType = "empty") {
                 Surface(
@@ -261,7 +272,6 @@ fun TvLibraryScreen(
             }
         }
 
-        // TV Shows 2-column grid (chunked rows inside LazyColumn for silky 120 FPS unified scrolling)
         if (showPairs.isNotEmpty()) {
             item(key = "shows_title", contentType = "section") {
                 Text("TV Shows (${filteredShows.size})", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DeckText)
@@ -289,7 +299,6 @@ fun TvLibraryScreen(
             }
         }
 
-        // Movies & Other files
         if (filteredMovies.isNotEmpty()) {
             item(key = "movies_title", contentType = "section") {
                 Text("Movies & Videos (${filteredMovies.size})", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DeckText)
@@ -313,12 +322,60 @@ fun TvLibraryScreen(
         item(key = "tv_bottom") { Spacer(Modifier.height(12.dp)) }
     }
 
-    // Show detail modal sheet with seasons & episodes
+    // Rename or Remove PC peer dialog
+    editingPeer?.let { peer ->
+        var aliasInput by remember(peer.peerId) { mutableStateOf(peer.displayName) }
+        AlertDialog(
+            onDismissRequest = { editingPeer = null },
+            containerColor = DeckSurface,
+            titleContentColor = DeckText,
+            textContentColor = DeckText,
+            title = { Text("Manage PC: ${peer.displayName}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (peer.online) "Online at ${peer.ip}:${peer.port} · ${peer.fileCount} files" else peer.error.ifBlank { "Offline" },
+                        fontSize = 12.sp,
+                        color = if (peer.online) DeckGreen else DeckTextMuted
+                    )
+                    OutlinedTextField(
+                        value = aliasInput,
+                        onValueChange = { aliasInput = it },
+                        label = { Text("Custom PC Name (syncs across devices)") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    repository.renamePeer(peer.peerId, peer.deviceName, aliasInput)
+                    editingPeer = null
+                }) { Text("Save Name", color = DeckAccent) }
+            },
+            dismissButton = {
+                Row {
+                    if (!peer.online) {
+                        TextButton(onClick = {
+                            repository.removeOfflinePeer(peer.peerId)
+                            editingPeer = null
+                        }) { Text("Remove", color = DeckRed) }
+                    }
+                    TextButton(onClick = { editingPeer = null }) { Text("Close", color = DeckTextMuted) }
+                }
+            }
+        )
+    }
+
+    // Show detail modal sheet with seasons, batch Save Season button & episodes
     if (selectedShow != null) {
         var selectedSeason by remember(selectedShow.key) { mutableIntStateOf(selectedShow.seasons.firstOrNull() ?: 1) }
         val seasonEps = remember(selectedShow.episodes, selectedSeason) {
             selectedShow.episodes.filter { it.season == selectedSeason }
         }
+        val missingInSeason = remember(seasonEps) {
+            seasonEps.filter { it.localPath == null && !it.streamUrl.isNullOrBlank() }
+        }
+
         ModalBottomSheet(
             onDismissRequest = { selectedShowKey = null },
             containerColor = Color(0xFF10141C),
@@ -329,13 +386,27 @@ fun TvLibraryScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
             ) {
-                Text(selectedShow.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = DeckText)
-                val metaLine = buildString {
-                    append("${selectedShow.episodes.size} episodes")
-                    if (selectedShow.localCount > 0) append(" · ${selectedShow.localCount} offline")
-                    if (selectedShow.onlinePeerNames.isNotEmpty()) append(" · On ${selectedShow.onlinePeerNames.joinToString(", ")}")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(selectedShow.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = DeckText)
+                        val metaLine = buildString {
+                            append("${selectedShow.episodes.size} episodes")
+                            if (selectedShow.localCount > 0) append(" · ${selectedShow.localCount} offline")
+                            if (selectedShow.onlinePeerNames.isNotEmpty()) append(" · On ${selectedShow.onlinePeerNames.joinToString(", ")}")
+                        }
+                        Text(metaLine, fontSize = 12.sp, color = DeckTextMuted)
+                    }
+                    if (missingInSeason.isNotEmpty()) {
+                        TextButton(onClick = {
+                            LanDownloadService.startBatchDownload(context, missingInSeason.map { it.id })
+                            repository.postSnack("Queued ${missingInSeason.size} episode(s) for offline download.")
+                        }) {
+                            Icon(Icons.Default.Download, contentDescription = null, tint = DeckAccent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Save S$selectedSeason (${missingInSeason.size})", color = DeckAccent, fontSize = 12.sp)
+                        }
+                    }
                 }
-                Text(metaLine, fontSize = 12.sp, color = DeckTextMuted)
                 if (!selectedShow.summary.isNullOrBlank()) {
                     Spacer(Modifier.height(6.dp))
                     Text(selectedShow.summary, fontSize = 12.sp, color = DeckTextMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -429,9 +500,7 @@ private fun ShowPosterCard(show: TvShowGroup, modifier: Modifier, onClick: () ->
                 Surface(
                     shape = RoundedCornerShape(6.dp),
                     color = badgeColor.copy(alpha = 0.22f),
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(8.dp)
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
                 ) {
                     Text(
                         badge,
@@ -446,11 +515,7 @@ private fun ShowPosterCard(show: TvShowGroup, modifier: Modifier, onClick: () ->
             }
             Column(modifier = Modifier.padding(10.dp)) {
                 Text(show.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DeckText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    "${show.episodes.size} eps · ${show.watchedCount} watched",
-                    fontSize = 11.sp,
-                    color = DeckTextMuted
-                )
+                Text("${show.episodes.size} eps · ${show.watchedCount} watched", fontSize = 11.sp, color = DeckTextMuted)
             }
         }
     }
@@ -510,7 +575,7 @@ private fun EpisodeRow(
 
                 if (activeDownload != null) {
                     IconButton(onClick = onCancelDownload) {
-                        Icon(Icons.Default.Close, contentDescription = "Cancel", tint = Color(0xFFEF4444))
+                        Icon(Icons.Default.Close, contentDescription = "Cancel", tint = DeckRed)
                     }
                 } else if (ep.localPath != null) {
                     IconButton(onClick = onDeleteOffline) {

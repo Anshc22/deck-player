@@ -28,17 +28,25 @@ import java.io.File
 
 /**
  * Single source of truth for Deck Android.
- * All JSON parsing, crypto, networking, and collection building runs off the main thread
- * on Dispatchers.Default / Dispatchers.IO so Compose stays locked at 60-120+ FPS.
+ * All JSON parsing, crypto, networking, stats aggregation, and universal search
+ * execute off the main thread on Dispatchers.Default / Dispatchers.IO so Compose stays locked at 60-120+ FPS.
  */
 class DeckRepository(
     val syncClient: SupabaseSyncClient,
     val lanClient: LanPeerClient,
     val downloadManager: LanDownloadManager,
-    val tvMazeClient: TvMazeClient
+    val tvMazeClient: TvMazeClient,
+    val prefsStore: PreferencesStore,
+    val platformMetaClient: PlatformMetaClient,
+    private val cacheRootDir: File? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val _uiState = MutableStateFlow(DeckUiState(syncStatus = syncClient.currentStatus()))
+    private val _uiState = MutableStateFlow(
+        DeckUiState(
+            syncStatus = syncClient.currentStatus(),
+            prefs = prefsStore.load()
+        )
+    )
     val uiState: StateFlow<DeckUiState> = _uiState.asStateFlow()
 
     @Volatile
@@ -69,7 +77,10 @@ class DeckRepository(
         autoSyncJob?.cancel()
         autoSyncJob = scope.launch {
             while (true) {
-                delay(90_000L)
+                val sec = _uiState.value.prefs.autoSyncSec
+                val waitMs = if (sec > 0) (sec.coerceAtLeast(30) * 1000L) else 60_000L
+                delay(waitMs)
+                if (_uiState.value.prefs.autoSyncSec <= 0) continue
                 val st = syncClient.currentStatus()
                 if (st.signedIn && st.unlocked && st.enabled) {
                     syncNow(silent = true)
@@ -80,12 +91,62 @@ class DeckRepository(
 
     fun findEpisodeById(id: String): TvEpisodeItem? = latestEpisodesById[id]
 
+    /**
+     * Finds the next episode in the same TV show (same season next ep, or next season ep 1)
+     * for Desktop-matching 10-second Auto-Next Episode playback.
+     */
+    fun findNextEpisode(currentEpisodeId: String): TvEpisodeItem? {
+        val cur = latestEpisodesById[currentEpisodeId] ?: return null
+        if (cur.show.isBlank()) return null
+        val show = _uiState.value.shows.firstOrNull { it.key == cur.show.lowercase() } ?: return null
+        val idx = show.episodes.indexOfFirst { it.id == currentEpisodeId }
+        if (idx < 0 || idx + 1 >= show.episodes.size) return null
+        return show.episodes[idx + 1]
+    }
+
+    fun updatePreferences(transform: (AppPreferences) -> AppPreferences) {
+        val next = transform(_uiState.value.prefs)
+        _uiState.update { it.copy(prefs = next) }
+        scope.launch(Dispatchers.IO) { prefsStore.save(next) }
+    }
+
+    fun getFileSubDelayMs(originUrl: String): Long {
+        val k = resumeKeyFor(originUrl).lowercase()
+        return _uiState.value.prefs.subDelaysMs[k] ?: 0L
+    }
+
+    fun setFileSubDelayMs(originUrl: String, delayMs: Long) {
+        val k = resumeKeyFor(originUrl).lowercase()
+        val clamped = delayMs.coerceIn(-3_600_000L, 3_600_000L)
+        updatePreferences { p ->
+            val map = p.subDelaysMs.toMutableMap()
+            if (clamped == 0L) map.remove(k) else map[k] = clamped
+            // Keep map bounded
+            val trimmed = if (map.size > 300) map.entries.toList().takeLast(300).associate { it.key to it.value } else map
+            p.copy(subDelaysMs = trimmed)
+        }
+    }
+
+    fun setNowPlaying(np: NowPlayingState) {
+        _uiState.update { it.copy(nowPlaying = np) }
+    }
+
+    fun dismissNowPlaying() {
+        _uiState.update { it.copy(nowPlaying = null) }
+    }
+
     fun clearSnack() {
         _uiState.update { it.copy(snackMessage = null) }
     }
 
     fun postSnack(msg: String) {
         _uiState.update { it.copy(snackMessage = msg) }
+    }
+
+    fun buildSetupJsonForExport(): String {
+        val st = syncClient.currentStatus()
+        if (!st.configured) return ""
+        return """{"url":"${st.url}","email":"${st.email}"}"""
     }
 
     fun configureSupabase(url: String, anonKey: String): OpResult {
@@ -142,7 +203,15 @@ class DeckRepository(
 
     suspend fun signOut(): OpResult {
         val r = syncClient.signOut()
-        _uiState.update { it.copy(peers = emptyList(), syncStatus = syncClient.currentStatus(), snackMessage = r.message) }
+        _uiState.update {
+            it.copy(
+                peers = emptyList(),
+                liveStatus = emptyMap(),
+                nowPlaying = null,
+                syncStatus = syncClient.currentStatus(),
+                snackMessage = r.message
+            )
+        }
         rebuildUiState()
         return r
     }
@@ -161,6 +230,9 @@ class DeckRepository(
             if ("history" in r.pulledBuckets || _uiState.value.peers.isEmpty()) {
                 probeLanPeers()
             }
+            if ("favorites" in r.pulledBuckets) {
+                refreshLiveStatus()
+            }
         }
         return r
     }
@@ -178,8 +250,69 @@ class DeckRepository(
         val probed = lanClient.probePeers(syncedPeers, aliases, tag)
         _uiState.update { it.copy(peers = probed, probingPeers = false) }
         rebuildUiState()
-        // Lazily fetch TVMaze posters for discovered shows in background
         fetchMissingPostersAsync()
+    }
+
+    suspend fun refreshLiveStatus() {
+        val favs = _uiState.value.favorites
+        if (favs.none { it.platform == "twitch" || it.platform == "kick" }) return
+        _uiState.update { it.copy(checkingLive = true) }
+        val map = platformMetaClient.checkFavoritesLiveStatus(favs)
+        _uiState.update { it.copy(liveStatus = map, checkingLive = false) }
+    }
+
+    fun renamePeer(peerId: String, rawDeviceName: String, newAlias: String) {
+        val clean = newAlias.replace(Regex("[\\r\\n\\t]+"), " ").trim().take(40)
+        scope.launch(Dispatchers.Default) {
+            val map = readJsonObject("deck_device_aliases_v1").toMutableMap()
+            val k1 = peerId.trim().lowercase()
+            if (clean.isBlank()) {
+                map.remove(k1)
+            } else {
+                val rec = JsonObject(
+                    mapOf(
+                        "name" to JsonPrimitive(clean),
+                        "updatedAt" to JsonPrimitive(System.currentTimeMillis())
+                    )
+                )
+                if (k1.isNotBlank()) map[k1] = rec
+            }
+            syncClient.writeLocalKey("deck_device_aliases_v1", JsonObject(map).toString())
+            probeLanPeers()
+            postSnack(if (clean.isBlank()) "Reset PC name." else "Renamed PC to $clean.")
+            scheduleDebouncedSync()
+        }
+    }
+
+    fun removeOfflinePeer(peerId: String) {
+        val pid = peerId.trim()
+        if (pid.isBlank()) return
+        scope.launch(Dispatchers.Default) {
+            val map = readJsonObject("deck_lan_peers_v1").toMutableMap()
+            map[pid] = JsonObject(
+                mapOf(
+                    "peerId" to JsonPrimitive(pid),
+                    "deleted" to JsonPrimitive(true),
+                    "updatedAt" to JsonPrimitive(System.currentTimeMillis())
+                )
+            )
+            syncClient.writeLocalKey("deck_lan_peers_v1", JsonObject(map).toString())
+            _uiState.update { st -> st.copy(peers = st.peers.filterNot { it.peerId == pid }) }
+            postSnack("Removed offline PC from list.")
+            scheduleDebouncedSync()
+        }
+    }
+
+    fun clearAppCaches() {
+        scope.launch(Dispatchers.IO) {
+            val root = cacheRootDir ?: return@launch
+            val coilDir = File(root, "coil_images")
+            val tvCache = File(root, "tvmaze_cache.json")
+            runCatching { coilDir.deleteRecursively() }
+            runCatching { tvCache.delete() }
+            rebuildUiState()
+            postSnack("Cleared image & poster cache.")
+        }
     }
 
     private fun fetchMissingPostersAsync() {
@@ -214,10 +347,7 @@ class DeckRepository(
             val now = System.currentTimeMillis()
             val finished = durSec > 30L && posSec >= (durSec * 0.92).toLong()
 
-            // Update deck_resume_v1
-            val resRaw = syncClient.readLocalKey("deck_resume_v1").orEmpty()
-            val resMap = runCatching { SyncMerge.json.parseToJsonElement(resRaw).jsonObject.toMutableMap() }
-                .getOrDefault(mutableMapOf())
+            val resMap = readJsonObject("deck_resume_v1").toMutableMap()
             if (finished) {
                 resMap.remove(key)
             } else {
@@ -233,10 +363,7 @@ class DeckRepository(
             }
             syncClient.writeLocalKey("deck_resume_v1", JsonObject(resMap).toString())
 
-            // Update deck_watched_v1
-            val wRaw = syncClient.readLocalKey("deck_watched_v1").orEmpty()
-            val wMap = runCatching { SyncMerge.json.parseToJsonElement(wRaw).jsonObject.toMutableMap() }
-                .getOrDefault(mutableMapOf())
+            val wMap = readJsonObject("deck_watched_v1").toMutableMap()
             val prev = wMap[key] as? JsonObject
             val prevMax = prev?.get("max")?.jsonPrimitive?.longOrNull ?: 0L
             val prevFirst = prev?.get("first")?.jsonPrimitive?.longOrNull ?: now
@@ -252,7 +379,28 @@ class DeckRepository(
             )
             syncClient.writeLocalKey("deck_watched_v1", JsonObject(wMap).toString())
 
+            _uiState.update { st ->
+                val np = st.nowPlaying
+                if (np != null && np.url.equals(originUrl, true)) {
+                    st.copy(nowPlaying = np.copy(resumeSec = posSec, durationSec = durSec))
+                } else st
+            }
+
             rebuildUiState()
+            scheduleDebouncedSync()
+        }
+    }
+
+    fun resetProgress(originUrl: String) {
+        if (originUrl.isBlank()) return
+        scope.launch(Dispatchers.Default) {
+            val key = resumeKeyFor(originUrl)
+            val resMap = readJsonObject("deck_resume_v1").toMutableMap()
+            resMap.remove(key)
+            resMap.remove(originUrl)
+            syncClient.writeLocalKey("deck_resume_v1", JsonObject(resMap).toString())
+            rebuildUiState()
+            postSnack("Reset resume progress.")
             scheduleDebouncedSync()
         }
     }
@@ -262,9 +410,7 @@ class DeckRepository(
         scope.launch(Dispatchers.Default) {
             val key = resumeKeyFor(originUrl)
             val now = System.currentTimeMillis()
-            val wRaw = syncClient.readLocalKey("deck_watched_v1").orEmpty()
-            val wMap = runCatching { SyncMerge.json.parseToJsonElement(wRaw).jsonObject.toMutableMap() }
-                .getOrDefault(mutableMapOf())
+            val wMap = readJsonObject("deck_watched_v1").toMutableMap()
             if (currentlyWatched) {
                 wMap[key] = JsonObject(
                     mapOf(
@@ -293,20 +439,23 @@ class DeckRepository(
         val cleanUrl = url.trim()
         if (cleanUrl.isBlank()) return
         scope.launch(Dispatchers.Default) {
+            val resolved = if (title.isBlank()) platformMetaClient.resolveLinkMetadata(cleanUrl) else null
+            val finalTitle = title.ifBlank { resolved?.title ?: cleanUrl }
             val raw = syncClient.readLocalKey("deck_yt_queue_v1").orEmpty()
             val obj = runCatching { SyncMerge.json.parseToJsonElement(raw).jsonObject }.getOrNull()
             val items = (obj?.get("items") as? JsonArray)?.toMutableList() ?: mutableListOf()
-            val exists = items.any { SyncMerge.itemKey(it).equals(cleanUrl, ignoreCase = true) }
-            if (!exists) {
+            if (items.none { SyncMerge.itemKey(it).equals(cleanUrl, ignoreCase = true) }) {
                 val now = System.currentTimeMillis()
                 items.add(
                     0,
                     JsonObject(
-                        mapOf(
-                            "url" to JsonPrimitive(cleanUrl),
-                            "label" to JsonPrimitive(title.ifBlank { cleanUrl }),
-                            "addedAt" to JsonPrimitive(now)
-                        )
+                        buildMap {
+                            put("url", JsonPrimitive(cleanUrl))
+                            put("label", JsonPrimitive(finalTitle))
+                            if (!resolved?.channel.isNullOrBlank()) put("channel", JsonPrimitive(resolved!!.channel))
+                            if (!resolved?.thumbUrl.isNullOrBlank()) put("thumb", JsonPrimitive(resolved!!.thumbUrl!!))
+                            put("addedAt", JsonPrimitive(now))
+                        }
                     )
                 )
                 val next = JsonObject(
@@ -318,7 +467,7 @@ class DeckRepository(
                 )
                 syncClient.writeLocalKey("deck_yt_queue_v1", next.toString())
                 rebuildUiState()
-                postSnack("Added to Library.")
+                postSnack("Saved \"$finalTitle\" to Library.")
                 scheduleDebouncedSync()
             } else {
                 postSnack("Already in Library.")
@@ -348,16 +497,20 @@ class DeckRepository(
     }
 
     fun addToQueue(url: String, title: String) {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isBlank()) return
         scope.launch(Dispatchers.Default) {
+            val resolved = if (title.isBlank()) platformMetaClient.resolveLinkMetadata(cleanUrl) else null
+            val finalTitle = title.ifBlank { resolved?.title ?: cleanUrl }
             val raw = syncClient.readLocalKey("deck_play_queue_v1").orEmpty()
             val obj = runCatching { SyncMerge.json.parseToJsonElement(raw).jsonObject }.getOrNull()
             val items = (obj?.get("items") as? JsonArray)?.toMutableList() ?: mutableListOf()
-            if (items.none { SyncMerge.itemKey(it).equals(url, ignoreCase = true) }) {
+            if (items.none { SyncMerge.itemKey(it).equals(cleanUrl, ignoreCase = true) }) {
                 items.add(
                     JsonObject(
                         mapOf(
-                            "url" to JsonPrimitive(url),
-                            "label" to JsonPrimitive(title.ifBlank { url }),
+                            "url" to JsonPrimitive(cleanUrl),
+                            "label" to JsonPrimitive(finalTitle),
                             "addedAt" to JsonPrimitive(System.currentTimeMillis())
                         )
                     )
@@ -369,10 +522,298 @@ class DeckRepository(
                     )
                 )
                 syncClient.writeLocalKey("deck_play_queue_v1", next.toString())
+                removeTombstone("deck_cs_del_queue_v1", cleanUrl)
                 rebuildUiState()
                 postSnack("Added to Play Queue.")
                 scheduleDebouncedSync()
             }
+        }
+    }
+
+    fun removeFromQueue(url: String) {
+        scope.launch(Dispatchers.Default) {
+            val raw = syncClient.readLocalKey("deck_play_queue_v1").orEmpty()
+            val obj = runCatching { SyncMerge.json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return@launch
+            val items = (obj["items"] as? JsonArray)?.filterNot {
+                SyncMerge.itemKey(it).equals(url, ignoreCase = true)
+            } ?: return@launch
+            val next = JsonObject(
+                mapOf(
+                    "items" to JsonArray(items),
+                    "index" to JsonPrimitive((obj["index"]?.jsonPrimitive?.intOrNull ?: 0).coerceAtMost((items.size - 1).coerceAtLeast(0)))
+                )
+            )
+            syncClient.writeLocalKey("deck_play_queue_v1", next.toString())
+            recordTombstone("deck_cs_del_queue_v1", url)
+            rebuildUiState()
+            postSnack("Removed from Queue.")
+            scheduleDebouncedSync()
+        }
+    }
+
+    fun toggleFavorite(url: String, title: String) {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isBlank()) return
+        scope.launch(Dispatchers.Default) {
+            val arr = readJsonArray("deck_favorites_v1").toMutableList()
+            val idx = arr.indexOfFirst { SyncMerge.itemKey(it).equals(cleanUrl, ignoreCase = true) }
+            if (idx >= 0) {
+                arr.removeAt(idx)
+                syncClient.writeLocalKey("deck_favorites_v1", JsonArray(arr).toString())
+                recordTombstone("deck_cs_del_favorites_v1", cleanUrl)
+                rebuildUiState()
+                postSnack("Removed from Favorites.")
+            } else {
+                val resolved = if (title.isBlank()) platformMetaClient.resolveLinkMetadata(cleanUrl) else null
+                val finalTitle = title.ifBlank { resolved?.title ?: cleanUrl }
+                arr.add(
+                    0,
+                    JsonObject(
+                        mapOf(
+                            "url" to JsonPrimitive(cleanUrl),
+                            "label" to JsonPrimitive(finalTitle),
+                            "plat" to JsonPrimitive(detectPlatform(cleanUrl)),
+                            "addedAt" to JsonPrimitive(System.currentTimeMillis())
+                        )
+                    )
+                )
+                syncClient.writeLocalKey("deck_favorites_v1", JsonArray(arr).toString())
+                removeTombstone("deck_cs_del_favorites_v1", cleanUrl)
+                rebuildUiState()
+                postSnack("Added to Favorites.")
+            }
+            scheduleDebouncedSync()
+        }
+    }
+
+    fun toggleWatchLater(url: String, title: String) {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isBlank()) return
+        scope.launch(Dispatchers.Default) {
+            val arr = readJsonArray("deck_watchlater_v1").toMutableList()
+            val idx = arr.indexOfFirst { SyncMerge.itemKey(it).equals(cleanUrl, ignoreCase = true) }
+            if (idx >= 0) {
+                arr.removeAt(idx)
+                syncClient.writeLocalKey("deck_watchlater_v1", JsonArray(arr).toString())
+                recordTombstone("deck_cs_del_watchlater_v1", cleanUrl)
+                rebuildUiState()
+                postSnack("Removed from Watch Later.")
+            } else {
+                val resolved = if (title.isBlank()) platformMetaClient.resolveLinkMetadata(cleanUrl) else null
+                val finalTitle = title.ifBlank { resolved?.title ?: cleanUrl }
+                arr.add(
+                    0,
+                    JsonObject(
+                        mapOf(
+                            "url" to JsonPrimitive(cleanUrl),
+                            "label" to JsonPrimitive(finalTitle),
+                            "addedAt" to JsonPrimitive(System.currentTimeMillis())
+                        )
+                    )
+                )
+                syncClient.writeLocalKey("deck_watchlater_v1", JsonArray(arr).toString())
+                removeTombstone("deck_cs_del_watchlater_v1", cleanUrl)
+                rebuildUiState()
+                postSnack("Saved to Watch Later.")
+            }
+            scheduleDebouncedSync()
+        }
+    }
+
+    fun createPlaylist(name: String) {
+        val clean = name.trim().take(60)
+        if (clean.isBlank()) return
+        scope.launch(Dispatchers.Default) {
+            val map = readJsonObject("deck_playlists_v1").toMutableMap()
+            if (!map.containsKey(clean)) {
+                map[clean] = JsonArray(emptyList())
+                syncClient.writeLocalKey("deck_playlists_v1", JsonObject(map).toString())
+                rebuildUiState()
+                postSnack("Created playlist \"$clean\".")
+                scheduleDebouncedSync()
+            }
+        }
+    }
+
+    fun addToPlaylist(playlistName: String, url: String, title: String) {
+        val cleanPl = playlistName.trim()
+        val cleanUrl = url.trim()
+        if (cleanPl.isBlank() || cleanUrl.isBlank()) return
+        scope.launch(Dispatchers.Default) {
+            val map = readJsonObject("deck_playlists_v1").toMutableMap()
+            val list = (map[cleanPl] as? JsonArray)?.toMutableList() ?: mutableListOf()
+            if (list.none { SyncMerge.itemKey(it).equals(cleanUrl, ignoreCase = true) }) {
+                list.add(
+                    JsonObject(
+                        mapOf(
+                            "url" to JsonPrimitive(cleanUrl),
+                            "label" to JsonPrimitive(title.ifBlank { cleanUrl }),
+                            "addedAt" to JsonPrimitive(System.currentTimeMillis())
+                        )
+                    )
+                )
+                map[cleanPl] = JsonArray(list)
+                syncClient.writeLocalKey("deck_playlists_v1", JsonObject(map).toString())
+                rebuildUiState()
+                postSnack("Added to \"$cleanPl\".")
+                scheduleDebouncedSync()
+            }
+        }
+    }
+
+    fun removeFromPlaylist(playlistName: String, url: String) {
+        scope.launch(Dispatchers.Default) {
+            val map = readJsonObject("deck_playlists_v1").toMutableMap()
+            val list = (map[playlistName] as? JsonArray)?.filterNot {
+                SyncMerge.itemKey(it).equals(url, ignoreCase = true)
+            } ?: return@launch
+            map[playlistName] = JsonArray(list)
+            syncClient.writeLocalKey("deck_playlists_v1", JsonObject(map).toString())
+            rebuildUiState()
+            postSnack("Removed from \"$playlistName\".")
+            scheduleDebouncedSync()
+        }
+    }
+
+    fun deletePlaylist(playlistName: String) {
+        scope.launch(Dispatchers.Default) {
+            val map = readJsonObject("deck_playlists_v1").toMutableMap()
+            if (map.remove(playlistName) != null) {
+                syncClient.writeLocalKey("deck_playlists_v1", JsonObject(map).toString())
+                rebuildUiState()
+                postSnack("Deleted playlist \"$playlistName\".")
+                scheduleDebouncedSync()
+            }
+        }
+    }
+
+    /**
+     * Universal cross-platform search across TV Shows, Episodes, Movies, Saved Library,
+     * Play Queue, Favorites, Watch Later, Playlists, and Watch History.
+     */
+    suspend fun searchAll(rawQuery: String): List<SearchResultItem> = withContext(Dispatchers.Default) {
+        val q = rawQuery.trim().lowercase()
+        if (q.isEmpty()) return@withContext emptyList()
+        val st = _uiState.value
+        val out = ArrayList<SearchResultItem>(64)
+
+        for (s in st.shows) {
+            if (s.name.lowercase().contains(q)) {
+                val firstEp = s.episodes.firstOrNull { !it.watched } ?: s.episodes.firstOrNull()
+                out.add(
+                    SearchResultItem(
+                        id = "show:${s.key}",
+                        category = "tv",
+                        title = s.name,
+                        subtitle = "${s.episodes.size} eps · ${s.onlinePeerNames.joinToString(", ").ifBlank { "Offline" }}",
+                        url = firstEp?.originUrl.orEmpty(),
+                        thumbUrl = s.posterUrl,
+                        episodeId = firstEp?.id,
+                        badge = "TV SHOW"
+                    )
+                )
+            }
+            for (ep in s.episodes) {
+                if (ep.title.lowercase().contains(q) || ep.epTag.lowercase().contains(q) || ep.fileName.lowercase().contains(q)) {
+                    out.add(
+                        SearchResultItem(
+                            id = "ep:${ep.id}",
+                            category = "tv",
+                            title = "${ep.epTag} · ${ep.title}".trimStart(' ', '·'),
+                            subtitle = "${ep.show} · ${if (ep.localPath != null) "Offline" else ep.peerName ?: "PC"}",
+                            url = ep.originUrl,
+                            thumbUrl = ep.thumbUrl ?: s.posterUrl,
+                            episodeId = ep.id,
+                            badge = if (ep.localPath != null) "OFFLINE" else "STREAM"
+                        )
+                    )
+                }
+            }
+        }
+
+        for (m in st.movies) {
+            if (m.title.lowercase().contains(q) || m.fileName.lowercase().contains(q)) {
+                out.add(
+                    SearchResultItem(
+                        id = "mov:${m.id}",
+                        category = "movie",
+                        title = m.title,
+                        subtitle = if (m.localPath != null) "Offline movie" else "Stream · ${m.peerName ?: "PC"}",
+                        url = m.originUrl,
+                        thumbUrl = m.thumbUrl,
+                        episodeId = m.id,
+                        badge = "MOVIE"
+                    )
+                )
+            }
+        }
+
+        fun scanSaved(list: List<SavedMediaItem>, cat: String, badge: String) {
+            for (it in list) {
+                if (it.title.lowercase().contains(q) || it.subtitle.lowercase().contains(q) || it.url.lowercase().contains(q)) {
+                    out.add(
+                        SearchResultItem(
+                            id = "$cat:${it.key}",
+                            category = cat,
+                            title = it.title,
+                            subtitle = it.subtitle,
+                            url = it.url,
+                            thumbUrl = it.thumbUrl,
+                            badge = badge
+                        )
+                    )
+                }
+            }
+        }
+        scanSaved(st.library, "library", "LIBRARY")
+        scanSaved(st.queue, "queue", "QUEUE")
+        scanSaved(st.favorites, "favorites", "FAVORITE")
+        scanSaved(st.watchLater, "playlists", "WATCH LATER")
+        for (pl in st.playlists) {
+            for (it in pl.items) {
+                if (it.title.lowercase().contains(q) || pl.name.lowercase().contains(q)) {
+                    out.add(
+                        SearchResultItem(
+                            id = "pl:${pl.name}:${it.key}",
+                            category = "playlists",
+                            title = it.title,
+                            subtitle = "Playlist · ${pl.name}",
+                            url = it.url,
+                            thumbUrl = it.thumbUrl,
+                            badge = "PLAYLIST"
+                        )
+                    )
+                }
+            }
+        }
+        for (h in st.history) {
+            if (h.title.lowercase().contains(q) || h.channel.lowercase().contains(q)) {
+                out.add(
+                    SearchResultItem(
+                        id = "hist:${h.key}",
+                        category = "history",
+                        title = h.title,
+                        subtitle = listOf(h.channel, h.platform.uppercase()).filter { it.isNotBlank() }.joinToString(" · "),
+                        url = h.url,
+                        thumbUrl = h.thumbUrl,
+                        badge = "HISTORY"
+                    )
+                )
+            }
+        }
+        out.distinctBy { it.id }.take(80)
+    }
+
+    private fun recordTombstone(delKey: String, itemUrl: String) {
+        val map = readJsonObject(delKey).toMutableMap()
+        map[itemUrl] = JsonPrimitive(System.currentTimeMillis())
+        syncClient.writeLocalKey(delKey, JsonObject(map).toString())
+    }
+
+    private fun removeTombstone(delKey: String, itemUrl: String) {
+        val map = readJsonObject(delKey).toMutableMap()
+        if (map.remove(itemUrl) != null) {
+            syncClient.writeLocalKey(delKey, JsonObject(map).toString())
         }
     }
 
@@ -415,7 +856,6 @@ class DeckRepository(
             return false
         }
 
-        // Build unified TV & Movies catalog from all Online PCs + Downloaded Offline Files
         val peers = _uiState.value.peers
         val epMap = LinkedHashMap<String, TvEpisodeItem>()
 
@@ -457,7 +897,6 @@ class DeckRepository(
             }
         }
 
-        // Include downloaded files whose PC is currently offline
         for (dl in downloaded) {
             val dedupeKey = dl.fileName.lowercase()
             if (epMap.containsKey(dedupeKey)) continue
@@ -521,14 +960,15 @@ class DeckRepository(
             )
         }.sortedBy { it.name.lowercase() }
 
-        // Parse online collections from synced buckets
         val library = parseSavedList("deck_yt_queue_v1", resumeMap, watchedMap, isWrapperObject = true)
         val queue = parseSavedList("deck_play_queue_v1", resumeMap, watchedMap, isWrapperObject = true)
         val favorites = parseSavedList("deck_favorites_v1", resumeMap, watchedMap, isWrapperObject = false)
         val watchLater = parseSavedList("deck_watchlater_v1", resumeMap, watchedMap, isWrapperObject = false)
         val playlists = parsePlaylists(resumeMap, watchedMap)
         val history = parseHistory()
+        val stats = computeHistoryStats(history)
         val continueList = buildContinueWatching(resumeMap, allEps)
+        val cacheBytes = computeCacheBytes()
 
         _uiState.update {
             it.copy(
@@ -542,10 +982,49 @@ class DeckRepository(
                 watchLater = watchLater,
                 playlists = playlists,
                 history = history,
+                historyStats = stats,
                 downloadedFiles = downloaded,
-                downloadedBytesTotal = downloaded.sumOf { d -> d.size }
+                downloadedBytesTotal = downloaded.sumOf { d -> d.size },
+                cacheBytes = cacheBytes
             )
         }
+    }
+
+    private fun computeCacheBytes(): Long {
+        val root = cacheRootDir ?: return 0L
+        fun dirSize(f: File): Long {
+            if (!f.exists()) return 0L
+            if (f.isFile) return f.length()
+            return f.listFiles()?.sumOf { dirSize(it) } ?: 0L
+        }
+        return dirSize(File(root, "coil_images")) + dirSize(File(root, "tvmaze_cache.json"))
+    }
+
+    private fun computeHistoryStats(history: List<HistoryRow>): HistoryStatsSummary {
+        if (history.isEmpty()) return HistoryStatsSummary()
+        var total = 0L
+        val byPlat = HashMap<String, Long>()
+        val byChan = HashMap<String, Long>()
+        for (h in history) {
+            val ms = h.watchMs.coerceAtLeast(0L)
+            total += ms
+            val p = h.platform.ifBlank { "other" }
+            byPlat[p] = (byPlat[p] ?: 0L) + ms
+            val ch = h.channel.ifBlank { h.title.take(32) }
+            if (ch.isNotBlank() && ms > 0L) {
+                byChan[ch] = (byChan[ch] ?: 0L) + ms
+            }
+        }
+        val top = byChan.entries
+            .sortedByDescending { it.value }
+            .take(5)
+            .map { ChannelStat(it.key, it.value) }
+        return HistoryStatsSummary(
+            totalWatchMs = total,
+            totalEntries = history.size,
+            platformMs = byPlat.toList().sortedByDescending { it.second }.toMap(),
+            topChannels = top
+        )
     }
 
     private fun buildContinueWatching(
@@ -565,7 +1044,7 @@ class DeckRepository(
                 ?: if (k.startsWith("yt:")) "https://www.youtube.com/watch?v=${k.removePrefix("yt:")}" else k
             val ep = epByOrigin[url.lowercase()]
             val plat = detectPlatform(url)
-            if (plat == "local" && ep == null) continue // Local PC file not currently online/downloaded
+            if (plat == "local" && ep == null) continue
             val label = ep?.title ?: cleanMediaTitle(obj["label"]?.jsonPrimitive?.contentOrNull.orEmpty().ifBlank { url })
             out.add(
                 ContinueItem(
@@ -577,6 +1056,7 @@ class DeckRepository(
                     resumeSec = t,
                     durationSec = dur,
                     updatedAt = ts,
+                    episodeId = ep?.id,
                     localPath = ep?.localPath,
                     streamUrl = ep?.streamUrl,
                     token = ep?.token,
@@ -706,7 +1186,7 @@ class DeckRepository(
                 )
             }
         }
-        return rows.sortedByDescending { it.lastAt }.take(150)
+        return rows.sortedByDescending { it.lastAt }.take(200)
     }
 
     private fun readSyncedLanPeers(): List<SyncedLanPeerRecord> {
@@ -749,6 +1229,12 @@ class DeckRepository(
         val raw = syncClient.readLocalKey(key) ?: return JsonObject(emptyMap())
         return runCatching { SyncMerge.json.parseToJsonElement(raw).jsonObject }
             .getOrDefault(JsonObject(emptyMap()))
+    }
+
+    private fun readJsonArray(key: String): JsonArray {
+        val raw = syncClient.readLocalKey(key) ?: return JsonArray(emptyList())
+        return runCatching { SyncMerge.json.parseToJsonElement(raw).jsonArray }
+            .getOrDefault(JsonArray(emptyList()))
     }
 
     companion object {

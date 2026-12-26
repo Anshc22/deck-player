@@ -1,6 +1,8 @@
 package app.deck.player.ui
 
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,8 +28,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -37,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +63,7 @@ import app.deck.player.player.WebMediaActivity
 import app.deck.player.ui.theme.DeckAccent
 import app.deck.player.ui.theme.DeckBorder
 import app.deck.player.ui.theme.DeckGreen
+import app.deck.player.ui.theme.DeckRed
 import app.deck.player.ui.theme.DeckSurface
 import app.deck.player.ui.theme.DeckSurfaceHigh
 import app.deck.player.ui.theme.DeckText
@@ -71,11 +77,28 @@ import java.io.File
 fun HomeScreen(
     state: DeckUiState,
     repository: DeckRepository,
-    onJumpToTab: (Int) -> Unit
+    onJumpToTab: (Int) -> Unit,
+    onOpenSearch: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val synced = state.syncStatus.signedIn && state.syncStatus.unlocked
+    val liveChannels = remember(state.liveStatus) {
+        state.liveStatus.values.filter { it.isLive }.sortedByDescending { it.viewerCount }
+    }
+
+    val openLocalVideo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "Local Video"
+            VideoPlayerActivity.launchDirect(
+                context = context,
+                mediaUri = uri.toString(),
+                originUrl = uri.toString(),
+                title = DeckRepository.cleanMediaTitle(name),
+                subtitle = "Phone storage"
+            )
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -97,11 +120,18 @@ fun HomeScreen(
                     }
                     Text(subtitle, fontSize = 12.sp, color = DeckTextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                IconButton(onClick = onOpenSearch) {
+                    Icon(Icons.Default.Search, contentDescription = "Universal Search", tint = DeckText)
+                }
+                IconButton(onClick = { openLocalVideo.launch(arrayOf("video/*")) }) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = "Open phone video", tint = DeckTextMuted)
+                }
                 if (synced) {
                     IconButton(onClick = {
                         scope.launch {
                             repository.syncNow()
                             repository.probeLanPeers()
+                            repository.refreshLiveStatus()
                         }
                     }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = DeckAccent)
@@ -150,6 +180,36 @@ fun HomeScreen(
             }
         }
 
+        // Live Now strip (Twitch & Kick Favorites currently streaming)
+        if (liveChannels.isNotEmpty()) {
+            item(key = "live_hdr", contentType = "section") {
+                SectionHeader(title = "Live Now (${liveChannels.size})", actionLabel = "Favorites", onAction = { onJumpToTab(2) })
+            }
+            item(key = "live_row", contentType = "live") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(liveChannels, key = { it.url }, contentType = { "live_chip" }) { ch ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = DeckSurface,
+                            modifier = Modifier
+                                .width(200.dp)
+                                .border(1.dp, DeckRed.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                                .clickable { WebMediaActivity.launch(context, ch.url, ch.channelName) }
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(DeckRed))
+                                    Text(ch.channelName, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = DeckText, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Text("${ch.viewerCount}", fontSize = 11.sp, color = DeckRed, fontWeight = FontWeight.SemiBold)
+                                }
+                                Text(ch.streamTitle.ifBlank { ch.gameName.ifBlank { "Live stream" } }, fontSize = 11.sp, color = DeckTextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Online PCs strip
         if (synced || state.downloadedFiles.isNotEmpty()) {
             item(key = "pcs_header", contentType = "section") {
@@ -177,9 +237,7 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier.size(10.dp).clip(CircleShape).background(DeckAccent)
-                                )
+                                Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(DeckAccent))
                                 Column {
                                     Text("Saved on phone", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = DeckText)
                                     Text("${state.downloadedFiles.size} offline file(s)", fontSize = 11.sp, color = DeckTextMuted)
@@ -208,7 +266,8 @@ fun HomeScreen(
                                         item.url,
                                         item.title,
                                         "Offline on phone",
-                                        resumeSec = item.resumeSec
+                                        resumeSec = item.resumeSec,
+                                        episodeId = item.episodeId.orEmpty()
                                     )
                                 }
                                 !item.streamUrl.isNullOrBlank() -> {
@@ -220,7 +279,8 @@ fun HomeScreen(
                                         "Streaming from PC",
                                         token = item.token.orEmpty(),
                                         accountTag = item.accountTag.orEmpty(),
-                                        resumeSec = item.resumeSec
+                                        resumeSec = item.resumeSec,
+                                        episodeId = item.episodeId.orEmpty()
                                     )
                                 }
                                 else -> WebMediaActivity.launch(context, item.url, item.title)
@@ -366,14 +426,14 @@ private fun ContinueCard(item: ContinueItem, onClick: () -> Unit) {
 }
 
 @Composable
-fun CompactMediaRow(item: SavedMediaItem, onClick: () -> Unit) {
+fun CompactMediaRow(item: SavedMediaItem, liveBadge: String? = null, onClick: () -> Unit) {
     val context = LocalContext.current
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = DeckSurface,
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, DeckBorder, RoundedCornerShape(12.dp))
+            .border(1.dp, if (liveBadge != null) DeckRed.copy(alpha = 0.5f) else DeckBorder, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
     ) {
         Row(
@@ -398,6 +458,15 @@ fun CompactMediaRow(item: SavedMediaItem, onClick: () -> Unit) {
                     )
                 } else {
                     Icon(Icons.Default.PlayArrow, contentDescription = null, tint = DeckTextMuted)
+                }
+                if (liveBadge != null) {
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = DeckRed,
+                        modifier = Modifier.align(Alignment.TopStart).padding(4.dp)
+                    ) {
+                        Text(liveBadge, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
+                    }
                 }
             }
             Column(modifier = Modifier.weight(1f)) {

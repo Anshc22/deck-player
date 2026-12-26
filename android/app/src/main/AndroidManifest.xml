@@ -40,6 +40,12 @@
                     android:scheme="deckandroid"
                     android:host="auth-callback" />
             </intent-filter>
+            <!-- Share links directly to Deck from YouTube, Chrome, X, Reddit, etc. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <activity
@@ -53,7 +59,9 @@
         <activity
             android:name=".player.WebMediaActivity"
             android:exported="false"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:theme="@style/Theme.Deck.Player" />
 
         <service
