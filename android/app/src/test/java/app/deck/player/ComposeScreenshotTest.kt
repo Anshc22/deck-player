@@ -136,9 +136,9 @@ class ComposeScreenshotTest {
             size = 6_400_000_000L
         )
         val lib = listOf(
-            SavedMediaItem("yt:vndWIXZtD1A", "https://www.youtube.com/watch?v=vndWIXZtD1A", "If you have a Claude sub, watch this", "Theo · t3.gg", "youtube", null, now, 340L, 1120L, false),
-            SavedMediaItem("yt:dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Building 120 FPS Android Apps in Compose", "Android Developers", "youtube", null, now - 3600_000L, 0L, 900L, true),
-            SavedMediaItem("yt:abc12345678", "https://www.youtube.com/watch?v=abc12345678", "How Tailscale NAT Traversal Works", "Tailscale", "youtube", null, now - 7200_000L, 120L, 840L, false)
+            SavedMediaItem("yt:vndWIXZtD1A", "https://www.youtube.com/watch?v=vndWIXZtD1A", "If you have a Claude sub, watch this", "Theo · t3.gg", "youtube", null, null, now, 340L, 1120L, false),
+            SavedMediaItem("yt:dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Building 120 FPS Android Apps in Compose", "Android Developers", "youtube", null, null, now - 3600_000L, 0L, 900L, true),
+            SavedMediaItem("yt:abc12345678", "https://www.youtube.com/watch?v=abc12345678", "How Tailscale NAT Traversal Works", "Tailscale", "youtube", null, null, now - 7200_000L, 120L, 840L, false)
         )
         val favs = listOf(
             SavedMediaItem("tw:shroud", "https://www.twitch.tv/shroud", "Shroud", "Twitch", "twitch"),
