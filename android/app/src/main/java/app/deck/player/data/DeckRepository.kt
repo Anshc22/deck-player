@@ -39,7 +39,7 @@ class DeckRepository(
     val prefsStore: PreferencesStore,
     val platformMetaClient: PlatformMetaClient,
     private val cacheRootDir: File? = null,
-    startBackgroundLoops: Boolean = true
+    private val startBackgroundLoops: Boolean = true
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _uiState = MutableStateFlow(
@@ -1094,7 +1094,7 @@ class DeckRepository(
                     ?: showPosters[ch.lowercase()]
                     ?: resolveKnownAvatar(repUrl, ch, domPlat)
                 ChannelStat(
-                    channel = ch,
+                    name = ch,
                     watchMs = ms,
                     platform = domPlat,
                     url = repUrl,
