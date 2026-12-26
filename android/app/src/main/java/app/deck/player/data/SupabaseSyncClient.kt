@@ -47,6 +47,7 @@ class SupabaseSyncClient(
     private val nowFn: () -> Long = { System.currentTimeMillis() }
 ) {
     private val syncMutex = Mutex()
+    private val localWriteLock = Any()
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
     private val maxBucketBytes = 15 * 1024 * 1024
 
@@ -87,7 +88,7 @@ class SupabaseSyncClient(
 
     fun readLocalKey(key: String): String? = storage.loadBucketMap(SyncMerge.bucketForKey(key))[key]
 
-    fun writeLocalKey(key: String, value: String) {
+    fun writeLocalKey(key: String, value: String) = synchronized(localWriteLock) {
         val bucket = SyncMerge.bucketForKey(key)
         val cur = storage.loadBucketMap(bucket).toMutableMap()
         cur[key] = value

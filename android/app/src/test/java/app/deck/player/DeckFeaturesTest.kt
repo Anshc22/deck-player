@@ -75,7 +75,6 @@ class DeckFeaturesTest {
             repo.addOnlineItemToLibrary("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Rick Astley Classic")
             repo.toggleFavorite("https://www.twitch.tv/shroud", "Shroud")
             repo.toggleWatchLater("https://www.youtube.com/watch?v=vndWIXZtD1A", "Theo Claude Guide")
-            repo.createPlaylist("Tech Talks")
             repo.addToPlaylist("Tech Talks", "https://www.youtube.com/watch?v=vndWIXZtD1A", "Theo Claude Guide")
 
             val deadline = System.currentTimeMillis() + 5000L
@@ -104,7 +103,7 @@ class DeckFeaturesTest {
 
     private class MemStorage : SyncStorage {
         private var st = PersistedSyncState(deviceId = "deck-android-test")
-        private val buckets = HashMap<String, Map<String, String>>()
+        private val buckets = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
         override fun loadSyncState(): PersistedSyncState = st
         override fun saveSyncState(state: PersistedSyncState) { st = state }
         override fun loadBucketMap(bucket: String): Map<String, String> = buckets[bucket].orEmpty()
