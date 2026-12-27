@@ -208,16 +208,27 @@ fun AccountSyncScreen(
                             }
                         }
 
-                        if (st.buckets.isNotEmpty()) {
+                        val syncedItems = buildList {
+                            if (state.library.isNotEmpty()) add("Library" to "${state.library.size}")
+                            if (state.queue.isNotEmpty()) add("Queue" to "${state.queue.size}")
+                            if (state.favorites.isNotEmpty()) add("Favorites" to "${state.favorites.size}")
+                            if (state.watchLater.isNotEmpty()) add("Watch Later" to "${state.watchLater.size}")
+                            if (state.playlists.isNotEmpty()) add("Playlists" to "${state.playlists.size}")
+                            if (state.moments.isNotEmpty()) add("Moments" to "${state.moments.size}")
+                            if (state.history.isNotEmpty()) add("History" to "${state.historyStats.totalEntries.coerceAtLeast(state.history.size)}")
+                            if (state.continueWatching.isNotEmpty()) add("Continue" to "${state.continueWatching.size}")
+                            if (st.buckets.containsKey("settings") || st.buckets.containsKey("layouts")) add("Settings" to "✓")
+                        }
+                        if (syncedItems.isNotEmpty()) {
                             Spacer(Modifier.height(2.dp))
-                            Text("Synced Buckets", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DeckTextMuted)
+                            Text("Synced Successfully", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DeckGreen)
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                st.buckets.entries.sortedBy { it.key }.forEach { (name, meta) ->
+                                syncedItems.forEach { (label, count) ->
                                     Surface(shape = RoundedCornerShape(8.dp), color = DeckSurfaceHigh) {
-                                        Text("$name · r${meta.revision}", fontSize = 11.sp, color = DeckText, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                        Text("$label · $count", fontSize = 11.sp, color = DeckText, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                                     }
                                 }
                             }

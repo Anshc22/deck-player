@@ -263,7 +263,7 @@ fun UniversalSearchOverlay(
                             Text(u, fontSize = 12.sp, color = DeckTextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 TextButton(onClick = {
-                                    WebMediaActivity.launch(context, u, u)
+                                    repository.openEmbeddedPlayer(u, u)
                                     onClose()
                                 }) {
                                     Icon(Icons.Default.PlayArrow, contentDescription = null, tint = DeckGreen, modifier = Modifier.size(16.dp))
@@ -325,7 +325,7 @@ fun UniversalSearchOverlay(
                                     }
                                 }
                                 if (hit.url.startsWith("http", ignoreCase = true)) {
-                                    WebMediaActivity.launch(context, hit.url, hit.title)
+                                    repository.openEmbeddedPlayer(hit.url, hit.title)
                                     onClose()
                                 }
                             }
@@ -387,7 +387,7 @@ fun UniversalSearchOverlay(
                         DiscoveryResultRow(
                             item = item,
                             onPlay = {
-                                WebMediaActivity.launch(context, item.url, item.title)
+                                repository.openEmbeddedPlayer(item.url, item.title)
                                 onClose()
                             },
                             onLibrary = { repository.addOnlineItemToLibrary(item.url, item.title) },

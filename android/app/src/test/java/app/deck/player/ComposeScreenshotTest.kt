@@ -16,6 +16,7 @@ import app.deck.player.data.DeckRepository
 import app.deck.player.data.DeckUiState
 import app.deck.player.data.DownloadTaskState
 import app.deck.player.data.DownloadedFile
+import app.deck.player.data.EmbeddedSession
 import app.deck.player.data.HistoryRow
 import app.deck.player.data.HistoryStatsSummary
 import app.deck.player.data.LanDownloadManager
@@ -522,5 +523,41 @@ class ComposeScreenshotTest {
             DeckTheme { DeckRootContent(state = st, repository = repo, initialTab = 4) }
         }
         saveShot("09-auth-password-eye.png")
+    }
+
+    @Test
+    fun render10_FloatingMiniPlayer() {
+        installSyncImageLoader()
+        val repo = makeRepo()
+        val st = sampleState().copy(
+            embeddedSession = EmbeddedSession(
+                url = "https://www.twitch.tv/shroud",
+                title = "Shroud · Ranked grind with the squad",
+                platform = "twitch",
+                mode = "floating"
+            )
+        )
+        composeRule.setContent {
+            DeckTheme { DeckRootContent(state = st, repository = repo, initialTab = 0) }
+        }
+        saveShot("10-floating-mini-player.png")
+    }
+
+    @Test
+    fun verifyLiveYouTubeChannelVodsFetch() {
+        val tmp = Files.createTempDirectory("deck-yt-vods-").toFile()
+        val meta = PlatformMetaClient(http, File(tmp, "avatar_cache.json"))
+        val fav = SavedMediaItem(
+            key = "yt:theo",
+            url = "https://www.youtube.com/@theo",
+            title = "Theo",
+            channel = "YouTube",
+            platform = "youtube"
+        )
+        val vods = runBlocking { meta.fetchVodsForFavorites(listOf(fav)) }
+        assertTrue("Expected >= 3 real live YouTube VODs from @theo, got ${vods.size}", vods.size >= 3)
+        assertTrue("All YouTube VODs must have non-blank titles", vods.all { it.title.isNotBlank() && it.platform == "youtube" })
+        assertTrue("Expected at least one YouTube VOD with parsed durationSec > 0", vods.any { it.durationSec > 0L })
+        assertTrue("Expected at least one YouTube VOD with parsed uploadedAtMs > 0", vods.any { it.uploadedAtMs > 0L })
     }
 }

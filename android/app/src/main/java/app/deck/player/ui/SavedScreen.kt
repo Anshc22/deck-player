@@ -224,7 +224,7 @@ fun SavedScreen(
                 onRemove = { repository.removeFromLibrary(it.url) },
                 onAddToPlaylist = { playlistPickerItem = it },
                 repository = repository,
-                onOpen = { WebMediaActivity.launch(context, it.url, it.title) }
+                onOpen = { repository.openEmbeddedPlayer(it.url, it.title) }
             )
             1 -> savedItemList(
                 items = filterAndSort(state.queue),
@@ -234,7 +234,7 @@ fun SavedScreen(
                 onRemove = { repository.removeFromQueue(it.url) },
                 onAddToPlaylist = { playlistPickerItem = it },
                 repository = repository,
-                onOpen = { WebMediaActivity.launch(context, it.url, it.title) }
+                onOpen = { repository.openEmbeddedPlayer(it.url, it.title) }
             )
             2 -> {
                 val baseFavs = if (favLiveOnly) {
@@ -258,7 +258,7 @@ fun SavedScreen(
                         } else {
                             item.url
                         }
-                        WebMediaActivity.launch(context, openUrl, item.title)
+                        repository.openEmbeddedPlayer(openUrl, item.title)
                     }
                 )
             }
@@ -270,7 +270,7 @@ fun SavedScreen(
                 onRemove = { repository.toggleWatchLater(it.url, it.title) },
                 onAddToPlaylist = { playlistPickerItem = it },
                 repository = repository,
-                onOpen = { WebMediaActivity.launch(context, it.url, it.title) }
+                onOpen = { repository.openEmbeddedPlayer(it.url, it.title) }
             )
             4 -> {
                 if (state.playlists.isEmpty()) {
@@ -288,7 +288,7 @@ fun SavedScreen(
                         items(pl.items, key = { "pl-${pl.name}-${it.key}" }, contentType = { "saved_row" }) { it ->
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    CompactMediaRow(item = it) { WebMediaActivity.launch(context, it.url, it.title) }
+                                    CompactMediaRow(item = it) { repository.openEmbeddedPlayer(it.url, it.title) }
                                 }
                                 IconButton(onClick = { repository.removeFromPlaylist(pl.name, it.url) }) {
                                     Icon(Icons.Default.DeleteOutline, contentDescription = "Remove", tint = DeckTextMuted, modifier = Modifier.size(18.dp))
@@ -320,7 +320,7 @@ fun SavedScreen(
                                         }
                                     }
                                     if (m.url.startsWith("http", true)) {
-                                        WebMediaActivity.launch(context, m.url, m.title, startSec = m.timeSec)
+                                        repository.openEmbeddedPlayer(m.url, m.title, startSec = m.timeSec)
                                     }
                                 }
                         ) {
@@ -392,7 +392,7 @@ fun SavedScreen(
                                 .border(1.dp, DeckBorder, RoundedCornerShape(12.dp))
                                 .clickable {
                                     if (!h.url.startsWith("file:", ignoreCase = true)) {
-                                        WebMediaActivity.launch(context, h.url, h.title)
+                                        repository.openEmbeddedPlayer(h.url, h.title)
                                     }
                                 }
                         ) {

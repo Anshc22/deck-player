@@ -410,6 +410,15 @@ data class NetworkHealthResult(
 )
 
 @Immutable
+data class EmbeddedSession(
+    val url: String,
+    val title: String,
+    val platform: String,
+    val startSec: Long = 0L,
+    val mode: String = "expanded" // "expanded" | "floating" | "audio"
+)
+
+@Immutable
 data class DeckUiState(
     val syncStatus: SyncStatus = SyncStatus(),
     val prefs: AppPreferences = AppPreferences(),
@@ -432,6 +441,7 @@ data class DeckUiState(
     val loadingVods: Boolean = false,
     val networkHealth: NetworkHealthResult? = null,
     val testingNetwork: Boolean = false,
+    val embeddedSession: EmbeddedSession? = null,
     val nowPlaying: NowPlayingState? = null,
     val downloads: Map<String, DownloadTaskState> = emptyMap(),
     val downloadedFiles: List<DownloadedFile> = emptyList(),

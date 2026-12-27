@@ -570,7 +570,7 @@ fun VodBrowserScreen(
             items(filteredVods, key = { it.id + it.url }, contentType = { "vod_card" }) { vod ->
                 VodCard(
                     vod = vod,
-                    onPlay = { WebMediaActivity.launch(context, vod.url, vod.title) },
+                    onPlay = { repository.openEmbeddedPlayer(vod.url, vod.title) },
                     onQueue = { repository.addToQueue(vod.url, vod.title) },
                     onWatchLater = { repository.toggleWatchLater(vod.url, vod.title) },
                     onToggleWatched = { repository.toggleWatchedOnline(vod.url) }

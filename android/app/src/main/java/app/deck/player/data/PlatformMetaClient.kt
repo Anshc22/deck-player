@@ -514,8 +514,13 @@ class PlatformMetaClient(
         }.getOrDefault(emptyList())
     }
 
-    private fun fetchYouTubeChannelVods(fav: SavedMediaItem): List<VodItem> {
-        val base = normalizeYouTubeChannelBase(fav.url) ?: return emptyList()
+    private suspend fun fetchYouTubeChannelVods(fav: SavedMediaItem): List<VodItem> {
+        var base = normalizeYouTubeChannelBase(fav.url)
+        if (base == null && (fav.url.contains("/watch", true) || fav.url.contains("youtu.be/", true) || fav.url.contains("/shorts/", true))) {
+            val meta = resolveLinkMetadata(fav.url)
+            if (!meta?.authorUrl.isNullOrBlank()) base = normalizeYouTubeChannelBase(meta!!.authorUrl)
+        }
+        if (base == null) return emptyList()
         val html = fetchYouTubePage("$base/videos") ?: return emptyList()
         val avatar = extractYouTubeAvatarFromHtml(html) ?: getCachedAvatar(fav.url)
         val chanName = fav.title.ifBlank {
@@ -525,38 +530,94 @@ class PlatformMetaClient(
         val dataJson = extractYtInitialData(html) ?: return emptyList()
         val root = runCatching { SyncMerge.json.parseToJsonElement(dataJson) }.getOrNull() ?: return emptyList()
         val out = mutableListOf<VodItem>()
+        val seenIds = HashSet<String>()
         val now = System.currentTimeMillis()
 
+        fun addVod(vid: String, title: String, lenText: String, pubText: String, viewText: String) {
+            if (vid.length != 11 || !seenIds.add(vid)) return
+            val ts = parseRelativeAgeToMs(pubText, now)
+            val watchUrl = "https://www.youtube.com/watch?v=$vid"
+            if (!avatar.isNullOrBlank()) putCachedAvatar(watchUrl, avatar, chanName)
+            out.add(
+                VodItem(
+                    id = "yt:$vid",
+                    url = watchUrl,
+                    title = title.ifBlank { "YouTube Video" },
+                    channelName = chanName,
+                    channelUrl = fav.url,
+                    platform = "youtube",
+                    thumbUrl = "https://i.ytimg.com/vi/$vid/mqdefault.jpg",
+                    avatarUrl = avatar,
+                    durationSec = parseDurationText(lenText),
+                    views = parseCompactCount(viewText),
+                    publishedText = pubText,
+                    publishedAt = ts
+                )
+            )
+        }
+
+        fun extractLockupDuration(lockup: JsonObject): String {
+            val overlays = ((lockup["contentImage"] as? JsonObject)
+                ?.get("thumbnailViewModel") as? JsonObject)
+                ?.get("overlays") as? JsonArray ?: return ""
+            for (ov in overlays) {
+                val badges = ((ov as? JsonObject)?.get("thumbnailBottomOverlayViewModel") as? JsonObject)
+                    ?.get("badges") as? JsonArray ?: continue
+                for (b in badges) {
+                    val txt = ((b as? JsonObject)?.get("thumbnailBadgeViewModel") as? JsonObject)
+                        ?.get("text")?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+                    if (txt.contains(":")) return txt
+                }
+            }
+            return ""
+        }
+
         fun walk(el: JsonElement) {
-            if (out.size >= 8) return
+            if (out.size >= 12) return
             when (el) {
                 is JsonObject -> {
-                    val vr = el["videoRenderer"] as? JsonObject
+                    val lvm = el["lockupViewModel"] as? JsonObject
+                    if (lvm != null) {
+                        val vid = lvm["contentId"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        val meta = (lvm["metadata"] as? JsonObject)?.get("lockupMetadataViewModel") as? JsonObject
+                        val title = (meta?.get("title") as? JsonObject)?.get("content")?.jsonPrimitive?.contentOrNull.orEmpty()
+                        val rows = ((meta?.get("metadata") as? JsonObject)
+                            ?.get("contentMetadataViewModel") as? JsonObject)
+                            ?.get("metadataRows") as? JsonArray
+                        var viewText = ""
+                        var pubText = ""
+                        if (rows != null) {
+                            for (r in rows) {
+                                val parts = (r as? JsonObject)?.get("metadataParts") as? JsonArray ?: continue
+                                for (pt in parts) {
+                                    val po = pt as? JsonObject ?: continue
+                                    val t = (po["text"] as? JsonObject)?.get("content")?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+                                    val acc = po["accessibilityLabel"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+                                    val combined = (acc.ifBlank { t }).lowercase()
+                                    if (combined.contains("ago") || combined.contains("streamed") || combined.contains("just now")) {
+                                        if (pubText.isBlank()) pubText = t.ifBlank { acc }
+                                    } else if (combined.contains("view") || Regex("^[\\d.,]+[KMBkmb]?$").matches(t)) {
+                                        if (viewText.isBlank()) viewText = t.ifBlank { acc }
+                                    }
+                                }
+                            }
+                        }
+                        val lenText = extractLockupDuration(lvm)
+                        if (vid.length == 11 && title.isNotBlank()) {
+                            addVod(vid, title, lenText, pubText, viewText)
+                        }
+                        return
+                    }
+                    val vr = (el["videoRenderer"] as? JsonObject) ?: (el["gridVideoRenderer"] as? JsonObject)
                     if (vr != null) {
-                        val vid = vr["videoId"]?.jsonPrimitive?.contentOrNull
-                        if (!vid.isNullOrBlank() && vid.length == 11) {
-                            val title = ytText(vr["title"])
-                            val lenText = ytText(vr["lengthText"])
-                            val pubText = ytText(vr["publishedTimeText"])
-                            val viewText = ytText(vr["viewCountText"])
-                            val ts = parseRelativeAgeToMs(pubText, now)
-                            val watchUrl = "https://www.youtube.com/watch?v=$vid"
-                            if (!avatar.isNullOrBlank()) putCachedAvatar(watchUrl, avatar, chanName)
-                            out.add(
-                                VodItem(
-                                    id = "yt:$vid",
-                                    url = watchUrl,
-                                    title = title.ifBlank { "YouTube Video" },
-                                    channelName = chanName,
-                                    channelUrl = fav.url,
-                                    platform = "youtube",
-                                    thumbUrl = "https://i.ytimg.com/vi/$vid/mqdefault.jpg",
-                                    avatarUrl = avatar,
-                                    durationSec = parseDurationText(lenText),
-                                    views = parseCompactCount(viewText),
-                                    publishedText = pubText,
-                                    publishedAt = ts
-                                )
+                        val vid = vr["videoId"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        if (vid.length == 11) {
+                            addVod(
+                                vid = vid,
+                                title = ytText(vr["title"]),
+                                lenText = ytText(vr["lengthText"]),
+                                pubText = ytText(vr["publishedTimeText"]),
+                                viewText = ytText(vr["viewCountText"])
                             )
                         }
                         return
@@ -1081,7 +1142,23 @@ class PlatformMetaClient(
         }
 
         private fun parseRelativeAgeToMs(t: String, now: Long): Long {
-            val low = t.lowercase()
+            val low = t.lowercase().trim()
+            if (low.contains("just now")) return now
+            val shortM = Regex("""(\d+)\s*(mo|[smhdwy])\s+ago""").find(low)
+            if (shortM != null) {
+                val n = shortM.groupValues[1].toLongOrNull() ?: 1L
+                val unitMs = when (shortM.groupValues[2]) {
+                    "s" -> 1000L
+                    "m" -> 60_000L
+                    "h" -> 3_600_000L
+                    "d" -> 86_400_000L
+                    "w" -> 7L * 86_400_000L
+                    "mo" -> 30L * 86_400_000L
+                    "y" -> 365L * 86_400_000L
+                    else -> 86_400_000L
+                }
+                return (now - n * unitMs).coerceAtLeast(1L)
+            }
             val m = Regex("""(\d+)\s*(second|minute|hour|day|week|month|year)""").find(low) ?: return now - 86_400_000L * 365L
             val n = m.groupValues[1].toLongOrNull() ?: 1L
             val unitMs = when (m.groupValues[2]) {

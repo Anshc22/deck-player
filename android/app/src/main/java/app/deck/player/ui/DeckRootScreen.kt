@@ -123,63 +123,76 @@ fun DeckRootContent(
         )
     }
 
-    Scaffold(
-        containerColor = DeckBg,
-        snackbarHost = {
-            SnackbarHost(snackHost) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = DeckSurfaceHigh,
-                    contentColor = DeckText,
-                    actionColor = DeckAccent,
-                    shape = RoundedCornerShape(12.dp)
-                )
-            }
-        },
-        bottomBar = {
-            Column {
-                // Persistent Now-Playing Mini-Bar above bottom nav (matching Desktop Deck #20)
-                if (!searchOpen && state.nowPlaying != null) {
-                    NowPlayingMiniBar(
-                        np = state.nowPlaying,
-                        onOpen = {
-                            val np = state.nowPlaying
-                            if (!np.episodeId.isNullOrBlank()) {
-                                val ep = repository.findEpisodeById(np.episodeId)
-                                if (ep != null) {
-                                    VideoPlayerActivity.launchEpisode(context, ep, preferLocal = true)
-                                    return@NowPlayingMiniBar
-                                }
-                            }
-                            when {
-                                !np.localPath.isNullOrBlank() && File(np.localPath).exists() -> {
-                                    VideoPlayerActivity.launchDirect(
-                                        context,
-                                        Uri.fromFile(File(np.localPath)).toString(),
-                                        np.url,
-                                        np.title,
-                                        np.subtitle,
-                                        resumeSec = np.resumeSec
-                                    )
-                                }
-                                !np.streamUrl.isNullOrBlank() -> {
-                                    VideoPlayerActivity.launchDirect(
-                                        context,
-                                        np.streamUrl,
-                                        np.url,
-                                        np.title,
-                                        np.subtitle,
-                                        token = np.token.orEmpty(),
-                                        accountTag = np.accountTag.orEmpty(),
-                                        resumeSec = np.resumeSec
-                                    )
-                                }
-                                else -> WebMediaActivity.launch(context, np.url, np.title)
-                            }
-                        },
-                        onDismiss = { repository.dismissNowPlaying() }
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = DeckBg,
+            snackbarHost = {
+                SnackbarHost(snackHost) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = DeckSurfaceHigh,
+                        contentColor = DeckText,
+                        actionColor = DeckAccent,
+                        shape = RoundedCornerShape(12.dp)
                     )
                 }
+            },
+            bottomBar = {
+                Column {
+                    // Persistent Now-Playing Mini-Bar above bottom nav (also re-expands Floating/Background Audio stream!)
+                    if (!searchOpen && state.nowPlaying != null) {
+                        val emb = state.embeddedSession
+                        val npDisplay = if (emb != null && emb.mode == "audio") {
+                            state.nowPlaying.copy(subtitle = "Playing audio in background · Tap to expand")
+                        } else if (emb != null && emb.mode == "floating") {
+                            state.nowPlaying.copy(subtitle = "Floating mini-player · Tap to expand")
+                        } else {
+                            state.nowPlaying
+                        }
+                        NowPlayingMiniBar(
+                            np = npDisplay,
+                            onOpen = {
+                                if (emb != null) {
+                                    repository.setEmbeddedPlayerMode("expanded")
+                                    return@NowPlayingMiniBar
+                                }
+                                val np = state.nowPlaying
+                                if (!np.episodeId.isNullOrBlank()) {
+                                    val ep = repository.findEpisodeById(np.episodeId)
+                                    if (ep != null) {
+                                        VideoPlayerActivity.launchEpisode(context, ep, preferLocal = true)
+                                        return@NowPlayingMiniBar
+                                    }
+                                }
+                                when {
+                                    !np.localPath.isNullOrBlank() && File(np.localPath).exists() -> {
+                                        VideoPlayerActivity.launchDirect(
+                                            context,
+                                            Uri.fromFile(File(np.localPath)).toString(),
+                                            np.url,
+                                            np.title,
+                                            np.subtitle,
+                                            resumeSec = np.resumeSec
+                                        )
+                                    }
+                                    !np.streamUrl.isNullOrBlank() -> {
+                                        VideoPlayerActivity.launchDirect(
+                                            context,
+                                            np.streamUrl,
+                                            np.url,
+                                            np.title,
+                                            np.subtitle,
+                                            token = np.token.orEmpty(),
+                                            accountTag = np.accountTag.orEmpty(),
+                                            resumeSec = np.resumeSec
+                                        )
+                                    }
+                                    else -> repository.openEmbeddedPlayer(np.url, np.title)
+                                }
+                            },
+                            onDismiss = { repository.dismissNowPlaying() }
+                        )
+                    }
 
                 NavigationBar(
                     containerColor = DeckSurface,
@@ -246,6 +259,17 @@ fun DeckRootContent(
                     )
                 }
             }
+        }
+        }
+
+        // Persistent In-App Embedded Player / Draggable Floating Popup / Background Audio host
+        val embSession = state.embeddedSession
+        if (embSession != null) {
+            EmbeddedPlayerOverlay(
+                session = embSession,
+                state = state,
+                repository = repository
+            )
         }
     }
 

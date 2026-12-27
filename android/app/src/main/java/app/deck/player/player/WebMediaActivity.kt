@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.util.Rational
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -297,6 +298,8 @@ class WebMediaActivity : ComponentActivity() {
                                     settings.mediaPlaybackRequiresUserGesture = false
                                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                                     settings.userAgentString = DESKTOP_EMBED_UA
+                                    CookieManager.getInstance().setAcceptCookie(true)
+                                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                                     addJavascriptInterface(DeckEmbedBridge(app.repository), "DeckBridge")
                                     webViewClient = WebViewClient()
                                     webChromeClient = object : WebChromeClient() {
@@ -577,13 +580,22 @@ class WebMediaActivity : ComponentActivity() {
                                         }
                                     }
                                     1 -> {
-                                        val chatUrl = when {
-                                            plat == "twitch" && twLogin != null -> "https://www.twitch.tv/embed/$twLogin/chat?parent=localhost&darkpopout"
-                                            plat == "kick" && kickSlug != null -> "https://kick.com/popout/$kickSlug/chat"
-                                            plat == "youtube" && ytId != null -> "https://www.youtube.com/live_chat?v=$ytId&embed_domain=www.youtube.com"
-                                            else -> ""
+                                        val chatHtmlAndBase: Pair<String, String>? = when {
+                                            plat == "twitch" && twLogin != null -> Pair(
+                                                "https://localhost",
+                                                """<!DOCTYPE html><html><body style="margin:0;padding:0;background:#12151A;overflow:hidden;"><iframe src="https://www.twitch.tv/embed/$twLogin/chat?parent=localhost&darkpopout" style="border:0;width:100vw;height:100vh;" allow="clipboard-write"></iframe></body></html>"""
+                                            )
+                                            plat == "kick" && kickSlug != null -> Pair(
+                                                "https://kick.com",
+                                                """<!DOCTYPE html><html><body style="margin:0;padding:0;background:#12151A;overflow:hidden;"><iframe src="https://kick.com/popout/$kickSlug/chat" style="border:0;width:100vw;height:100vh;"></iframe></body></html>"""
+                                            )
+                                            plat == "youtube" && ytId != null -> Pair(
+                                                "https://www.youtube.com",
+                                                """<!DOCTYPE html><html><body style="margin:0;padding:0;background:#12151A;overflow:hidden;"><iframe src="https://www.youtube.com/live_chat?v=$ytId&embed_domain=www.youtube.com" style="border:0;width:100vw;height:100vh;"></iframe></body></html>"""
+                                            )
+                                            else -> null
                                         }
-                                        if (chatUrl.isNotBlank()) {
+                                        if (chatHtmlAndBase != null) {
                                             AndroidView(
                                                 modifier = Modifier.fillMaxSize().background(DeckBg),
                                                 factory = { ctx ->
@@ -591,9 +603,21 @@ class WebMediaActivity : ComponentActivity() {
                                                         setBackgroundColor(android.graphics.Color.parseColor("#12151A"))
                                                         settings.javaScriptEnabled = true
                                                         settings.domStorageEnabled = true
+                                                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                                        settings.userAgentString = DESKTOP_EMBED_UA
+                                                        CookieManager.getInstance().setAcceptCookie(true)
+                                                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                                                         webViewClient = WebViewClient()
-                                                        loadUrl(chatUrl)
+                                                        webChromeClient = WebChromeClient()
+                                                        tag = chatHtmlAndBase.second
+                                                        loadDataWithBaseURL(chatHtmlAndBase.first, chatHtmlAndBase.second, "text/html", "UTF-8", null)
                                                         chatWebView = this
+                                                    }
+                                                },
+                                                update = { wv ->
+                                                    if (wv.tag != chatHtmlAndBase.second) {
+                                                        wv.tag = chatHtmlAndBase.second
+                                                        wv.loadDataWithBaseURL(chatHtmlAndBase.first, chatHtmlAndBase.second, "text/html", "UTF-8", null)
                                                     }
                                                 }
                                             )

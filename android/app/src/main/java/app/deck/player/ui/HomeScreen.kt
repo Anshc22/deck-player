@@ -195,7 +195,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .width(228.dp)
                                 .border(1.dp, DeckRed.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
-                                .clickable { WebMediaActivity.launch(context, openUrl, ch.channelName) }
+                                .clickable { repository.openEmbeddedPlayer(openUrl, ch.channelName) }
                         ) {
                             Row(
                                 modifier = Modifier.padding(12.dp),
@@ -297,7 +297,7 @@ fun HomeScreen(
                                         episodeId = item.episodeId.orEmpty()
                                     )
                                 }
-                                else -> WebMediaActivity.launch(context, item.url, item.title)
+                                else -> repository.openEmbeddedPlayer(item.url, item.title)
                             }
                         }
                     }
@@ -316,7 +316,7 @@ fun HomeScreen(
             }
             items(state.library.take(6), key = { "lib-${it.key}" }, contentType = { "saved_row" }) { item ->
                 CompactMediaRow(item = item) {
-                    WebMediaActivity.launch(context, item.url, item.title)
+                    repository.openEmbeddedPlayer(item.url, item.title)
                 }
             }
         }
@@ -339,7 +339,7 @@ fun HomeScreen(
                     avatarOverride = live?.avatarUrl ?: state.liveStatus[item.url.lowercase()]?.avatarUrl
                 ) {
                     val openUrl = if (live != null && live.platform == "youtube" && live.gameName.startsWith("http")) live.gameName else item.url
-                    WebMediaActivity.launch(context, openUrl, item.title)
+                    repository.openEmbeddedPlayer(openUrl, item.title)
                 }
             }
         }

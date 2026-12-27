@@ -228,8 +228,52 @@ class DeckRepository(
         _uiState.update { it.copy(nowPlaying = np) }
     }
 
+    fun openEmbeddedPlayer(url: String, title: String, startSec: Long = 0L) {
+        val clean = url.trim()
+        if (clean.isBlank()) return
+        val plat = detectPlatform(clean)
+        val t = title.ifBlank { clean }
+        _uiState.update {
+            it.copy(
+                embeddedSession = EmbeddedSession(
+                    url = clean,
+                    title = t,
+                    platform = plat,
+                    startSec = startSec.coerceAtLeast(0L),
+                    mode = "expanded"
+                ),
+                nowPlaying = NowPlayingState(
+                    title = t,
+                    subtitle = plat.replaceFirstChar { c -> c.uppercase() },
+                    url = clean,
+                    platform = plat,
+                    thumbUrl = youtubeThumb(clean),
+                    isNativeVideo = false
+                )
+            )
+        }
+    }
+
+    fun setEmbeddedPlayerMode(mode: String) {
+        _uiState.update { st ->
+            val cur = st.embeddedSession ?: return@update st
+            st.copy(embeddedSession = cur.copy(mode = mode))
+        }
+    }
+
+    fun closeEmbeddedPlayer() {
+        _uiState.update { st ->
+            val cur = st.embeddedSession
+            val clearNp = cur != null && st.nowPlaying?.url == cur.url
+            st.copy(
+                embeddedSession = null,
+                nowPlaying = if (clearNp) null else st.nowPlaying
+            )
+        }
+    }
+
     fun dismissNowPlaying() {
-        _uiState.update { it.copy(nowPlaying = null) }
+        _uiState.update { it.copy(nowPlaying = null, embeddedSession = null) }
     }
 
     fun clearSnack() {
