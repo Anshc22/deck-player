@@ -217,6 +217,7 @@ fun AccountSyncScreen(
                             if (state.moments.isNotEmpty()) add("Moments" to "${state.moments.size}")
                             if (state.history.isNotEmpty()) add("History" to "${state.historyStats.totalEntries.coerceAtLeast(state.history.size)}")
                             if (state.continueWatching.isNotEmpty()) add("Continue" to "${state.continueWatching.size}")
+                            if (state.linkedAccounts.isNotEmpty()) add("Accounts" to "${state.linkedAccounts.size}")
                             if (st.buckets.containsKey("settings") || st.buckets.containsKey("layouts")) add("Settings" to "✓")
                         }
                         if (syncedItems.isNotEmpty()) {
@@ -418,6 +419,78 @@ fun AccountSyncScreen(
                                 }
                                 OutlinedButton(enabled = !busy, onClick = { scope.launch { repository.signOut() } }) {
                                     Text("Sign Out", color = DeckText)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Linked Accounts (YouTube, Twitch, Kick, Spotify synced from Desktop Deck via E2EE)
+        if (st.signedIn && st.unlocked) {
+            item(key = "linked_accounts") {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = DeckSurface,
+                    modifier = Modifier.fillMaxWidth().border(1.dp, DeckBorder, RoundedCornerShape(16.dp))
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Linked Accounts", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = DeckText)
+                                Text(
+                                    if (state.linkedAccounts.isNotEmpty()) "Synced E2EE sessions applied to in-app player & live chat"
+                                    else "Enable 'Sync Twitch, YouTube, Spotify & Kick links' on Desktop to sign in here automatically",
+                                    fontSize = 12.sp,
+                                    color = DeckTextMuted
+                                )
+                            }
+                            if (state.linkedAccounts.isNotEmpty()) {
+                                TextButton(onClick = { repository.reapplySyncedBrowserCookies() }) {
+                                    Text("Re-apply", color = DeckAccent, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        if (state.linkedAccounts.isNotEmpty()) {
+                            state.linkedAccounts.forEach { acc ->
+                                val title = when (acc.provider) {
+                                    "youtube" -> "YouTube"
+                                    "twitch" -> "Twitch"
+                                    "kick" -> "Kick"
+                                    "spotify" -> "Spotify"
+                                    else -> acc.provider.replaceFirstChar { it.uppercase() }
+                                }
+                                val badge = when {
+                                    acc.hasOAuth && acc.hasWebSession -> "OAuth + Session"
+                                    acc.hasWebSession -> "Signed In"
+                                    else -> "OAuth Linked"
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(DeckSurfaceHigh)
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    PlatformIcon(platform = acc.provider, size = 18.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DeckText)
+                                        if (acc.displayName.isNotBlank()) {
+                                            Text(acc.displayName, fontSize = 11.sp, color = DeckTextMuted, maxLines = 1)
+                                        }
+                                    }
+                                    Surface(shape = RoundedCornerShape(8.dp), color = DeckGreen.copy(alpha = 0.16f)) {
+                                        Text(
+                                            badge,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = DeckGreen,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

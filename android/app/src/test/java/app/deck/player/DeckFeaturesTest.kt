@@ -10,6 +10,7 @@ import app.deck.player.data.SupabaseSyncClient
 import app.deck.player.data.SyncStorage
 import app.deck.player.data.TvMazeClient
 import app.deck.player.data.VodItem
+import app.deck.player.data.WebCookieSync
 import app.deck.player.ui.VodFilterConfig
 import app.deck.player.ui.filterAndSortVods
 import kotlinx.coroutines.Dispatchers
@@ -200,6 +201,65 @@ class DeckFeaturesTest {
             val hits = repo.searchAll("Theo")
             assertTrue("Expected Universal Search hits for Theo", hits.isNotEmpty())
             assertTrue(hits.any { it.category == "playlists" })
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun syncedOAuthAndBrowserCookiesWork() = runBlocking {
+        val nowSec = 1_800_000_000L
+        val ytJson = """{"signedIn":true,"cookies":[
+            {"name":"SAPISID","value":"yt-tok-1","domain":".youtube.com","path":"/","secure":true,"httpOnly":false,"sameSite":"no_restriction","expirationDate":1900000000},
+            {"name":"__Host-3PSID","value":"host-only","domain":".youtube.com","path":"/","secure":true,"httpOnly":true,"sameSite":"lax","expirationDate":1900000000},
+            {"name":"EXPIRED","value":"old","domain":".youtube.com","path":"/","secure":true,"expirationDate":1700000000}
+        ]}"""
+        val twJson = """{"signedIn":true,"cookies":[
+            {"name":"auth-token","value":"tw-secret-777","domain":".twitch.tv","path":"/","secure":true,"httpOnly":false,"sameSite":"no_restriction","expirationDate":1900000000},
+            {"name":"login","value":"ansh_tv","domain":".twitch.tv","path":"/","secure":true,"httpOnly":false,"sameSite":"lax","expirationDate":1900000000}
+        ]}"""
+        val kkJson = """{"signedIn":true,"cookies":[
+            {"name":"session_token","value":"kk-secret-666","domain":".kick.com","path":"/","secure":true,"httpOnly":true,"sameSite":"lax","expirationDate":1900000000}
+        ]}"""
+        val oauthJson = """{"youtube":{"access_token":"ya29.abc","channelTitle":"Ansh YT"},"twitch":{"access_token":"tw.xyz","login":"ansh_tv"}}"""
+
+        val ytParsed = WebCookieSync.parseCookieBucket(ytJson)
+        assertEquals(3, ytParsed.size)
+        val entry1 = WebCookieSync.buildSetCookieEntry(ytParsed[0], nowSec)!!
+        assertEquals("https://youtube.com/", entry1.first)
+        assertTrue(entry1.second.contains("SAPISID=yt-tok-1"))
+        assertTrue(entry1.second.contains("Domain=youtube.com"))
+        assertTrue(entry1.second.contains("SameSite=None"))
+        val hostEntry = WebCookieSync.buildSetCookieEntry(ytParsed[1], nowSec)!!
+        assertTrue(!hostEntry.second.contains("Domain="))
+        assertNull(WebCookieSync.buildSetCookieEntry(ytParsed[2], nowSec))
+
+        val tmp = Files.createTempDirectory("deck-acct-sync-").toFile()
+        try {
+            val mem = MemStorage()
+            mem.saveBucketMap("secrets_oauth", mapOf("raw" to oauthJson))
+            mem.saveBucketMap("yt_cookies", mapOf("raw" to ytJson))
+            mem.saveBucketMap("twitch_cookies", mapOf("raw" to twJson))
+            mem.saveBucketMap("kick_cookies", mapOf("raw" to kkJson))
+
+            val repo = DeckRepository(
+                syncClient = SupabaseSyncClient(mem),
+                lanClient = LanPeerClient(),
+                downloadManager = LanDownloadManager(File(tmp, "dl")),
+                tvMazeClient = TvMazeClient(File(tmp, "maze.json")),
+                prefsStore = PreferencesStore(File(tmp, "prefs.json")),
+                platformMetaClient = PlatformMetaClient(),
+                cacheRootDir = tmp,
+                startBackgroundLoops = false
+            )
+            repo.applySyncedAccountsAndCookies()
+            val accounts = repo.uiState.value.linkedAccounts
+            assertEquals(listOf("youtube", "twitch", "kick"), accounts.map { it.provider })
+            assertEquals("Ansh YT", accounts[0].displayName)
+            assertTrue(accounts[0].hasOAuth && accounts[0].hasWebSession)
+            assertEquals("ansh_tv", accounts[1].displayName)
+            assertTrue(accounts[1].hasOAuth && accounts[1].hasWebSession)
+            assertTrue(!accounts[2].hasOAuth && accounts[2].hasWebSession)
         } finally {
             tmp.deleteRecursively()
         }

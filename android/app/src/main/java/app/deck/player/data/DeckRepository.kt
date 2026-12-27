@@ -70,6 +70,7 @@ class DeckRepository(
             }
             scope.launch {
                 applySyncedSettingsFromBuckets()
+                applySyncedAccountsAndCookies()
                 rebuildUiState()
                 lanClient.startUdpListener(scope) {
                     scope.launch { probeLanPeers() }
@@ -204,6 +205,55 @@ class DeckRepository(
         if (next != cur) {
             _uiState.update { it.copy(prefs = next) }
             prefsStore.save(next)
+        }
+    }
+
+    fun applySyncedAccountsAndCookies(): Int {
+        val oauthMap = WebCookieSync.parseOAuthBucket(syncClient.readRawBucketJson("secrets_oauth"))
+        val ytCookies = WebCookieSync.parseCookieBucket(syncClient.readRawBucketJson("yt_cookies"))
+        val twCookies = WebCookieSync.parseCookieBucket(syncClient.readRawBucketJson("twitch_cookies"))
+        val kkCookies = WebCookieSync.parseCookieBucket(syncClient.readRawBucketJson("kick_cookies"))
+
+        val allCookies = ArrayList<SyncedBrowserCookie>(ytCookies.size + twCookies.size + kkCookies.size)
+        allCookies.addAll(ytCookies)
+        allCookies.addAll(twCookies)
+        allCookies.addAll(kkCookies)
+        val applied = WebCookieSync.applyCookiesToWebView(allCookies)
+
+        val cookiesByProvider = mapOf(
+            "youtube" to ytCookies,
+            "twitch" to twCookies,
+            "kick" to kkCookies
+        )
+        val linked = buildList {
+            for (prov in listOf("youtube", "twitch", "kick", "spotify")) {
+                val oa = oauthMap[prov]
+                val ck = cookiesByProvider[prov].orEmpty()
+                if (oa == null && ck.isEmpty()) continue
+                val name = oa?.displayName?.takeIf { it.isNotBlank() }
+                    ?: WebCookieSync.extractDisplayNameFromCookies(prov, ck)
+                add(
+                    LinkedAccountInfo(
+                        provider = prov,
+                        displayName = name,
+                        hasOAuth = oa != null,
+                        hasWebSession = ck.isNotEmpty(),
+                        cookieCount = ck.size
+                    )
+                )
+            }
+        }
+        _uiState.update { it.copy(linkedAccounts = linked) }
+        return applied
+    }
+
+    fun reapplySyncedBrowserCookies() {
+        scope.launch(Dispatchers.IO) {
+            val count = applySyncedAccountsAndCookies()
+            postSnack(
+                if (count > 0) "Applied $count synced browser cookies (YouTube / Twitch / Kick)."
+                else "No synced browser sessions yet — sign in on Desktop Deck and sync."
+            )
         }
     }
 
@@ -370,6 +420,7 @@ class DeckRepository(
             if ("settings" in r.pulledBuckets || "layouts" in r.pulledBuckets || "resume" in r.pulledBuckets) {
                 applySyncedSettingsFromBuckets()
             }
+            applySyncedAccountsAndCookies()
             rebuildUiState()
             if ("history" in r.pulledBuckets || _uiState.value.peers.isEmpty()) {
                 probeLanPeers()

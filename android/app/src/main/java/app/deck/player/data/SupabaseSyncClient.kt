@@ -52,9 +52,14 @@ class SupabaseSyncClient(
     private val maxBucketBytes = 15 * 1024 * 1024
 
     // Android syncs all user-facing collection buckets + settings + layouts (theme),
-    // preserving desktop-only keys & secrets untouched.
+    // and pulls E2EE account/browser-session buckets read-only so Desktop's rotating
+    // OAuth tokens and desktop cookie jars are never clobbered.
+    private val rawAccountBuckets = setOf(
+        "secrets_oauth", "yt_cookies", "twitch_cookies", "kick_cookies"
+    )
     private val readableBuckets = setOf(
-        "library", "queue", "favorites", "playlists", "history", "resume", "settings", "layouts"
+        "library", "queue", "favorites", "playlists", "history", "resume", "settings", "layouts",
+        "secrets_oauth", "yt_cookies", "twitch_cookies", "kick_cookies"
     )
     private val writableBuckets = setOf(
         "library", "queue", "favorites", "playlists", "history", "resume", "settings", "layouts"
@@ -86,6 +91,8 @@ class SupabaseSyncClient(
     }
 
     fun getLocalBucket(bucket: String): Map<String, String> = storage.loadBucketMap(bucket)
+
+    fun readRawBucketJson(bucket: String): String? = storage.loadBucketMap(bucket)["raw"]
 
     fun readLocalKey(key: String): String? = storage.loadBucketMap(SyncMerge.bucketForKey(key))[key]
 
@@ -567,6 +574,10 @@ class SupabaseSyncClient(
         remoteUpdatedAt: String,
         mergeWithLocal: Boolean
     ): JsonObject {
+        if (bucket in rawAccountBuckets) {
+            storage.saveBucketMap(bucket, mapOf("raw" to remoteObj.toString()))
+            return remoteObj
+        }
         if (bucket == "settings") {
             val map = if (mergeWithLocal) storage.loadBucketMap(bucket).toMutableMap() else LinkedHashMap()
             val mergedObj = LinkedHashMap<String, JsonElement>()

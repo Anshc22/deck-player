@@ -21,6 +21,7 @@ import app.deck.player.data.HistoryRow
 import app.deck.player.data.HistoryStatsSummary
 import app.deck.player.data.LanDownloadManager
 import app.deck.player.data.LanPeerClient
+import app.deck.player.data.LinkedAccountInfo
 import app.deck.player.data.LiveChannelStatus
 import app.deck.player.data.NetworkHealthResult
 import app.deck.player.data.NowPlayingState
@@ -351,6 +352,11 @@ class ComposeScreenshotTest {
                 VideoMoment("m2", ep1.originUrl, "Bosch · S03E02 · The Frozen Lake", "Bosch", "local", 1420L, "Key interrogation scene", now - 3600_000L, ep1.id)
             ),
             networkHealth = NetworkHealthResult(mbps = 118.4, latencyMs = 14L, streams1080p = 19, connectionType = "Wi-Fi", testedAt = now - 60_000L),
+            linkedAccounts = listOf(
+                LinkedAccountInfo("youtube", "Ansh", hasOAuth = true, hasWebSession = true, cookieCount = 14),
+                LinkedAccountInfo("twitch", "ansh_tv", hasOAuth = true, hasWebSession = true, cookieCount = 6),
+                LinkedAccountInfo("kick", "", hasOAuth = false, hasWebSession = true, cookieCount = 4)
+            ),
             library = lib,
             queue = lib.take(2),
             favorites = favs,
