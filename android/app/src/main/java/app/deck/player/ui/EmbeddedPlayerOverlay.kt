@@ -929,22 +929,30 @@ private fun loadEmbedHtml(
 internal const val YT_MOBILE_CLEAN_VIDEO_JS = """
 (function(){
   try {
-    if (!document.getElementById('deck-clean-yt')) {
-      var st = document.createElement('style');
+    var st = document.getElementById('deck-clean-yt');
+    if (!st) {
+      st = document.createElement('style');
       st.id = 'deck-clean-yt';
-      st.textContent =
-        'html,body{margin:0!important;padding:0!important;background:#000!important;overflow:hidden!important;width:100vw!important;height:100vh!important;}' +
-        'ytm-mobile-topbar-renderer,.mobile-topbar-header,header,.watch-below-the-player,ytm-single-column-watch-next-results-renderer,' +
-        'ytm-slim-video-metadata-section-renderer,ytm-engagement-panel-section-list-renderer,ytm-pivot-bar-renderer,.related-chips-slot-wrapper,' +
-        'ytm-companion-slot,ytm-promoted-sparkles-web-renderer{display:none!important;}' +
-        '#player-container-id,.player-container{' +
-        'position:fixed!important;top:0!important;left:0!important;right:0!important;bottom:0!important;' +
-        'width:100vw!important;height:100vh!important;max-width:100vw!important;max-height:100vh!important;' +
-        'min-height:100vh!important;margin:0!important;padding:0!important;z-index:9999!important;background:#000!important;}' +
-        '#player-container-id .player-size,#player-container-id #movie_player{width:100%!important;height:100%!important;max-height:100vh!important;}' +
-        'video.html5-main-video{width:100%!important;height:100%!important;left:0!important;top:0!important;object-fit:contain!important;}';
       (document.head || document.documentElement).appendChild(st);
     }
+    st.textContent =
+      'html,body{margin:0!important;padding:0!important;background:#000!important;overflow:hidden!important;width:100vw!important;height:100vh!important;}' +
+      'ytm-mobile-topbar-renderer,.mobile-topbar-header,header,.watch-below-the-player,ytm-single-column-watch-next-results-renderer,' +
+      'ytm-slim-video-metadata-section-renderer,ytm-engagement-panel-section-list-renderer,ytm-pivot-bar-renderer,.related-chips-slot-wrapper,' +
+      'ytm-companion-slot,ytm-promoted-sparkles-web-renderer{display:none!important;}' +
+      '#player-container-id{' +
+      'position:fixed!important;top:0!important;left:0!important;right:0!important;bottom:0!important;' +
+      'width:100vw!important;height:100vh!important;max-width:100vw!important;max-height:100vh!important;' +
+      'min-height:100vh!important;margin:0!important;padding:0!important;z-index:9999!important;background:#000!important;}' +
+      '#player-container-id #player,#player-container-id .player-container,#player-container-id .player-size,' +
+      '#player-container-id #movie_player,#player-container-id .html5-video-container{' +
+      'position:relative!important;width:100%!important;height:100%!important;max-height:100vh!important;' +
+      'margin:0!important;padding:0!important;background:transparent!important;overflow:visible!important;}' +
+      'video.html5-main-video{' +
+      'position:absolute!important;top:0!important;left:0!important;right:0!important;bottom:0!important;' +
+      'width:100vw!important;height:100vh!important;max-width:100vw!important;max-height:100vh!important;' +
+      'object-fit:contain!important;visibility:visible!important;opacity:1!important;display:block!important;}';
+    try { window.dispatchEvent(new Event('resize')); } catch(_){}
     var vid = document.querySelector('video');
     if (vid && vid.paused) { try { vid.play().catch(function(){}); } catch(_){} }
     window.deckSeek = function(s){ try { var v = document.querySelector('video'); if (v) v.currentTime = s; } catch(_){} };
