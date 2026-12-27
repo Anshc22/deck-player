@@ -213,6 +213,7 @@
   }
   function lgMaintain({L,ids,mode,items},options) {
     L.lastIds=mode!=='off'&&items.length>=(L.min||2)?ids:[];
+    if(L.id==='queue')deckQueueNowPlayingSync();
     if(!L.lastIds.length)return;
     if(mode.startsWith('ai')){
       if(!options?.recovery||ids.some(x=>!hsLocalCategory(x.mediaKey)||hsAiProfile(x.mediaKey).version!==2))lgAiRun();
@@ -365,10 +366,19 @@
       L.lastIds = ids;
       let n = 0;
       const place = (el, hidden, parentKey) => { el.style.order = String(n++); if (hidden) el.classList.add('lg-hidden'); if (parentKey) el.dataset.lgParent = parentKey; else delete el.dataset.lgParent; };
+      const playingCanon = new Set();
+      try {
+        if (Array.isArray(slots)) {
+          for (const s of slots) {
+            if (!s || !s.url) continue;
+            playingCanon.add(s.url);
+            if (typeof deckCanonUrl === 'function') playingCanon.add(deckCanonUrl(s.url));
+          }
+        }
+      } catch (_) {}
       const isCur = (list) => {
-        const hasPlayingSlot = Array.isArray(slots) && slots.some(s => s && s.url);
-        if (!hasPlayingSlot) return false;
-        return list.some(x => x.el.classList.contains('playing') || (x.el.classList.contains('current') && slots.some(s => s && s.url && x.url && (s.url === x.url || (typeof deckCanonUrl === 'function' && deckCanonUrl(s.url) === deckCanonUrl(x.url))))));
+        if (!playingCanon.size) return false;
+        return list.some(x => x.el.classList.contains('playing') || (x.url && (playingCanon.has(x.url) || (typeof deckCanonUrl === 'function' && playingCanon.has(deckCanonUrl(x.url))))));
       };
       const countLive = (list) => { try { return list.filter(x => liveStatus[x.url] === 'on').length; } catch (e) { if (typeof deckWarn === 'function') deckWarn('188-list-grouping:countLive', e); return 0; } };
       if (mode==='topics'||mode.startsWith('ai')) {
@@ -436,6 +446,7 @@
       if(typeof deck189HideEmptyGroups==='function')deck189HideEmptyGroups(box);
       if (L.orient === 'row' && box.classList.contains('lg-on')) lgReelLayout(box);
       L.applying = false;
+      if (id === 'queue') deckQueueNowPlayingSync();
       lgPaintControls(id, lgMode(id));
       if(typeof duLibraryGroupControls==='function')duLibraryGroupControls();
       if(focusKey&&!focusHead.isConnected&&document.activeElement===document.body)box.querySelector(':scope > .lg-head[data-lg-key="'+CSS.escape(focusKey)+'"]')?.focus({preventScroll:true});
@@ -651,6 +662,210 @@
     lgFavPaint();
   } catch (e) { if (typeof deckWarn === 'function') deckWarn('188-list-grouping:373', e); }
 
+  // ——— Library Now Playing spotlight + multi-layer group path highlight ———
+  function deckQueueCanon(u) {
+    if (!u) return '';
+    try { return typeof deckCanonUrl === 'function' ? deckCanonUrl(u) : String(u).trim(); } catch (_) { return String(u).trim(); }
+  }
+  function deckQueuePlayingThumb(url) {
+    try {
+      const p = parseUrl(url) || {};
+      if (p.kind === 'youtube' && p.id) return 'https://i.ytimg.com/vi/' + encodeURIComponent(p.id) + '/mqdefault.jpg';
+      if (typeof deckVinfoGet === 'function') {
+        const vi = deckVinfoGet(url);
+        if (vi && vi.thumb) return vi.thumb;
+      }
+      if (typeof deckLiveThumb === 'function') {
+        const lt = deckLiveThumb(url);
+        if (lt) return lt;
+      }
+    } catch (_) {}
+    return '';
+  }
+  function deckQueueRevealPlaying(targetCanon) {
+    try {
+      const box = document.getElementById('queueList');
+      if (!box) return false;
+      const allNodes = DeckWindowedList.children(box);
+      const headsByKey = new Map();
+      for (const el of allNodes) {
+        if (el.classList?.contains('lg-head') && el.dataset?.lgKey) headsByKey.set(el.dataset.lgKey, el);
+      }
+      let targetRow = allNodes.find(el => el.classList?.contains('queue-item') && deckQueueCanon(el._qurl || '') === targetCanon) || null;
+      if (!targetRow) return false;
+      // Walk up EVERY nested group layer (platform -> channel, or multi-level AI topics) and expand them all.
+      const toExpand = [];
+      let pKey = targetRow.dataset?.lgParent || '';
+      const seen = new Set();
+      while (pKey && !seen.has(pKey)) {
+        seen.add(pKey);
+        if (lgCollapsed('queue', pKey)) toExpand.push(pKey);
+        const h = headsByKey.get(pKey);
+        pKey = h?.dataset?.lgParent || '';
+      }
+      if (toExpand.length) {
+        lgSetCollapsed('queue', toExpand, false);
+        if (!lgSyncCollapsed('queue')) lgApply('queue');
+      }
+      const liveRow = DeckWindowedList.children(box).find(el => el.classList?.contains('queue-item') && deckQueueCanon(el._qurl || '') === targetCanon) || targetRow;
+      if (liveRow && liveRow.isConnected) {
+        liveRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        liveRow.classList.remove('q-now-flash');
+        void liveRow.offsetWidth;
+        liveRow.classList.add('q-now-flash');
+        setTimeout(() => { try { liveRow.classList.remove('q-now-flash'); } catch (_) {} }, 1200);
+      }
+      return true;
+    } catch (e) { if (typeof deckWarn === 'function') deckWarn('188-list-grouping:reveal', e); return false; }
+  }
+  function deckQueueNowPlayingSync() {
+    try {
+      const panel = document.getElementById('queuePanel');
+      const box = document.getElementById('queueList');
+      if (!panel || !box) return;
+      const activeSlots = [];
+      if (Array.isArray(slots)) {
+        for (let i = 0; i < slots.length; i++) {
+          const s = slots[i];
+          if (s && s.url) activeSlots.push({ slotIdx: i, url: s.url, canon: deckQueueCanon(s.url), label: s.label || '' });
+        }
+      }
+      // Put activeSlot first so primary playback leads the spotlight card.
+      activeSlots.sort((a, b) => (a.slotIdx === activeSlot ? -1 : b.slotIdx === activeSlot ? 1 : a.slotIdx - b.slotIdx));
+      const playingByCanon = new Map();
+      for (const s of activeSlots) {
+        if (s.canon && !playingByCanon.has(s.canon)) playingByCanon.set(s.canon, s);
+      }
+      const allNodes = DeckWindowedList.children(box);
+      const headsByKey = new Map();
+      const rows = [];
+      for (const el of allNodes) {
+        if (el.classList?.contains('lg-head') && el.dataset?.lgKey) headsByKey.set(el.dataset.lgKey, el);
+        else if (el.classList?.contains('queue-item')) rows.push(el);
+      }
+      const matchedRowsByCanon = new Map();
+      const activeAncestorKeys = new Set();
+      for (const row of rows) {
+        const c = deckQueueCanon(row._qurl || '');
+        const isNow = !!(c && playingByCanon.has(c));
+        row.classList.toggle('q-now-row', isNow);
+        if (isNow) {
+          if (!matchedRowsByCanon.has(c)) matchedRowsByCanon.set(c, row);
+          let pKey = row.dataset?.lgParent || '';
+          const seen = new Set();
+          while (pKey && !seen.has(pKey)) {
+            seen.add(pKey);
+            activeAncestorKeys.add(pKey);
+            const h = headsByKey.get(pKey);
+            pKey = h?.dataset?.lgParent || '';
+          }
+        }
+      }
+      // Sync .lg-has-current across every nesting depth in #queueList.
+      for (const [k, h] of headsByKey) {
+        h.classList.toggle('lg-has-current', activeAncestorKeys.has(k));
+      }
+      // Build spotlight items for any playing slot that exists in ytQueue.
+      const queueByCanon = new Map();
+      if (Array.isArray(ytQueue)) {
+        for (const it of ytQueue) {
+          if (it && it.url) {
+            const c = deckQueueCanon(it.url);
+            if (c && !queueByCanon.has(c)) queueByCanon.set(c, it);
+          }
+        }
+      }
+      const spotlight = [];
+      for (const [c, slotInfo] of playingByCanon) {
+        const qItem = queueByCanon.get(c);
+        const row = matchedRowsByCanon.get(c) || null;
+        if (!qItem && !row) continue;
+        // Build multi-layer breadcrumb path (root -> ... -> leaf group)
+        const pathParts = [];
+        let pKey = row?.dataset?.lgParent || '';
+        const seen = new Set();
+        while (pKey && !seen.has(pKey)) {
+          seen.add(pKey);
+          const h = headsByKey.get(pKey);
+          const nm = h?.querySelector('.lg-name')?.textContent?.trim();
+          if (nm) pathParts.unshift(nm);
+          pKey = h?.dataset?.lgParent || '';
+        }
+        let title = (qItem && qItem.label) || slotInfo.label || '';
+        try {
+          if (typeof deckVinfoGet === 'function') {
+            const vi = deckVinfoGet(slotInfo.url);
+            if (vi && vi.title) title = vi.title;
+          }
+          if (typeof deckFriendlyLabel === 'function') title = deckFriendlyLabel(slotInfo.url, title || slotInfo.url);
+        } catch (_) {}
+        spotlight.push({
+          canon: c,
+          url: (qItem && qItem.url) || slotInfo.url,
+          slotIdx: slotInfo.slotIdx,
+          title: title || slotInfo.url,
+          thumb: deckQueuePlayingThumb((qItem && qItem.url) || slotInfo.url),
+          path: pathParts.join(' › ')
+        });
+      }
+      let host = document.getElementById('queueNowPlaying');
+      if (!spotlight.length) {
+        if (host) { host.hidden = true; host.replaceChildren(); }
+        return;
+      }
+      if (!host) {
+        host = document.createElement('div');
+        host.id = 'queueNowPlaying';
+        host.className = 'q-now-playing';
+        host.setAttribute('aria-label', 'Currently playing from library');
+      }
+      if (host.parentElement !== panel || host.nextElementSibling !== box) box.before(host);
+      const multiSlot = activeSlots.length > 1;
+      const sig = spotlight.map(x => [x.canon, x.slotIdx, x.title, x.path, x.thumb, multiSlot].join('|')).join('||');
+      if (host.dataset.sig === sig && !host.hidden) return;
+      host.dataset.sig = sig;
+      host.hidden = false;
+      host.replaceChildren();
+      for (const item of spotlight) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'q-now-card';
+        btn.dataset.canon = item.canon;
+        btn.title = 'Click to expand groups & jump to this video in Library';
+        btn.innerHTML =
+          '<span class="q-now-eyebrow">' +
+            '<span class="q-now-dot" aria-hidden="true"></span>' +
+            '<span>Now playing</span>' +
+            (multiSlot ? '<span class="q-now-slot">S' + (item.slotIdx + 1) + '</span>' : '') +
+            (item.path ? '<span class="q-now-path"></span>' : '') +
+          '</span>' +
+          '<span class="q-now-body">' +
+            (item.thumb ? '<img class="q-now-thumb" alt="" loading="lazy">' : '') +
+            '<span class="q-now-title"></span>' +
+            '<span class="q-now-go" aria-hidden="true">↗</span>' +
+          '</span>';
+        if (item.path) btn.querySelector('.q-now-path').textContent = item.path;
+        if (item.thumb) btn.querySelector('.q-now-thumb').src = item.thumb;
+        btn.querySelector('.q-now-title').textContent = item.title;
+        btn.addEventListener('click', () => deckQueueRevealPlaying(item.canon));
+        host.appendChild(btn);
+      }
+    } catch (e) { if (typeof deckWarn === 'function') deckWarn('188-list-grouping:now-playing', e); }
+  }
+  try {
+    if (typeof deckHookAfter === 'function') {
+      deckHookAfter('loadUrl', 'lg-queue-now-playing', () => setTimeout(deckQueueNowPlayingSync, 60), { order: 950 });
+    }
+    if (typeof closeSlot === 'function') {
+      const __lgCloseSlot = closeSlot;
+      closeSlot = function() {
+        const r = __lgCloseSlot.apply(this, arguments);
+        setTimeout(deckQueueNowPlayingSync, 30);
+        return r;
+      };
+    }
+  } catch (e) { if (typeof deckWarn === 'function') deckWarn('188-list-grouping:hooks', e); }
+
   try {
     window.__deck25 = Object.assign({}, window.__deck25, {
       listGroups: (id) => { const L = LGRP.lists[id]; const box = L && L.container(); if (!box) return null; return { mode: lgMode(id), on: box.classList.contains('lg-on'), heads: Array.from(box.querySelectorAll(':scope > .lg-head')).sort((a, b) => (+a.style.order) - (+b.style.order)).map(h => ({ key: h.dataset.lgKey, level: h.classList.contains('lg-chan') ? 'chan' : h.classList.contains('lg-topic')?'topic':'plat',depth:+h.dataset.lgDepth||0, name: h.querySelector('.lg-name').textContent, count: +h.querySelector('.lg-count').textContent, closed: h.classList.contains('lg-closed') })) }; },
@@ -663,6 +878,8 @@
       chapterMinCfg: () => deckChapterMinCfg(),
       listGroupApply: (id) => { lgApply(id); return true; },
       listGroupIdentity: (u, l) => lgIdentity(u, l),
+      queueNowPlayingSync: () => { deckQueueNowPlayingSync(); return true; },
+      queueRevealPlaying: (u) => deckQueueRevealPlaying(deckQueueCanon(u)),
       queueRender: () => { try { saveQueue(); renderQueue(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('188-list-grouping:381', e); } return true; }
     });
   } catch (e) { if (typeof deckWarn === 'function') deckWarn('188-list-grouping:383', e); }

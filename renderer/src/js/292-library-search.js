@@ -43,12 +43,13 @@
           input.focus({ preventScroll: true });
         });
       }
-      // Keep directly above #queueList (below .fx-queue-estimate / .q-filter-status).
-      if (wrap.parentElement !== panel || wrap.nextElementSibling !== list) {
+      // Keep directly above #queueNowPlaying / #queueList (below .fx-queue-estimate / .q-filter-status).
+      const anchor = document.getElementById('queueNowPlaying') || list;
+      if (wrap.parentElement !== panel || wrap.nextElementSibling !== anchor) {
         const active = document.activeElement === wrap.querySelector('#queueSearch');
         const selStart = active ? document.activeElement.selectionStart : null;
         const selEnd = active ? document.activeElement.selectionEnd : null;
-        list.before(wrap);
+        anchor.before(wrap);
         if (active) {
           const inp = wrap.querySelector('#queueSearch');
           if (inp) {
