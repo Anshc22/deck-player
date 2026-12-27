@@ -10,12 +10,20 @@
     return null;
   }
   async function deckImportYtPlaylist(raw, name) {
+    const prog = (o) => { try { if (typeof deckPlaylistProgress === 'function') deckPlaylistProgress(o); } catch (_) {} };
     try {
       const listId = deckYtListId(raw);
-      if (!listId) { errorLine.textContent = 'That is not a YouTube playlist link (needs ?list=…).'; return false; }
+      if (!listId) {
+        const msg = 'That is not a YouTube playlist link (needs ?list=…).';
+        errorLine.textContent = msg;
+        prog({ title: 'Invalid playlist link', sub: msg, state: 'err', autoHideMs: 4500 });
+        return false;
+      }
       errorLine.textContent = 'Reading playlist…';
+      prog({ title: 'Fetching YouTube playlist…', sub: listId, indeterminate: true });
       let items = [];
       let plTitle = '';
+      let lastErr = '';
       try {
         if (window.deck && window.deck.ytPlaylist) {
           const pr = await window.deck.ytPlaylist(listId);
@@ -23,7 +31,8 @@
             items = pr.items.map(v => ({ url: v.url, label: v.title || v.id }));
             if (pr.title) plTitle = pr.title;
           } else if (pr && !pr.ok) {
-            errorLine.textContent = 'Playlist: ' + (pr.error || 'unreadable');
+            lastErr = pr.error || 'unreadable';
+            errorLine.textContent = 'Playlist: ' + lastErr;
           }
         }
       } catch (e) { if (typeof deckWarn === 'function') deckWarn('133-library-upgrades:29', e); }
@@ -52,19 +61,50 @@
           if (!seen[m[1]]) { seen[m[1]] = 1; items.push({ url: 'https://www.youtube.com/watch?v=' + m[1], label: 'YouTube video' }); }
         }
       }
-      if (!items.length) { errorLine.textContent = 'Playlist unreadable (private or blocked).'; return false; }
+      if (!items.length) {
+        const msg = lastErr || 'Playlist unreadable (private, invalid ID, or blocked).';
+        errorLine.textContent = msg;
+        prog({ title: 'Playlist import failed', sub: msg, state: 'err', autoHideMs: 5500 });
+        return false;
+      }
       const nm = String(name || plTitle || ('Playlist ' + listId.slice(0, 8))).slice(0, 60);
+      const total = items.length;
+      const chunk = total > 24 ? 10 : 6;
+      const nextTick = () => new Promise(r => setTimeout(r, 16));
+      prog({ title: 'Importing playlist…', sub: nm, done: 0, total });
       try {
-        if (typeof deckPlAddItems === 'function') deckPlAddItems(nm, items);
-        else if (typeof deckPlaylists !== 'undefined') { deckPlaylists[nm] = items; try { deckPlSave(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('133-library-upgrades:59', e); } }
+        if (typeof deckPlAddItems === 'function') {
+          for (let i = 0; i < total; i += chunk) {
+            deckPlAddItems(nm, items.slice(i, i + chunk));
+            prog({ title: 'Importing playlist…', sub: nm, done: Math.min(i + chunk, total), total });
+            if (i + chunk < total) await nextTick();
+          }
+        } else if (typeof deckPlaylists !== 'undefined') {
+          deckPlaylists[nm] = items;
+          try { deckPlSave(); } catch (e) { if (typeof deckWarn === 'function') deckWarn('133-library-upgrades:59', e); }
+        }
       } catch (e) { if (typeof deckWarn === 'function') deckWarn('133-library-upgrades:60', e); }
-      errorLine.textContent = 'Imported ' + items.length + ' videos → playlist “' + nm + '”.';
+      errorLine.textContent = 'Imported ' + total + ' videos → playlist “' + nm + '”.';
+      prog({
+        title: 'Imported ' + total + ' videos → playlist',
+        sub: nm,
+        done: total,
+        total,
+        state: 'ok',
+        actionLabel: 'Open playlist',
+        onAction: () => { try { if (typeof deckPlOpen === 'function') deckPlOpen(nm); } catch (_) {} },
+        autoHideMs: 5500
+      });
+      try { if (typeof deckPlOpen === 'function') deckPlOpen(nm); } catch (_) {}
       return true;
-    } catch (e) { return false; }
+    } catch (e) {
+      prog({ title: 'Playlist import failed', sub: String((e && e.message) || e), state: 'err', autoHideMs: 5000 });
+      return false;
+    }
   }
   async function deckImportYtPlaylistPrompt(mock) {
     try {
-      const raw = (mock && mock.url) ? mock.url : await askText('Import YouTube playlist', '', 'Paste a youtube.com/playlist?list=… link');
+      const raw = (mock && mock.url) ? mock.url : await askText('Import YouTube playlist', '', 'Paste a youtube.com/playlist?list=… or watch?v=…&list=… link');
       if (!raw || !String(raw).trim()) return false;
       return deckImportYtPlaylist(String(raw).trim());
     } catch (e) { return false; }
