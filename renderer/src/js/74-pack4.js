@@ -104,17 +104,22 @@
     return P4.probing;
   }
   function p4Est() {
-    // Live hls.js estimates win; then a fresh probe; then the static downlink.
+    // Active bulk throughput probe wins: hls.js bandwidthEstimate on live or
+    // paced streams reflects segment trickle rate (e.g. 1.5–3.5 Mbps), not link
+    // capacity. Fall back to hls.js only when no recent probe exists (e.g.
+    // metered/cellular links or before the first probe finishes), then downlink.
+    if (P4.probe && isFinite(P4.probe.bps) && P4.probe.bps > 0 && Date.now() - P4.probe.at < 120000) {
+      return { bps: P4.probe.bps, src: 'probe', age: Math.round((Date.now() - P4.probe.at) / 1000) };
+    }
     try {
       let best = null;
       for (let i = 0; i < MAX_SLOTS; i++) {
         const v = screens[i] && (screens[i].querySelector('.nv-main') || screens[i].querySelector('video'));
         const h = v && v._deckHls;
-        if (h && isFinite(h.bandwidthEstimate)) best = Math.max(best || 0, h.bandwidthEstimate);
+        if (h && isFinite(h.bandwidthEstimate) && h.bandwidthEstimate > 0) best = Math.max(best || 0, h.bandwidthEstimate);
       }
       if (best != null) return { bps: best, src: 'hls' };
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('74-pack4:116', e); }
-    if (P4.probe && Date.now() - P4.probe.at < 60000) return { bps: P4.probe.bps, src: 'probe', age: Math.round((Date.now() - P4.probe.at) / 1000) };
     try {
       const c = navigator.connection;
       if (c && isFinite(c.downlink)) return { bps: c.downlink * 1e6, src: 'downlink' };
