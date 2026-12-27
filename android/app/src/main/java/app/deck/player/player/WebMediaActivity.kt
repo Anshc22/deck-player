@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.util.Rational
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -44,23 +46,35 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,6 +96,7 @@ import app.deck.player.ui.PlatformIcon
 import app.deck.player.ui.theme.DeckAccent
 import app.deck.player.ui.theme.DeckBg
 import app.deck.player.ui.theme.DeckBorder
+import app.deck.player.ui.theme.DeckGreen
 import app.deck.player.ui.theme.DeckSurface
 import app.deck.player.ui.theme.DeckSurfaceHigh
 import app.deck.player.ui.theme.DeckTally
@@ -90,12 +105,13 @@ import app.deck.player.ui.theme.DeckTextMuted
 import app.deck.player.ui.theme.DeckTheme
 
 /**
- * Clean Deck Studio in-app embedded player (matching Desktop Deck):
- *   - YouTube: clean 16:9 embedded player (`youtube-nocookie.com/embed`) with IFrame API seek & speed,
- *     clickable Chapters, Description, Live Chat, and Up Next queue (no `m.youtube.com` browser clutter).
- *   - Twitch: clean 16:9 `player.twitch.tv` embed + dark embedded Twitch Live Chat.
- *   - Kick: native Media3 ExoPlayer HLS playback when available, or clean `player.kick.com` embed + Kick Chat.
- *   - Fullscreen landscape rotation, Picture-in-Picture, and one-tap Library/Queue/Favorite controls.
+ * Full Deck Studio in-app embedded player (matching Desktop Deck):
+ *   - Clean 16:9 YouTube (`youtube-nocookie.com/embed` + IFrame API), Twitch (`player.twitch.tv`),
+ *     or native Media3 Kick HLS player (no `m.youtube.com` mobile website clutter).
+ *   - Return YouTube Dislike ratings bar (likes/dislikes ratio).
+ *   - Clickable Chapters, Description, Searchable Transcript (tap any line to seek),
+ *     Timestamped Moments / Bookmarks, Live Chat, Up Next queue, Speed pills, A-B Loop,
+ *     and live auto-resume sync back to `deck_resume_v1`.
  */
 class WebMediaActivity : ComponentActivity() {
     private var playerWebView: WebView? = null
@@ -105,12 +121,37 @@ class WebMediaActivity : ComponentActivity() {
     private var inPipMode by mutableStateOf(false)
     private var activeUrl by mutableStateOf("")
     private var activeTitle by mutableStateOf("")
+    private var currentTimeSec by mutableLongStateOf(0L)
+    private var durationSec by mutableLongStateOf(0L)
+    private var loopASec by mutableStateOf<Long?>(null)
+    private var loopBSec by mutableStateOf<Long?>(null)
+
+    private inner class DeckEmbedBridge(private val repo: DeckRepository) {
+        @JavascriptInterface
+        fun onProgress(posSec: Double, durSec: Double) {
+            val pos = posSec.toLong().coerceAtLeast(0L)
+            val dur = durSec.toLong().coerceAtLeast(0L)
+            runOnUiThread {
+                currentTimeSec = pos
+                if (dur > 0L) durationSec = dur
+                val a = loopASec
+                val b = loopBSec
+                if (a != null && b != null && b > a && pos >= b) {
+                    playerWebView?.evaluateJavascript("window.deckSeek && window.deckSeek($a);", null)
+                }
+            }
+            if (pos >= 10L && dur >= 30L) {
+                repo.recordPlaybackProgress(activeUrl, pos, dur, activeTitle)
+            }
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         activeUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
         activeTitle = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { activeUrl }
+        val initialStartSec = intent.getLongExtra(EXTRA_START_SEC, 0L).coerceAtLeast(0L)
         if (activeUrl.isBlank()) {
             finish()
             return
@@ -119,8 +160,8 @@ class WebMediaActivity : ComponentActivity() {
         val app = application as DeckApp
 
         setContent {
-            DeckTheme {
-                val uiState by app.repository.uiState.collectAsStateWithLifecycle()
+            val uiState by app.repository.uiState.collectAsStateWithLifecycle()
+            DeckTheme(themePreset = uiState.prefs.themePreset) {
                 val plat = remember(activeUrl) { DeckRepository.detectPlatform(activeUrl) }
                 val ytId = remember(activeUrl) { PlatformMetaClient.extractYouTubeVideoId(activeUrl) }
                 val twLogin = remember(activeUrl) { PlatformMetaClient.extractTwitchLogin(activeUrl) }
@@ -129,15 +170,25 @@ class WebMediaActivity : ComponentActivity() {
 
                 var details by remember(activeUrl) { mutableStateOf(VideoDetails()) }
                 var playbackRate by remember { mutableFloatStateOf(uiState.prefs.defaultSpeed.coerceIn(0.5f, 2.0f)) }
+                var transcriptQuery by remember(activeUrl) { mutableStateOf("") }
+                var showMomentDialog by remember { mutableStateOf(false) }
+
                 val hasChat = (plat == "twitch" && twLogin != null && twVod == null) ||
                     (plat == "kick" && kickSlug != null) ||
                     (plat == "youtube" && details.isLive && ytId != null)
+                // 0: Chapters/Info, 1: Live Chat, 2: Transcript, 3: Moments, 4: Up Next
                 var bottomTab by remember(activeUrl) {
                     mutableIntStateOf(if (plat == "twitch" && twVod == null) 1 else 0)
                 }
 
-                // Update Now Playing + fetch video details/chapters or Kick HLS
+                val itemMoments = remember(uiState.moments, activeUrl) {
+                    uiState.moments.filter { it.url.equals(activeUrl, ignoreCase = true) }
+                }
+
                 LaunchedEffect(activeUrl) {
+                    loopASec = null
+                    loopBSec = null
+                    currentTimeSec = initialStartSec
                     app.repository.setNowPlaying(
                         NowPlayingState(
                             title = activeTitle,
@@ -155,7 +206,6 @@ class WebMediaActivity : ComponentActivity() {
                             activeTitle = d.title
                         }
                     } else if (plat == "kick") {
-                        // Try native Media3 ExoPlayer for 60-120 FPS Kick HLS playback
                         val hls = app.repository.resolveKickPlaybackUrl(activeUrl)
                         if (!hls.isNullOrBlank()) {
                             VideoPlayerActivity.launchDirect(
@@ -201,8 +251,11 @@ class WebMediaActivity : ComponentActivity() {
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
+                                IconButton(onClick = { showMomentDialog = true }) {
+                                    Icon(Icons.Default.Flag, contentDescription = "Save Moment", tint = DeckAccent)
+                                }
                                 IconButton(onClick = { app.repository.addOnlineItemToLibrary(activeUrl, details.title.ifBlank { activeTitle }) }) {
-                                    Icon(Icons.Default.BookmarkAdd, contentDescription = "Save to Library", tint = DeckAccent)
+                                    Icon(Icons.Default.BookmarkAdd, contentDescription = "Save to Library", tint = DeckText)
                                 }
                                 IconButton(onClick = { app.repository.addToQueue(activeUrl, details.title.ifBlank { activeTitle }) }) {
                                     Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Add to Queue", tint = DeckText)
@@ -221,7 +274,6 @@ class WebMediaActivity : ComponentActivity() {
                             }
                         }
 
-                        // Embedded 16:9 Player (fills screen in landscape / PiP)
                         val playerMod = if (hideChrome) {
                             Modifier.fillMaxSize()
                         } else {
@@ -242,6 +294,7 @@ class WebMediaActivity : ComponentActivity() {
                                     settings.mediaPlaybackRequiresUserGesture = false
                                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                                     settings.userAgentString = DESKTOP_EMBED_UA
+                                    addJavascriptInterface(DeckEmbedBridge(app.repository), "DeckBridge")
                                     webViewClient = WebViewClient()
                                     webChromeClient = object : WebChromeClient() {
                                         override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
@@ -260,19 +313,19 @@ class WebMediaActivity : ComponentActivity() {
                                             setSystemBarsVisible(true)
                                         }
                                     }
-                                    loadEmbedInto(this, activeUrl, ytId, twLogin, twVod, kickSlug)
+                                    tag = activeUrl
+                                    loadEmbedInto(this, activeUrl, ytId, twLogin, twVod, kickSlug, initialStartSec)
                                     playerWebView = this
                                 }
                             },
                             update = { wv ->
                                 if (wv.tag != activeUrl) {
                                     wv.tag = activeUrl
-                                    loadEmbedInto(wv, activeUrl, ytId, twLogin, twVod, kickSlug)
+                                    loadEmbedInto(wv, activeUrl, ytId, twLogin, twVod, kickSlug, 0L)
                                 }
                             }
                         )
 
-                        // Deck Studio Bottom Panel (portrait mode only)
                         if (!hideChrome) {
                             val chanName = details.channelName
                                 .ifBlank { app.repository.platformMetaClient.getCachedChannelName(activeUrl).orEmpty() }
@@ -286,43 +339,79 @@ class WebMediaActivity : ComponentActivity() {
                                     .weight(1f)
                                     .background(DeckBg)
                             ) {
-                                // Channel & Title card
-                                Row(
+                                // Channel & Title + RYD Ratings bar
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .background(DeckSurface)
                                         .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    ChannelPlatformAvatar(
-                                        channelName = chanName,
-                                        platform = plat,
-                                        avatarUrl = chanAvatar,
-                                        size = 38.dp,
-                                        isLive = details.isLive || (plat == "twitch" && twVod == null),
-                                        ringColor = DeckSurface
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = details.title.ifBlank { activeTitle },
-                                            color = DeckText,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 14.sp,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        ChannelPlatformAvatar(
+                                            channelName = chanName,
+                                            platform = plat,
+                                            avatarUrl = chanAvatar,
+                                            size = 38.dp,
+                                            isLive = details.isLive || (plat == "twitch" && twVod == null),
+                                            ringColor = DeckSurface
                                         )
-                                        Text(
-                                            text = chanName + if (details.isLive) " · LIVE" else "",
-                                            color = if (details.isLive) DeckTally else DeckTextMuted,
-                                            fontSize = 12.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = details.title.ifBlank { activeTitle },
+                                                color = DeckText,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 14.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = chanName + if (details.isLive) " · LIVE" else "",
+                                                color = if (details.isLive) DeckTally else DeckTextMuted,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+
+                                    // Return YouTube Dislike ratings bar (Desktop `100-ryd-ratings.js`)
+                                    val ryd = details.ratings
+                                    if (ryd != null && (ryd.likes > 0L || ryd.dislikes > 0L)) {
+                                        val total = (ryd.likes + ryd.dislikes).coerceAtLeast(1L)
+                                        val pct = (ryd.likes.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Icon(Icons.Default.ThumbUp, contentDescription = null, tint = DeckGreen, modifier = Modifier.size(13.dp))
+                                                    Text(compactNum(ryd.likes), fontSize = 11.sp, color = DeckText)
+                                                }
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Icon(Icons.Default.ThumbDown, contentDescription = null, tint = DeckTally, modifier = Modifier.size(13.dp))
+                                                    Text(compactNum(ryd.dislikes), fontSize = 11.sp, color = DeckTextMuted)
+                                                }
+                                                Text("${(pct * 100).toInt()}% positive", fontSize = 11.sp, color = DeckGreen, fontWeight = FontWeight.Medium)
+                                                if (ryd.viewCount > 0L) {
+                                                    Text("· ${compactNum(ryd.viewCount)} views", fontSize = 11.sp, color = DeckTextMuted)
+                                                }
+                                            }
+                                            LinearProgressIndicator(
+                                                progress = { pct },
+                                                color = DeckGreen,
+                                                trackColor = DeckTally.copy(alpha = 0.55f),
+                                                modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp))
+                                            )
+                                        }
                                     }
                                 }
 
-                                // Speed pills (YouTube IFrame API) + Bottom Panel tabs
+                                // Tabs + Speed + A-B Loop strip
                                 LazyRow(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -340,10 +429,25 @@ class WebMediaActivity : ComponentActivity() {
                                                     fontSize = 12.sp
                                                 )
                                             },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = DeckAccent.copy(alpha = 0.2f),
-                                                selectedLabelColor = DeckAccent
+                                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckAccent.copy(alpha = 0.2f), selectedLabelColor = DeckAccent)
+                                        )
+                                    }
+                                    if (details.transcript.isNotEmpty()) {
+                                        item(key = "tab_tr") {
+                                            FilterChip(
+                                                selected = bottomTab == 2,
+                                                onClick = { bottomTab = 2 },
+                                                label = { Text("Transcript", fontSize = 12.sp) },
+                                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckAccent.copy(alpha = 0.2f), selectedLabelColor = DeckAccent)
                                             )
+                                        }
+                                    }
+                                    item(key = "tab_moments") {
+                                        FilterChip(
+                                            selected = bottomTab == 3,
+                                            onClick = { bottomTab = 3 },
+                                            label = { Text("Moments (${itemMoments.size})", fontSize = 12.sp) },
+                                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckAccent.copy(alpha = 0.2f), selectedLabelColor = DeckAccent)
                                         )
                                     }
                                     if (hasChat) {
@@ -352,26 +456,41 @@ class WebMediaActivity : ComponentActivity() {
                                                 selected = bottomTab == 1,
                                                 onClick = { bottomTab = 1 },
                                                 label = { Text("Live Chat", fontSize = 12.sp) },
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = DeckAccent.copy(alpha = 0.2f),
-                                                    selectedLabelColor = DeckAccent
-                                                )
+                                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckAccent.copy(alpha = 0.2f), selectedLabelColor = DeckAccent)
                                             )
                                         }
                                     }
                                     item(key = "tab_upnext") {
                                         val upCount = (uiState.queue + uiState.library).distinctBy { it.url.lowercase() }.size
                                         FilterChip(
-                                            selected = bottomTab == 2,
-                                            onClick = { bottomTab = 2 },
+                                            selected = bottomTab == 4,
+                                            onClick = { bottomTab = 4 },
                                             label = { Text("Up Next ($upCount)", fontSize = 12.sp) },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = DeckAccent.copy(alpha = 0.2f),
-                                                selectedLabelColor = DeckAccent
-                                            )
+                                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckAccent.copy(alpha = 0.2f), selectedLabelColor = DeckAccent)
                                         )
                                     }
                                     if (ytId != null) {
+                                        item(key = "ab_loop") {
+                                            val lbl = when {
+                                                loopASec == null -> "A-B Loop"
+                                                loopBSec == null -> "Loop A=${formatSec(loopASec!!)} → B?"
+                                                else -> "Loop ${formatSec(loopASec!!)}–${formatSec(loopBSec!!)}"
+                                            }
+                                            FilterChip(
+                                                selected = loopASec != null,
+                                                onClick = {
+                                                    when {
+                                                        loopASec == null -> loopASec = currentTimeSec
+                                                        loopBSec == null -> {
+                                                            if (currentTimeSec > loopASec!!) loopBSec = currentTimeSec else loopASec = null
+                                                        }
+                                                        else -> { loopASec = null; loopBSec = null }
+                                                    }
+                                                },
+                                                label = { Text(lbl, fontSize = 11.sp) },
+                                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckGreen.copy(alpha = 0.2f), selectedLabelColor = DeckGreen)
+                                            )
+                                        }
                                         items(listOf(1.0f, 1.25f, 1.5f, 2.0f), key = { "spd-$it" }) { spd ->
                                             FilterChip(
                                                 selected = playbackRate == spd,
@@ -380,16 +499,12 @@ class WebMediaActivity : ComponentActivity() {
                                                     playerWebView?.evaluateJavascript("window.deckSetRate && window.deckSetRate($spd);", null)
                                                 },
                                                 label = { Text("${if (spd == 1f) "1" else spd}x", fontSize = 11.sp) },
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = DeckSurfaceHigh,
-                                                    selectedLabelColor = DeckAccent
-                                                )
+                                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckSurfaceHigh, selectedLabelColor = DeckAccent)
                                             )
                                         }
                                     }
                                 }
 
-                                // Tab body
                                 when (bottomTab) {
                                     0 -> {
                                         LazyColumn(
@@ -409,10 +524,7 @@ class WebMediaActivity : ComponentActivity() {
                                                             .fillMaxWidth()
                                                             .border(1.dp, DeckBorder, RoundedCornerShape(10.dp))
                                                             .clickable {
-                                                                playerWebView?.evaluateJavascript(
-                                                                    "window.deckSeek && window.deckSeek(${ch.startSec});",
-                                                                    null
-                                                                )
+                                                                playerWebView?.evaluateJavascript("window.deckSeek && window.deckSeek(${ch.startSec});", null)
                                                             }
                                                     ) {
                                                         Row(
@@ -420,20 +532,8 @@ class WebMediaActivity : ComponentActivity() {
                                                             verticalAlignment = Alignment.CenterVertically,
                                                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                                                         ) {
-                                                            Text(
-                                                                text = formatSec(ch.startSec),
-                                                                fontSize = 12.sp,
-                                                                fontWeight = FontWeight.SemiBold,
-                                                                color = DeckAccent
-                                                            )
-                                                            Text(
-                                                                text = ch.title,
-                                                                fontSize = 13.sp,
-                                                                color = DeckText,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis,
-                                                                modifier = Modifier.weight(1f)
-                                                            )
+                                                            Text(formatSec(ch.startSec), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DeckAccent)
+                                                            Text(ch.title, fontSize = 13.sp, color = DeckText, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                                         }
                                                     }
                                                 }
@@ -444,12 +544,10 @@ class WebMediaActivity : ComponentActivity() {
                                                     Surface(
                                                         shape = RoundedCornerShape(12.dp),
                                                         color = DeckSurface,
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .border(1.dp, DeckBorder, RoundedCornerShape(12.dp))
+                                                        modifier = Modifier.fillMaxWidth().border(1.dp, DeckBorder, RoundedCornerShape(12.dp))
                                                     ) {
                                                         Text(
-                                                            text = details.description.take(2000),
+                                                            text = details.description.take(2500),
                                                             fontSize = 12.sp,
                                                             color = DeckTextMuted,
                                                             lineHeight = 18.sp,
@@ -462,12 +560,10 @@ class WebMediaActivity : ComponentActivity() {
                                                     Surface(
                                                         shape = RoundedCornerShape(12.dp),
                                                         color = DeckSurface,
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .border(1.dp, DeckBorder, RoundedCornerShape(12.dp))
+                                                        modifier = Modifier.fillMaxWidth().border(1.dp, DeckBorder, RoundedCornerShape(12.dp))
                                                     ) {
                                                         Text(
-                                                            text = "Playing in Deck Embedded Player. Rotate phone for fullscreen or tap PiP above.",
+                                                            text = "Playing in Deck Embedded Player. Rotate phone for fullscreen, tap the flag icon to save a timestamped Moment, or tap PiP.",
                                                             fontSize = 12.sp,
                                                             color = DeckTextMuted,
                                                             modifier = Modifier.padding(14.dp)
@@ -479,12 +575,9 @@ class WebMediaActivity : ComponentActivity() {
                                     }
                                     1 -> {
                                         val chatUrl = when {
-                                            plat == "twitch" && twLogin != null ->
-                                                "https://www.twitch.tv/embed/$twLogin/chat?parent=localhost&darkpopout"
-                                            plat == "kick" && kickSlug != null ->
-                                                "https://kick.com/popout/$kickSlug/chat"
-                                            plat == "youtube" && ytId != null ->
-                                                "https://www.youtube.com/live_chat?v=$ytId&embed_domain=www.youtube.com"
+                                            plat == "twitch" && twLogin != null -> "https://www.twitch.tv/embed/$twLogin/chat?parent=localhost&darkpopout"
+                                            plat == "kick" && kickSlug != null -> "https://kick.com/popout/$kickSlug/chat"
+                                            plat == "youtube" && ytId != null -> "https://www.youtube.com/live_chat?v=$ytId&embed_domain=www.youtube.com"
                                             else -> ""
                                         }
                                         if (chatUrl.isNotBlank()) {
@@ -504,6 +597,107 @@ class WebMediaActivity : ComponentActivity() {
                                         }
                                     }
                                     2 -> {
+                                        val filteredLines = remember(details.transcript, transcriptQuery) {
+                                            val q = transcriptQuery.trim().lowercase()
+                                            if (q.isBlank()) details.transcript
+                                            else details.transcript.filter { it.text.lowercase().contains(q) }
+                                        }
+                                        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+                                            OutlinedTextField(
+                                                value = transcriptQuery,
+                                                onValueChange = { transcriptQuery = it },
+                                                placeholder = { Text("Search spoken transcript…", fontSize = 12.sp) },
+                                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = DeckTextMuted, modifier = Modifier.size(16.dp)) },
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = OutlinedTextFieldDefaults.colors(
+                                                    focusedBorderColor = DeckAccent,
+                                                    unfocusedBorderColor = DeckBorder,
+                                                    focusedContainerColor = DeckSurface,
+                                                    unfocusedContainerColor = DeckSurface
+                                                ),
+                                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                                            )
+                                            LazyColumn(
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentPadding = PaddingValues(bottom = 16.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                items(filteredLines, key = { "tr-${it.startSec}-${it.text.hashCode()}" }) { line ->
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = DeckSurface,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clickable {
+                                                                playerWebView?.evaluateJavascript("window.deckSeek && window.deckSeek(${line.startSec});", null)
+                                                            }
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                        ) {
+                                                            Text(formatSec(line.startSec), fontSize = 11.sp, color = DeckAccent, fontWeight = FontWeight.SemiBold)
+                                                            Text(line.text, fontSize = 12.sp, color = DeckText, modifier = Modifier.weight(1f))
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    3 -> {
+                                        LazyColumn(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            item(key = "add_m_btn") {
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = DeckAccent.copy(alpha = 0.16f),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .border(1.dp, DeckAccent.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                                        .clickable { showMomentDialog = true }
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(12.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.Center
+                                                    ) {
+                                                        Icon(Icons.Default.Flag, contentDescription = null, tint = DeckAccent, modifier = Modifier.size(16.dp))
+                                                        Spacer(Modifier.width(8.dp))
+                                                        Text("Save Moment at ${formatSec(currentTimeSec)}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DeckAccent)
+                                                    }
+                                                }
+                                            }
+                                            items(itemMoments, key = { it.id }) { m ->
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = DeckSurface,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .border(1.dp, DeckBorder, RoundedCornerShape(10.dp))
+                                                        .clickable {
+                                                            playerWebView?.evaluateJavascript("window.deckSeek && window.deckSeek(${m.timeSec});", null)
+                                                        }
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                    ) {
+                                                        Text(formatSec(m.timeSec), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DeckAccent)
+                                                        Text(m.note.ifBlank { "Saved bookmark" }, fontSize = 13.sp, color = DeckText, modifier = Modifier.weight(1f))
+                                                        IconButton(onClick = { app.repository.deleteMoment(m.id) }, modifier = Modifier.size(28.dp)) {
+                                                            Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = DeckTextMuted, modifier = Modifier.size(16.dp))
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    4 -> {
                                         val upNext = remember(uiState.queue, uiState.library, activeUrl) {
                                             (uiState.queue + uiState.library)
                                                 .distinctBy { it.url.lowercase() }
@@ -528,7 +722,41 @@ class WebMediaActivity : ComponentActivity() {
                         }
                     }
 
-                    // Fullscreen HTML5 video container overlay
+                    if (showMomentDialog) {
+                        var noteText by remember { mutableStateOf("") }
+                        AlertDialog(
+                            onDismissRequest = { showMomentDialog = false },
+                            containerColor = DeckSurface,
+                            titleContentColor = DeckText,
+                            textContentColor = DeckText,
+                            title = { Text("Save Moment at ${formatSec(currentTimeSec)}") },
+                            text = {
+                                OutlinedTextField(
+                                    value = noteText,
+                                    onValueChange = { noteText = it },
+                                    label = { Text("Note (optional)") },
+                                    singleLine = false,
+                                    maxLines = 3
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    app.repository.addMoment(
+                                        url = activeUrl,
+                                        title = details.title.ifBlank { activeTitle },
+                                        timeSec = currentTimeSec,
+                                        note = noteText,
+                                        channel = details.channelName
+                                    )
+                                    showMomentDialog = false
+                                }) { Text("Save", color = DeckAccent) }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showMomentDialog = false }) { Text("Cancel", color = DeckTextMuted) }
+                            }
+                        )
+                    }
+
                     val fs = fullscreenView
                     if (fs != null) {
                         AndroidView(
@@ -556,7 +784,8 @@ class WebMediaActivity : ComponentActivity() {
         ytId: String?,
         twLogin: String?,
         twVod: String?,
-        kickSlug: String?
+        kickSlug: String?,
+        startSec: Long
     ) {
         when {
             ytId != null -> {
@@ -580,9 +809,16 @@ class WebMediaActivity : ComponentActivity() {
                             width:'100%',height:'100%',
                             videoId:'$ytId',
                             host:'https://www.youtube-nocookie.com',
-                            playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,iv_load_policy:3,origin:'https://www.youtube.com'}
+                            playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,iv_load_policy:3,start:$startSec,origin:'https://www.youtube.com'}
                           });
                         }
+                        setInterval(function(){
+                          try{
+                            if(p&&p.getCurrentTime&&p.getDuration&&window.DeckBridge){
+                              window.DeckBridge.onProgress(p.getCurrentTime()||0, p.getDuration()||0);
+                            }
+                          }catch(e){}
+                        }, 3000);
                         window.deckSeek=function(s){try{if(p&&p.seekTo)p.seekTo(s,true);}catch(e){}};
                         window.deckSetRate=function(r){try{if(p&&p.setPlaybackRate)p.setPlaybackRate(r);}catch(e){}};
                       </script>
@@ -667,14 +903,16 @@ class WebMediaActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_URL = "url"
         private const val EXTRA_TITLE = "title"
+        private const val EXTRA_START_SEC = "start_sec"
         private const val DESKTOP_EMBED_UA =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
 
-        fun launch(context: Context, url: String, title: String) {
+        fun launch(context: Context, url: String, title: String, startSec: Long = 0L) {
             context.startActivity(
                 Intent(context, WebMediaActivity::class.java).apply {
                     putExtra(EXTRA_URL, url)
                     putExtra(EXTRA_TITLE, title)
+                    putExtra(EXTRA_START_SEC, startSec)
                 }
             )
         }
@@ -685,6 +923,12 @@ class WebMediaActivity : ComponentActivity() {
             val m = (s % 3600L) / 60L
             val r = s % 60L
             return if (h > 0L) "%d:%02d:%02d".format(h, m, r) else "%d:%02d".format(m, r)
+        }
+
+        private fun compactNum(n: Long): String = when {
+            n >= 1_000_000L -> "%.1fM".format(n / 1_000_000.0)
+            n >= 1_000L -> "%.1fK".format(n / 1_000.0)
+            else -> "$n"
         }
     }
 }

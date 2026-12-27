@@ -18,8 +18,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -79,8 +83,11 @@ fun SavedScreen(
     val scope = rememberCoroutineScope()
     var section by rememberSaveable { mutableIntStateOf(initialSection) }
     var favLiveOnly by rememberSaveable { mutableStateOf(false) }
+    var listQuery by rememberSaveable { mutableStateOf("") }
+    var listSort by rememberSaveable { mutableStateOf("newest") } // newest | title | unwatched
     var showAddDialog by remember { mutableStateOf(false) }
     var showNewPlaylistDialog by remember { mutableStateOf(false) }
+    var playlistPickerItem by remember { mutableStateOf<SavedMediaItem?>(null) }
     var histQuery by rememberSaveable { mutableStateOf("") }
 
     val favUrls = remember(state.favorites) { state.favorites.map { it.url.lowercase() }.toSet() }
@@ -92,8 +99,21 @@ fun SavedScreen(
             "Favorites (${state.favorites.size})",
             "Watch Later (${state.watchLater.size})",
             "Playlists (${state.playlists.size})",
+            "Moments (${state.moments.size})",
             "History (${state.history.size})"
         )
+    }
+
+    fun filterAndSort(src: List<SavedMediaItem>): List<SavedMediaItem> {
+        val q = listQuery.trim().lowercase()
+        val f = if (q.isEmpty()) src else src.filter {
+            it.title.lowercase().contains(q) || it.subtitle.lowercase().contains(q) || it.platform.lowercase().contains(q)
+        }
+        return when (listSort) {
+            "title" -> f.sortedBy { it.title.lowercase() }
+            "unwatched" -> f.filterNot { it.watched }
+            else -> f
+        }
     }
 
     val filteredHistory = remember(state.history, histQuery) {
@@ -147,56 +167,89 @@ fun SavedScreen(
             }
         }
 
+        if (section in 0..3) {
+            item(key = "list_search_sort", contentType = "search") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = listQuery,
+                        onValueChange = { listQuery = it },
+                        placeholder = { Text("Filter by title, channel, or platform…", fontSize = 13.sp) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = DeckTextMuted) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = DeckAccent,
+                            unfocusedBorderColor = DeckBorder,
+                            focusedTextColor = DeckText,
+                            unfocusedTextColor = DeckText,
+                            focusedContainerColor = DeckSurface,
+                            unfocusedContainerColor = DeckSurface
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (section == 2) {
+                            val liveCount = state.favorites.count { state.liveStatus[it.url.lowercase()]?.isLive == true }
+                            item(key = "fav_live_chip") {
+                                FilterChip(
+                                    selected = favLiveOnly,
+                                    onClick = { favLiveOnly = !favLiveOnly },
+                                    label = { Text("Live only ($liveCount)", fontSize = 12.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckRed.copy(alpha = 0.2f), selectedLabelColor = DeckRed)
+                                )
+                            }
+                        }
+                        listOf("newest" to "Newest", "title" to "A–Z", "unwatched" to "Unwatched").forEach { (id, lbl) ->
+                            if (section == 2 && id == "unwatched") return@forEach
+                            item(key = "sort-$id") {
+                                FilterChip(
+                                    selected = listSort == id,
+                                    onClick = { listSort = id },
+                                    label = { Text(lbl, fontSize = 12.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckSurfaceHigh, selectedLabelColor = DeckAccent)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         when (section) {
             0 -> savedItemList(
-                items = state.library,
+                items = filterAndSort(state.library),
                 emptyLabel = "Your synced Library is empty.",
                 favUrls = favUrls,
                 liveMap = state.liveStatus,
                 onRemove = { repository.removeFromLibrary(it.url) },
+                onAddToPlaylist = { playlistPickerItem = it },
                 repository = repository,
                 onOpen = { WebMediaActivity.launch(context, it.url, it.title) }
             )
             1 -> savedItemList(
-                items = state.queue,
+                items = filterAndSort(state.queue),
                 emptyLabel = "Your Play Queue is empty.",
                 favUrls = favUrls,
                 liveMap = state.liveStatus,
                 onRemove = { repository.removeFromQueue(it.url) },
+                onAddToPlaylist = { playlistPickerItem = it },
                 repository = repository,
                 onOpen = { WebMediaActivity.launch(context, it.url, it.title) }
             )
             2 -> {
-                val liveCount = state.favorites.count { state.liveStatus[it.url.lowercase()]?.isLive == true }
-                item(key = "fav_live_filter", contentType = "filters") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = favLiveOnly,
-                            onClick = { favLiveOnly = !favLiveOnly },
-                            label = { Text("Live only ($liveCount)", fontSize = 12.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = DeckRed.copy(alpha = 0.2f),
-                                selectedLabelColor = DeckRed
-                            )
-                        )
-                    }
-                }
-                val visibleFavs = if (favLiveOnly) {
+                val baseFavs = if (favLiveOnly) {
                     state.favorites.filter { state.liveStatus[it.url.lowercase()]?.isLive == true }
                 } else {
                     state.favorites
                 }
                 savedItemList(
-                    items = visibleFavs,
+                    items = filterAndSort(baseFavs),
                     emptyLabel = if (favLiveOnly) "No favorite channels are live right now." else "No favorites synced yet.",
                     favUrls = favUrls,
                     liveMap = state.liveStatus,
                     channelMode = true,
                     onRemove = { repository.toggleFavorite(it.url, it.title) },
+                    onAddToPlaylist = { playlistPickerItem = it },
                     repository = repository,
                     onOpen = { item ->
                         val live = state.liveStatus[item.url.lowercase()]
@@ -210,11 +263,12 @@ fun SavedScreen(
                 )
             }
             3 -> savedItemList(
-                items = state.watchLater,
+                items = filterAndSort(state.watchLater),
                 emptyLabel = "Watch Later is empty.",
                 favUrls = favUrls,
                 liveMap = state.liveStatus,
                 onRemove = { repository.toggleWatchLater(it.url, it.title) },
+                onAddToPlaylist = { playlistPickerItem = it },
                 repository = repository,
                 onOpen = { WebMediaActivity.launch(context, it.url, it.title) }
             )
@@ -245,6 +299,65 @@ fun SavedScreen(
                 }
             }
             5 -> {
+                if (state.moments.isEmpty()) {
+                    item(key = "mom_empty") {
+                        EmptyCard("No saved Moments yet. Tap the flag icon inside any video player to bookmark an exact timestamp & note.")
+                    }
+                } else {
+                    items(state.moments, key = { it.id }, contentType = { "moment_row" }) { m ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = DeckSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, DeckBorder, RoundedCornerShape(12.dp))
+                                .clickable {
+                                    if (!m.episodeId.isNullOrBlank()) {
+                                        val ep = repository.findEpisodeById(m.episodeId)
+                                        if (ep != null) {
+                                            app.deck.player.player.VideoPlayerActivity.launchEpisode(context, ep.copy(resumeSec = m.timeSec), preferLocal = true)
+                                            return@clickable
+                                        }
+                                    }
+                                    if (m.url.startsWith("http", true)) {
+                                        WebMediaActivity.launch(context, m.url, m.title, startSec = m.timeSec)
+                                    }
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(shape = RoundedCornerShape(8.dp), color = DeckAccent.copy(alpha = 0.16f)) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(Icons.Default.Flag, contentDescription = null, tint = DeckAccent, modifier = Modifier.size(13.dp))
+                                        Text(formatShortTime(m.timeSec), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DeckAccent)
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(m.note.ifBlank { m.title }, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = DeckText, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        listOf(m.title, m.channel).filter { it.isNotBlank() }.distinct().joinToString(" · "),
+                                        fontSize = 11.sp,
+                                        color = DeckTextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(onClick = { repository.deleteMoment(m.id) }, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Delete moment", tint = DeckTextMuted, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            6 -> {
                 if (state.historyStats.totalWatchMs > 0L) {
                     item(key = "hist_stats", contentType = "stats") {
                         HistoryStatsCard(stats = state.historyStats)
@@ -385,6 +498,41 @@ fun SavedScreen(
             }
         )
     }
+    val plTarget = playlistPickerItem
+    if (plTarget != null) {
+        AlertDialog(
+            onDismissRequest = { playlistPickerItem = null },
+            containerColor = DeckSurface,
+            titleContentColor = DeckText,
+            textContentColor = DeckText,
+            title = { Text("Add to Playlist") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (state.playlists.isEmpty()) {
+                        Text("No playlists yet. Create one in Playlists tab.", fontSize = 12.sp, color = DeckTextMuted)
+                    } else {
+                        state.playlists.forEach { pl ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = DeckSurfaceHigh,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        repository.addToPlaylist(pl.name, plTarget.url, plTarget.title)
+                                        playlistPickerItem = null
+                                    }
+                            ) {
+                                Text("${pl.name} (${pl.items.size})", fontSize = 13.sp, color = DeckText, modifier = Modifier.padding(12.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { playlistPickerItem = null }) { Text("Close", color = DeckAccent) }
+            }
+        )
+    }
 }
 
 @Composable
@@ -398,6 +546,23 @@ private fun HistoryStatsCard(stats: HistoryStatsSummary) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Watch Stats", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = DeckText, modifier = Modifier.weight(1f))
                 Text("${formatDurationMs(stats.totalWatchMs)} · ${stats.totalEntries} items", fontSize = 12.sp, color = DeckAccent, fontWeight = FontWeight.SemiBold)
+            }
+            if (stats.platformMs.isNotEmpty() && stats.totalWatchMs > 0L) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(stats.platformMs.entries.toList(), key = { "pm-${it.key}" }) { (plat, ms) ->
+                        val pct = ((ms * 100L) / stats.totalWatchMs.coerceAtLeast(1L)).toInt()
+                        Surface(shape = RoundedCornerShape(8.dp), color = DeckSurfaceHigh) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                PlatformIcon(platform = plat, size = 12.dp)
+                                Text("${plat.replaceFirstChar { it.uppercase() }} $pct%", fontSize = 11.sp, color = DeckText, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                }
             }
             val maxChan = stats.topChannels.firstOrNull()?.watchMs?.coerceAtLeast(1L) ?: 1L
             stats.topChannels.forEach { ch ->
@@ -438,6 +603,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.savedItemList(
     liveMap: Map<String, app.deck.player.data.LiveChannelStatus>,
     channelMode: Boolean = false,
     onRemove: (SavedMediaItem) -> Unit,
+    onAddToPlaylist: (SavedMediaItem) -> Unit = {},
     repository: DeckRepository,
     onOpen: (SavedMediaItem) -> Unit
 ) {
@@ -463,19 +629,33 @@ private fun androidx.compose.foundation.lazy.LazyListScope.savedItemList(
                 )
             }
             Column {
-                IconButton(onClick = { repository.toggleFavorite(item.url, item.title) }, modifier = Modifier.size(34.dp)) {
-                    Icon(
-                        if (isFav) Icons.Default.Star else Icons.Default.StarBorder,
-                        contentDescription = "Favorite",
-                        tint = if (isFav) DeckAmber else DeckTextMuted,
-                        modifier = Modifier.size(18.dp)
-                    )
+                if (!channelMode) {
+                    IconButton(onClick = { repository.toggleWatchedOnline(item.url) }, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            if (item.watched) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                            contentDescription = "Watched",
+                            tint = if (item.watched) DeckGreen else DeckTextMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    IconButton(onClick = { onAddToPlaylist(item) }, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Default.PlaylistPlay, contentDescription = "Add to Playlist", tint = DeckTextMuted, modifier = Modifier.size(16.dp))
+                    }
+                } else {
+                    IconButton(onClick = { repository.toggleFavorite(item.url, item.title) }, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            if (isFav) Icons.Default.Star else Icons.Default.StarBorder,
+                            contentDescription = "Favorite",
+                            tint = if (isFav) DeckAmber else DeckTextMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
-                IconButton(onClick = { repository.addToQueue(item.url, item.title) }, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.PlaylistAdd, contentDescription = "Queue", tint = DeckTextMuted, modifier = Modifier.size(18.dp))
+                IconButton(onClick = { repository.addToQueue(item.url, item.title) }, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Default.PlaylistAdd, contentDescription = "Queue", tint = DeckTextMuted, modifier = Modifier.size(16.dp))
                 }
-                IconButton(onClick = { onRemove(item) }, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.DeleteOutline, contentDescription = "Remove", tint = DeckTextMuted, modifier = Modifier.size(18.dp))
+                IconButton(onClick = { onRemove(item) }, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Default.DeleteOutline, contentDescription = "Remove", tint = DeckTextMuted, modifier = Modifier.size(16.dp))
                 }
             }
         }

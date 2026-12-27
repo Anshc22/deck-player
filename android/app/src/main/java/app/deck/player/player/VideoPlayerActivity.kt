@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.media.AudioManager
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -129,9 +131,14 @@ import java.io.File
  */
 class VideoPlayerActivity : ComponentActivity() {
     private var player: ExoPlayer? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
     private var originUrl: String = ""
     private var mediaTitle: String = ""
     private var episodeId: String = ""
+    private var lanBaseUrl: String = ""
+    private var lanSid: String = ""
+    private var lanToken: String = ""
+    private var lanAccountTag: String = ""
     private var inPipMode by mutableStateOf(false)
     private var keepBackgroundAudio: Boolean = false
 
@@ -155,6 +162,11 @@ class VideoPlayerActivity : ComponentActivity() {
         val subUrls = intent.getStringArrayListExtra(EXTRA_SUB_URLS).orEmpty()
         val subNames = intent.getStringArrayListExtra(EXTRA_SUB_NAMES).orEmpty()
         val isTvEpisode = intent.getBooleanExtra(EXTRA_IS_TV_EPISODE, false)
+        val showName = intent.getStringExtra(EXTRA_SHOW_NAME).orEmpty()
+        lanBaseUrl = intent.getStringExtra(EXTRA_LAN_BASE_URL).orEmpty()
+        lanSid = intent.getStringExtra(EXTRA_LAN_SID).orEmpty()
+        lanToken = token
+        lanAccountTag = accountTag
 
         if (mediaUri.isBlank()) {
             finish()
@@ -220,12 +232,14 @@ class VideoPlayerActivity : ComponentActivity() {
         exo.prepare()
         exo.playWhenReady = true
         player = exo
+        applyDialogueBoost(exo.audioSessionId, prefs.dialogueBoostDb)
 
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val initialDelayMs = app.repository.getFileSubDelayMs(originUrl)
+        val introSec = app.repository.getShowIntroSec(showName)
 
         setContent {
-            DeckTheme {
+            DeckTheme(themePreset = prefs.themePreset) {
                 PlayerScreen(
                     exoPlayer = exo,
                     title = mediaTitle,
@@ -235,7 +249,11 @@ class VideoPlayerActivity : ComponentActivity() {
                     initialAspectMode = prefs.defaultAspectMode,
                     initialSubFontScale = prefs.subtitleFontScale,
                     initialSubDelayMs = initialDelayMs,
+                    initialDialogueBoostDb = prefs.dialogueBoostDb,
                     isTvEpisode = isTvEpisode,
+                    showName = showName,
+                    introSec = introSec,
+                    autoSkipIntro = prefs.autoSkipIntro,
                     autoNextEnabled = prefs.autoNextEpisode,
                     nextEpisode = nextEp,
                     onBack = { finish() },
@@ -245,6 +263,23 @@ class VideoPlayerActivity : ComponentActivity() {
                     onAdjustVolume = { delta -> adjustMediaVolume(audioManager, delta) },
                     onSubDelayChanged = { ms -> app.repository.setFileSubDelayMs(originUrl, ms) },
                     onSubFontScaleChanged = { sc -> app.repository.updatePreferences { it.copy(subtitleFontScale = sc) } },
+                    onDialogueBoostChanged = { mb ->
+                        applyDialogueBoost(exo.audioSessionId, mb)
+                        app.repository.updatePreferences { it.copy(dialogueBoostDb = mb) }
+                    },
+                    onSaveIntroMarker = { sec ->
+                        if (showName.isNotBlank()) app.repository.setShowIntroSec(showName, sec)
+                    },
+                    onSaveMoment = { posSec ->
+                        app.repository.addMoment(
+                            url = originUrl,
+                            title = mediaTitle,
+                            timeSec = posSec,
+                            note = subtitleLabel,
+                            channel = showName,
+                            episodeId = episodeId.takeIf { it.isNotBlank() }
+                        )
+                    },
                     onPlayNextEpisode = { next ->
                         saveCurrentProgress()
                         launchEpisode(this, next, preferLocal = true)
@@ -255,6 +290,17 @@ class VideoPlayerActivity : ComponentActivity() {
                     }
                 )
             }
+        }
+    }
+
+    private fun applyDialogueBoost(audioSessionId: Int, gainMb: Int) {
+        if (audioSessionId <= 0) return
+        runCatching {
+            if (loudnessEnhancer == null) {
+                loudnessEnhancer = LoudnessEnhancer(audioSessionId)
+            }
+            loudnessEnhancer?.setTargetGain(gainMb.coerceIn(0, 1500))
+            loudnessEnhancer?.enabled = gainMb > 0
         }
     }
 
@@ -334,6 +380,11 @@ class VideoPlayerActivity : ComponentActivity() {
 
     override fun onDestroy() {
         saveCurrentProgress()
+        runCatching { loudnessEnhancer?.release() }
+        loudnessEnhancer = null
+        if (lanBaseUrl.isNotBlank() && lanSid.isNotBlank()) {
+            LanPeerClient.sendStreamByeAsync(lanBaseUrl, lanSid, lanToken, lanAccountTag)
+        }
         player?.release()
         player = null
         super.onDestroy()
@@ -360,10 +411,27 @@ class VideoPlayerActivity : ComponentActivity() {
         private const val EXTRA_SUB_NAMES = "sub_names"
         private const val EXTRA_EPISODE_ID = "episode_id"
         private const val EXTRA_IS_TV_EPISODE = "is_tv_episode"
+        private const val EXTRA_SHOW_NAME = "show_name"
+        private const val EXTRA_LAN_BASE_URL = "lan_base_url"
+        private const val EXTRA_LAN_SID = "lan_sid"
 
         fun launchEpisode(context: Context, ep: TvEpisodeItem, preferLocal: Boolean = true) {
             val useLocal = preferLocal && !ep.localPath.isNullOrBlank() && File(ep.localPath).exists()
-            val uri = if (useLocal) Uri.fromFile(File(ep.localPath!!)).toString() else ep.streamUrl.orEmpty()
+            val sid = if (!useLocal) "and-${System.currentTimeMillis()}-${(1000..9999).random()}" else ""
+            val uri = if (useLocal) {
+                Uri.fromFile(File(ep.localPath!!)).toString()
+            } else if (!ep.baseUrl.isNullOrBlank()) {
+                LanPeerClient.buildStreamUrl(
+                    baseUrl = ep.baseUrl,
+                    fileId = ep.id,
+                    fileName = ep.fileName,
+                    clientName = "Deck Android",
+                    clientId = "android-phone",
+                    sid = sid
+                )
+            } else {
+                ep.streamUrl.orEmpty()
+            }
             if (uri.isBlank()) return
 
             val subUrls = ArrayList<String>()
@@ -399,6 +467,9 @@ class VideoPlayerActivity : ComponentActivity() {
                 putExtra(EXTRA_RESUME_SEC, ep.resumeSec)
                 putExtra(EXTRA_EPISODE_ID, ep.id)
                 putExtra(EXTRA_IS_TV_EPISODE, ep.show.isNotBlank())
+                putExtra(EXTRA_SHOW_NAME, ep.show)
+                putExtra(EXTRA_LAN_BASE_URL, if (useLocal) "" else ep.baseUrl.orEmpty())
+                putExtra(EXTRA_LAN_SID, sid)
                 putStringArrayListExtra(EXTRA_SUB_URLS, subUrls)
                 putStringArrayListExtra(EXTRA_SUB_NAMES, subNames)
             }
@@ -448,7 +519,11 @@ private fun PlayerScreen(
     initialAspectMode: String,
     initialSubFontScale: Float,
     initialSubDelayMs: Long,
+    initialDialogueBoostDb: Int,
     isTvEpisode: Boolean,
+    showName: String,
+    introSec: Int,
+    autoSkipIntro: Boolean,
     autoNextEnabled: Boolean,
     nextEpisode: TvEpisodeItem?,
     onBack: () -> Unit,
@@ -458,11 +533,16 @@ private fun PlayerScreen(
     onAdjustVolume: (Float) -> Int,
     onSubDelayChanged: (Long) -> Unit,
     onSubFontScaleChanged: (Float) -> Unit,
+    onDialogueBoostChanged: (Int) -> Unit,
+    onSaveIntroMarker: (Int) -> Unit,
+    onSaveMoment: (Long) -> Unit,
     onPlayNextEpisode: (TvEpisodeItem) -> Unit,
     onSaveProgress: (posSec: Long, durSec: Long) -> Unit
 ) {
     var controlsVisible by remember { mutableStateOf(true) }
     var screenLocked by remember { mutableStateOf(false) }
+    var dialogueBoostDb by remember { mutableIntStateOf(initialDialogueBoostDb) }
+    var autoSkippedIntroOnce by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(exoPlayer.isPlaying) }
     var isBuffering by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -653,7 +733,14 @@ private fun PlayerScreen(
             }
         }
 
-        // Skip Intro (+85s) pill during opening 4 minutes of TV episodes
+        // Per-show Skip Intro pill + Auto-Skip Intro (matching Desktop `277-skip-markers.js`)
+        LaunchedEffect(positionMs, autoSkipIntro, isTvEpisode) {
+            if (isTvEpisode && autoSkipIntro && !autoSkippedIntroOnce && positionMs in 15_000L..40_000L) {
+                autoSkippedIntroOnce = true
+                exoPlayer.seekTo(exoPlayer.currentPosition + introSec * 1000L)
+                showOsd("Auto-skipped intro (+${introSec}s)")
+            }
+        }
         val showSkipIntro = isTvEpisode && !inPip && !screenLocked && positionMs in 15_000L..240_000L && autoNextCountdown < 0
         AnimatedVisibility(
             visible = showSkipIntro,
@@ -664,18 +751,20 @@ private fun PlayerScreen(
                 .systemBarsPadding()
                 .padding(end = 18.dp, bottom = if (controlsVisible) 120.dp else 28.dp)
         ) {
-            Surface(
-                color = Color(0xDD131720),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.border(1.dp, DeckAccent.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
-            ) {
-                TextButton(onClick = {
-                    exoPlayer.seekTo(exoPlayer.currentPosition + 85_000L)
-                    showOsd("Skipped intro (+85s)")
-                }) {
-                    Icon(Icons.Default.FastForward, contentDescription = null, tint = DeckAccent, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Skip Intro", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    color = Color(0xDD131720),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.border(1.dp, DeckAccent.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                ) {
+                    TextButton(onClick = {
+                        exoPlayer.seekTo(exoPlayer.currentPosition + introSec * 1000L)
+                        showOsd("Skipped intro (+${introSec}s)")
+                    }) {
+                        Icon(Icons.Default.FastForward, contentDescription = null, tint = DeckAccent, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Skip Intro (+${introSec}s)", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
                 }
             }
         }
@@ -997,8 +1086,43 @@ private fun PlayerScreen(
                 "audio" -> {
                     val options = remember(exoPlayer.currentTracks) { buildTrackOptions(exoPlayer.currentTracks, C.TRACK_TYPE_AUDIO) }
                     Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                        Text("Audio Track", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                        Spacer(Modifier.height(8.dp))
+                        Text("Audio, Dialogue Boost & Markers", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Dialogue Boost:", fontSize = 12.sp, color = DeckTextMuted)
+                            listOf(0 to "Off", 600 to "+6 dB", 1200 to "+12 dB").forEach { (mb, lbl) ->
+                                TextButton(onClick = {
+                                    dialogueBoostDb = mb
+                                    onDialogueBoostChanged(mb)
+                                    showOsd("Dialogue Boost: $lbl")
+                                }) {
+                                    Text(lbl, color = if (dialogueBoostDb == mb) DeckAccent else Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = {
+                                val sec = (exoPlayer.currentPosition / 1000L).coerceAtLeast(0L)
+                                onSaveMoment(sec)
+                                showOsd("Saved Moment at ${fmtClock(sec)}")
+                                activeSheet = null
+                            }) {
+                                Icon(Icons.Default.Flag, contentDescription = null, tint = DeckAccent, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Save Moment", color = DeckAccent, fontSize = 12.sp)
+                            }
+                            if (isTvEpisode && showName.isNotBlank()) {
+                                TextButton(onClick = {
+                                    val sec = (exoPlayer.currentPosition / 1000L).toInt().coerceIn(15, 300)
+                                    onSaveIntroMarker(sec)
+                                    showOsd("Intro marker: ${sec}s")
+                                    activeSheet = null
+                                }) {
+                                    Text("Set Intro End (${(exoPlayer.currentPosition / 1000L)}s)", color = DeckGreen, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
                         TrackPickerList(
                             includeOff = false,
                             options = options,

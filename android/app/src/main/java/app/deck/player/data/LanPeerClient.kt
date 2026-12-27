@@ -362,8 +362,41 @@ class LanPeerClient(
         fun encodeSegment(s: String): String =
             URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
-        fun buildStreamUrl(baseUrl: String, fileId: String, fileName: String): String =
-            "${baseUrl.trimEnd('/')}/lan/stream/${encodeSegment(fileId)}/${encodeSegment(fileName)}"
+        fun buildStreamUrl(
+            baseUrl: String,
+            fileId: String,
+            fileName: String,
+            clientName: String = "",
+            clientId: String = "",
+            sid: String = ""
+        ): String {
+            val base = "${baseUrl.trimEnd('/')}/lan/stream/${encodeSegment(fileId)}/${encodeSegment(fileName)}"
+            val params = buildList {
+                if (clientName.isNotBlank()) add("client=${encodeSegment(clientName)}")
+                if (clientId.isNotBlank()) add("clientId=${encodeSegment(clientId)}")
+                if (sid.isNotBlank()) add("sid=${encodeSegment(sid)}")
+            }
+            return if (params.isEmpty()) base else "$base?${params.joinToString("&")}"
+        }
+
+        fun sendStreamByeAsync(baseUrl: String, sid: String, token: String, accountTag: String) {
+            if (baseUrl.isBlank() || sid.isBlank()) return
+            val url = "${baseUrl.trimEnd('/')}/lan/stream-bye?sid=${encodeSegment(sid)}"
+            val req = Request.Builder()
+                .url(url)
+                .apply {
+                    if (token.isNotBlank()) addHeader("X-Deck-Token", token)
+                    if (accountTag.isNotBlank()) addHeader("X-Deck-Account", accountTag)
+                }
+                .get()
+                .build()
+            runCatching {
+                defaultProbeClient().newCall(req).enqueue(object : okhttp3.Callback {
+                    override fun onFailure(call: okhttp3.Call, e: java.io.IOException) = Unit
+                    override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) { response.close() }
+                })
+            }
+        }
 
         fun buildSubUrl(baseUrl: String, fileId: String, subName: String): String =
             "${baseUrl.trimEnd('/')}/lan/sub/${encodeSegment(fileId)}/${encodeSegment(subName)}"

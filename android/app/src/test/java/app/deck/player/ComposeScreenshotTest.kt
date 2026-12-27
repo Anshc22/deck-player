@@ -21,6 +21,7 @@ import app.deck.player.data.HistoryStatsSummary
 import app.deck.player.data.LanDownloadManager
 import app.deck.player.data.LanPeerClient
 import app.deck.player.data.LiveChannelStatus
+import app.deck.player.data.NetworkHealthResult
 import app.deck.player.data.NowPlayingState
 import app.deck.player.data.OnlineLanPeer
 import app.deck.player.data.PersistedSyncState
@@ -34,6 +35,7 @@ import app.deck.player.data.SyncStatus
 import app.deck.player.data.TvEpisodeItem
 import app.deck.player.data.TvMazeClient
 import app.deck.player.data.TvShowGroup
+import app.deck.player.data.VideoMoment
 import app.deck.player.data.VodItem
 import app.deck.player.ui.DeckRootContent
 import app.deck.player.ui.SavedScreen
@@ -339,10 +341,15 @@ class ComposeScreenshotTest {
                 ContinueItem("cw2", lib[0].url, lib[0].title, "youtube", "Theo · t3.gg", a.theoThumb, a.theoAvatar, 340L, 1120L, now - 1000L)
             ),
             vods = listOf(
-                VodItem("yt:vndWIXZtD1A", "https://www.youtube.com/watch?v=vndWIXZtD1A", "If you have a Claude sub, watch this", "Theo · t3.gg", "https://www.youtube.com/@theo", "youtube", a.theoThumb, a.theoAvatar, 1120L, 214_000L, "2h ago", now - 7200_000L),
-                VodItem("tw:221100", "https://www.twitch.tv/videos/221100", "Ranked grind with the squad (Full VOD)", "Shroud", "https://www.twitch.tv/shroud", "twitch", a.rickThumb, a.shroudAvatar, 12_400L, 48_200L, "6h ago", now - 21600_000L),
-                VodItem("kk:abc99", "https://kick.com/xqc/videos/abc99", "Variety + Reacts Marathon", "xQc", "https://kick.com/xqc", "kick", a.fernThumb, a.xqcAvatar, 18_900L, 92_100L, "1d ago", now - 86400_000L, watched = true)
+                VodItem("yt:vndWIXZtD1A", "https://www.youtube.com/watch?v=vndWIXZtD1A", "If you have a Claude sub, watch this", "Theo · t3.gg", "https://www.youtube.com/@theo", "youtube", a.theoThumb, a.theoAvatar, 1120L, 420L, 214_000L, "2h ago", now - 7200_000L),
+                VodItem("tw:221100", "https://www.twitch.tv/videos/221100", "Ranked grind with the squad (Full VOD)", "Shroud", "https://www.twitch.tv/shroud", "twitch", a.rickThumb, a.shroudAvatar, 12_400L, 0L, 48_200L, "6h ago", now - 21600_000L),
+                VodItem("kk:abc99", "https://kick.com/xqc/videos/abc99", "Variety + Reacts Marathon", "xQc", "https://kick.com/xqc", "kick", a.fernThumb, a.xqcAvatar, 18_900L, 0L, 92_100L, "1d ago", now - 86400_000L, watched = true)
             ),
+            moments = listOf(
+                VideoMoment("m1", "https://www.youtube.com/watch?v=vndWIXZtD1A", "If you have a Claude sub, watch this", "Theo · t3.gg", "youtube", 262L, "Best part on context limits", now - 1200_000L),
+                VideoMoment("m2", ep1.originUrl, "Bosch · S03E02 · The Frozen Lake", "Bosch", "local", 1420L, "Key interrogation scene", now - 3600_000L, ep1.id)
+            ),
+            networkHealth = NetworkHealthResult(mbps = 118.4, latencyMs = 14L, streams1080p = 19, connectionType = "Wi-Fi", testedAt = now - 60_000L),
             library = lib,
             queue = lib.take(2),
             favorites = favs,
@@ -440,7 +447,7 @@ class ComposeScreenshotTest {
         composeRule.setContent {
             DeckTheme {
                 androidx.compose.material3.Surface(color = app.deck.player.ui.theme.DeckBg) {
-                    SavedScreen(state = st, repository = repo, initialSection = 5)
+                    SavedScreen(state = st, repository = repo, initialSection = 6)
                 }
             }
         }

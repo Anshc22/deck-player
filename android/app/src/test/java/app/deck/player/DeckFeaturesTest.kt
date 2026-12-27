@@ -35,6 +35,16 @@ class DeckFeaturesTest {
         assertEquals(0L, chs[0].startSec)
         assertEquals(262L, chs[1].startSec)
         assertEquals(3730L, chs[2].startSec)
+
+        val tr = PlatformMetaClient.parseTranscriptXml("""<transcript><text start="1.2" dur="3.0">Hello &amp; welcome</text><text start="42.8" dur="2.1">Deck Android rocks</text></transcript>""")
+        assertEquals(2, tr.size)
+        assertEquals(1L, tr[0].startSec)
+        assertEquals("Hello & welcome", tr[0].text)
+        assertEquals(42L, tr[1].startSec)
+
+        val lanUrl = LanPeerClient.buildStreamUrl("http://192.168.1.42:54321", "ep1", "Bosch.mkv", clientName = "Deck Android", clientId = "p1", sid = "s1")
+        assertTrue(lanUrl.contains("client=Deck%20Android"))
+        assertTrue(lanUrl.contains("sid=s1"))
     }
 
     @Test

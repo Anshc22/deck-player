@@ -572,19 +572,30 @@ class PlatformMetaClient(
     }
 
     /**
-     * Fetches YouTube video description, channel avatar, and clickable chapters (description timestamps)
-     * for the in-app embedded player.
+     * Fetches YouTube video description, channel avatar, clickable chapters,
+     * searchable transcript lines (from captionTracks XML), and Return YouTube Dislike ratings.
      */
-    suspend fun fetchYouTubeVideoDetails(videoId: String): VideoDetails = withContext(Dispatchers.IO) {
-        if (videoId.length != 11) return@withContext VideoDetails()
-        val url = "https://www.youtube.com/watch?v=$videoId&hl=en"
-        val html = fetchYouTubePage(url) ?: return@withContext VideoDetails()
+    suspend fun fetchYouTubeVideoDetails(videoId: String): VideoDetails = coroutineScope {
+        if (videoId.length != 11) return@coroutineScope VideoDetails()
+        val pageDeferred = async(Dispatchers.IO) {
+            fetchYouTubePage("https://www.youtube.com/watch?v=$videoId&hl=en")
+        }
+        val ratingsDeferred = async(Dispatchers.IO) {
+            fetchReturnYouTubeDislike(videoId)
+        }
+        val html = pageDeferred.await() ?: return@coroutineScope VideoDetails(ratings = ratingsDeferred.await())
         val avatar = extractYouTubeAvatarFromHtml(html)
         val title = YT_TITLE_JSON_RE.find(html)?.groupValues?.getOrNull(1)?.let { unescapeJsonString(it) }.orEmpty()
         val author = YT_AUTHOR_JSON_RE.find(html)?.groupValues?.getOrNull(1)?.let { unescapeJsonString(it) }.orEmpty()
         val desc = YT_SHORT_DESC_RE.find(html)?.groupValues?.getOrNull(1)?.let { unescapeJsonString(it) }.orEmpty()
         val isLive = html.contains("\"isLiveNow\":true")
         val chapters = parseChaptersFromDescription(desc)
+        val captionUrl = extractCaptionTrackUrl(html)
+        val transcript = if (!captionUrl.isNullOrBlank()) {
+            withContext(Dispatchers.IO) { fetchYouTubeTranscript(captionUrl) }
+        } else {
+            emptyList()
+        }
         if (!avatar.isNullOrBlank()) {
             putCachedAvatar("https://www.youtube.com/watch?v=$videoId", avatar, author)
         }
@@ -594,8 +605,299 @@ class PlatformMetaClient(
             avatarUrl = avatar,
             description = desc,
             chapters = chapters,
+            transcript = transcript,
+            ratings = ratingsDeferred.await(),
             isLive = isLive
         )
+    }
+
+    private fun fetchReturnYouTubeDislike(videoId: String): YouTubeRatings? {
+        val req = Request.Builder()
+            .url("https://returnyoutubedislikeapi.com/votes?videoId=$videoId")
+            .addHeader("Accept", "application/json")
+            .addHeader("User-Agent", DESKTOP_UA)
+            .get()
+            .build()
+        return runCatching {
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val obj = SyncMerge.json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
+                YouTubeRatings(
+                    likes = obj["likes"]?.jsonPrimitive?.longOrNull ?: 0L,
+                    dislikes = obj["dislikes"]?.jsonPrimitive?.longOrNull ?: 0L,
+                    viewCount = obj["viewCount"]?.jsonPrimitive?.longOrNull ?: 0L,
+                    rating = obj["rating"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull() ?: 0.0
+                )
+            }
+        }.getOrNull()
+    }
+
+    private fun extractCaptionTrackUrl(html: String): String? {
+        val idx = html.indexOf("\"captionTracks\":[")
+        if (idx < 0) return null
+        val slice = html.substring(idx, (idx + 6000).coerceAtMost(html.length))
+        val m = CAPTION_BASE_URL_RE.find(slice)?.groupValues?.getOrNull(1) ?: return null
+        return m.replace("\\u0026", "&").replace("\\/", "/")
+    }
+
+    private fun fetchYouTubeTranscript(captionUrl: String): List<TranscriptLine> {
+        val req = Request.Builder()
+            .url(captionUrl)
+            .addHeader("User-Agent", DESKTOP_UA)
+            .get()
+            .build()
+        val xml = runCatching {
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                resp.body?.string()
+            }
+        }.getOrNull() ?: return emptyList()
+        return parseTranscriptXml(xml)
+    }
+
+    /**
+     * Key-free YouTube video & live stream search (matching Desktop `main-modules/discovery.js`).
+     */
+    suspend fun searchYouTubeOnline(query: String, liveOnly: Boolean = false): List<DiscoveryItem> =
+        withContext(Dispatchers.IO) {
+            val q = query.trim()
+            if (q.isBlank()) return@withContext emptyList()
+            val sp = if (liveOnly) "EgJAAQ%253D%253D" else "EgIQAQ%253D%253D"
+            val html = fetchYouTubePage("https://www.youtube.com/results?search_query=${URLEncoder.encode(q, "UTF-8")}&sp=$sp")
+                ?: return@withContext emptyList()
+            val dataJson = extractYtInitialData(html) ?: return@withContext emptyList()
+            val root = runCatching { SyncMerge.json.parseToJsonElement(dataJson) }.getOrNull() ?: return@withContext emptyList()
+            val out = mutableListOf<DiscoveryItem>()
+            fun walk(el: JsonElement) {
+                if (out.size >= 18) return
+                when (el) {
+                    is JsonObject -> {
+                        val vr = el["videoRenderer"] as? JsonObject
+                        if (vr != null) {
+                            val vid = vr["videoId"]?.jsonPrimitive?.contentOrNull
+                            if (!vid.isNullOrBlank() && vid.length == 11) {
+                                val title = ytText(vr["title"])
+                                val chan = ytText(vr["ownerText"] ?: vr["longBylineText"])
+                                val lenText = ytText(vr["lengthText"])
+                                val pubText = ytText(vr["publishedTimeText"])
+                                val viewText = ytText(vr["viewCountText"])
+                                val isLive = lenText.isBlank() && (viewText.contains("watching", true) || vr.toString().contains("LIVE_NOW"))
+                                val thumbObj = ((vr["channelThumbnailSupportedRenderers"] as? JsonObject)
+                                    ?.get("channelThumbnailWithLinkRenderer") as? JsonObject)
+                                    ?.get("thumbnail") as? JsonObject
+                                val av = ((thumbObj?.get("thumbnails") as? JsonArray)?.firstOrNull() as? JsonObject)
+                                    ?.get("url")?.jsonPrimitive?.contentOrNull?.takeIf { isValidAvatarUrl(it) }
+                                val watchUrl = "https://www.youtube.com/watch?v=$vid"
+                                if (!av.isNullOrBlank()) putCachedAvatar(watchUrl, av, chan)
+                                if (!liveOnly || isLive) {
+                                    out.add(
+                                        DiscoveryItem(
+                                            id = "yt:$vid",
+                                            url = watchUrl,
+                                            title = title.ifBlank { "YouTube Video" },
+                                            channelName = chan.ifBlank { "YouTube" },
+                                            platform = "youtube",
+                                            thumbUrl = "https://i.ytimg.com/vi/$vid/mqdefault.jpg",
+                                            avatarUrl = av,
+                                            viewers = if (isLive) parseCompactCount(viewText).toInt() else 0,
+                                            durationSec = parseDurationText(lenText),
+                                            isLive = isLive,
+                                            publishedText = if (isLive) viewText else pubText
+                                        )
+                                    )
+                                }
+                            }
+                            return
+                        }
+                        for ((_, v) in el) walk(v)
+                    }
+                    is JsonArray -> for (v in el) walk(v)
+                    else -> Unit
+                }
+            }
+            walk(root)
+            out
+        }
+
+    /**
+     * Key-free Twitch Live discovery & search via Twitch GQL (matching Desktop `twBrowse`).
+     */
+    suspend fun browseTwitchLive(query: String = ""): List<DiscoveryItem> = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        val gqlQuery = if (q.isBlank()) {
+            """query { streams(first: 20, options: { sort: VIEWER_COUNT }) { edges { node { id title viewersCount previewImageURL(width: 320, height: 180) game { displayName } broadcaster { login displayName profileImageURL(width: 150) } } } } }"""
+        } else {
+            val esc = q.replace("\\", "\\\\").replace("\"", "\\\"")
+            """query { searchFor(userQuery: "$esc", platform: "web", options: { targets: [{ index: CHANNEL, limit: 20 }] }) { channels { items { login displayName profileImageURL(width: 150) stream { id title viewersCount previewImageURL(width: 320, height: 180) game { displayName } } } } } }"""
+        }
+        val body = buildJsonObject { put("query", gqlQuery) }.toString()
+        val req = Request.Builder()
+            .url("https://gql.twitch.tv/gql")
+            .addHeader("Client-Id", twitchClientId)
+            .post(body.toRequestBody(jsonMedia))
+            .build()
+        runCatching {
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use emptyList()
+                val root = SyncMerge.json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
+                val data = root["data"] as? JsonObject ?: return@use emptyList()
+                val out = mutableListOf<DiscoveryItem>()
+                if (q.isBlank()) {
+                    val edges = ((data["streams"] as? JsonObject)?.get("edges") as? JsonArray).orEmpty()
+                    for (e in edges) {
+                        val node = (e as? JsonObject)?.get("node") as? JsonObject ?: continue
+                        val bc = node["broadcaster"] as? JsonObject ?: continue
+                        val login = bc["login"]?.jsonPrimitive?.contentOrNull ?: continue
+                        val name = bc["displayName"]?.jsonPrimitive?.contentOrNull ?: login
+                        val av = bc["profileImageURL"]?.jsonPrimitive?.contentOrNull?.takeIf { isValidAvatarUrl(it) }
+                        val url = "https://www.twitch.tv/$login"
+                        if (!av.isNullOrBlank()) putCachedAvatar(url, av, name)
+                        out.add(
+                            DiscoveryItem(
+                                id = "tw:$login",
+                                url = url,
+                                title = node["title"]?.jsonPrimitive?.contentOrNull.orEmpty().ifBlank { name },
+                                channelName = name,
+                                platform = "twitch",
+                                thumbUrl = node["previewImageURL"]?.jsonPrimitive?.contentOrNull,
+                                avatarUrl = av,
+                                viewers = node["viewersCount"]?.jsonPrimitive?.intOrNull ?: 0,
+                                gameName = (node["game"] as? JsonObject)?.get("displayName")?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                isLive = true
+                            )
+                        )
+                    }
+                } else {
+                    val items = (((data["searchFor"] as? JsonObject)?.get("channels") as? JsonObject)?.get("items") as? JsonArray).orEmpty()
+                    for (it in items) {
+                        val ch = it as? JsonObject ?: continue
+                        val login = ch["login"]?.jsonPrimitive?.contentOrNull ?: continue
+                        val name = ch["displayName"]?.jsonPrimitive?.contentOrNull ?: login
+                        val av = ch["profileImageURL"]?.jsonPrimitive?.contentOrNull?.takeIf { isValidAvatarUrl(it) }
+                        val st = ch["stream"] as? JsonObject ?: continue
+                        val url = "https://www.twitch.tv/$login"
+                        if (!av.isNullOrBlank()) putCachedAvatar(url, av, name)
+                        out.add(
+                            DiscoveryItem(
+                                id = "tw:$login",
+                                url = url,
+                                title = st["title"]?.jsonPrimitive?.contentOrNull.orEmpty().ifBlank { name },
+                                channelName = name,
+                                platform = "twitch",
+                                thumbUrl = st["previewImageURL"]?.jsonPrimitive?.contentOrNull,
+                                avatarUrl = av,
+                                viewers = st["viewersCount"]?.jsonPrimitive?.intOrNull ?: 0,
+                                gameName = (st["game"] as? JsonObject)?.get("displayName")?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                isLive = true
+                            )
+                        )
+                    }
+                }
+                out
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Key-free Kick Live discovery (matching Desktop `main-modules/discovery.js`).
+     */
+    suspend fun browseKickLive(query: String = ""): List<DiscoveryItem> = withContext(Dispatchers.IO) {
+        val req = Request.Builder()
+            .url("https://web.kick.com/api/v1/livestreams?limit=24&sort=viewer_count_desc")
+            .addHeader("Accept", "application/json")
+            .addHeader("User-Agent", KICK_UA)
+            .get()
+            .build()
+        val q = query.trim().lowercase()
+        runCatching {
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use emptyList()
+                val root = SyncMerge.json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
+                val arr = ((root["data"] as? JsonObject)?.get("livestreams") as? JsonArray).orEmpty()
+                arr.mapNotNull { el ->
+                    val ls = el as? JsonObject ?: return@mapNotNull null
+                    val ch = ls["channel"] as? JsonObject
+                    val slug = ch?.get("slug")?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                    val user = ch["user"] as? JsonObject
+                    val name = user?.get("username")?.jsonPrimitive?.contentOrNull ?: slug
+                    val title = ls["session_title"]?.jsonPrimitive?.contentOrNull.orEmpty().ifBlank { name }
+                    val cat = (ls["category"] as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty()
+                    if (q.isNotBlank() && !name.lowercase().contains(q) && !title.lowercase().contains(q) && !cat.lowercase().contains(q)) {
+                        return@mapNotNull null
+                    }
+                    val av = user?.get("profile_picture")?.jsonPrimitive?.contentOrNull?.takeIf { isValidAvatarUrl(it) }
+                    val thumb = (ls["thumbnail"] as? JsonObject)?.get("src")?.jsonPrimitive?.contentOrNull
+                        ?: (ls["thumbnail"] as? JsonObject)?.get("url")?.jsonPrimitive?.contentOrNull
+                    val url = "https://kick.com/$slug"
+                    if (!av.isNullOrBlank()) putCachedAvatar(url, av, name)
+                    DiscoveryItem(
+                        id = "kk:$slug",
+                        url = url,
+                        title = title,
+                        channelName = name,
+                        platform = "kick",
+                        thumbUrl = thumb,
+                        avatarUrl = av,
+                        viewers = ls["viewer_count"]?.jsonPrimitive?.intOrNull ?: 0,
+                        gameName = cat,
+                        isLive = true
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Real bulk throughput + latency Network Health probe (matching Desktop `145-net-health.js`).
+     */
+    suspend fun runNetworkHealthProbe(connectionType: String): NetworkHealthResult = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        runCatching {
+            // 1. Measure RTT latency
+            val tPing = System.nanoTime()
+            val pingReq = Request.Builder()
+                .url("https://speed.cloudflare.com/__down?bytes=1")
+                .addHeader("Cache-Control", "no-store")
+                .get()
+                .build()
+            http.newCall(pingReq).execute().use { it.body?.bytes() }
+            val latencyMs = ((System.nanoTime() - tPing) / 1_000_000L).coerceAtLeast(1L)
+
+            // 2. Measure 2.5 MB bulk throughput
+            val probeBytes = 2_500_000
+            val t0 = System.nanoTime()
+            val dlReq = Request.Builder()
+                .url("https://speed.cloudflare.com/__down?bytes=$probeBytes")
+                .addHeader("Cache-Control", "no-store")
+                .get()
+                .build()
+            var received = 0L
+            http.newCall(dlReq).execute().use { resp ->
+                val stream = resp.body?.byteStream() ?: return@use
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = stream.read(buf)
+                    if (n <= 0) break
+                    received += n
+                }
+            }
+            val elapsedSec = ((System.nanoTime() - t0) / 1_000_000_000.0).coerceAtLeast(0.05)
+            val mbps = (received * 8.0) / (elapsedSec * 1_000_000.0)
+            val streams1080p = (mbps / 6.0).toInt().coerceAtLeast(if (mbps >= 3.5) 1 else 0)
+            NetworkHealthResult(
+                mbps = mbps,
+                latencyMs = latencyMs,
+                streams1080p = streams1080p,
+                connectionType = connectionType,
+                testedAt = now
+            )
+        }.getOrElse { err ->
+            NetworkHealthResult(
+                connectionType = connectionType,
+                testedAt = now,
+                error = err.message ?: "Network unreachable"
+            )
+        }
     }
 
     /**
@@ -657,7 +959,29 @@ class PlatformMetaClient(
         private val YT_AUTHOR_JSON_RE = Regex(""""author":"((?:[^"\\]|\\.)+)"""")
         private val YT_SHORT_DESC_RE = Regex(""""shortDescription":"((?:[^"\\]|\\.)*)"""")
         private val YT_CONCURRENT_VIEWERS_RE = Regex(""""concurrentViewers":"(\d+)"""")
+        private val CAPTION_BASE_URL_RE = Regex(""""baseUrl":"(https://www\.youtube\.com/api/timedtext[^"]+)"""")
+        private val XML_TEXT_RE = Regex("""<text\s+start="([\d.]+)"[^>]*>(.*?)</text>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
         private val CHAPTER_LINE_RE = Regex("""^\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\s+[-–—|•:]?\s*(.+)$""")
+
+        fun parseTranscriptXml(xml: String): List<TranscriptLine> {
+            if (xml.isBlank()) return emptyList()
+            val out = mutableListOf<TranscriptLine>()
+            for (m in XML_TEXT_RE.findAll(xml)) {
+                val sec = m.groupValues[1].toDoubleOrNull()?.toLong() ?: continue
+                val clean = m.groupValues[2]
+                    .replace("&amp;", "&")
+                    .replace("&quot;", "\"")
+                    .replace("&#39;", "'")
+                    .replace("&lt;", "<")
+                    .replace("&gt;", ">")
+                    .replace(Regex("<[^>]+>"), "")
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                if (clean.isNotBlank()) out.add(TranscriptLine(startSec = sec, text = clean))
+                if (out.size >= 800) break
+            }
+            return out
+        }
         private val RESERVED = setOf("videos", "directory", "downloads", "settings", "browse", "categories", "clips")
 
         fun isValidAvatarUrl(url: String?): Boolean {

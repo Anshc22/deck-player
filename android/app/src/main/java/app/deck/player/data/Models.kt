@@ -50,7 +50,11 @@ data class AppPreferences(
     val subtitleFontScale: Float = 1.0f, // 0.8f .. 1.5f
     val autoSyncSec: Int = 90, // 30 | 60 | 90 | 300 | 0 (manual)
     val backgroundAudio: Boolean = false,
-    val subDelaysMs: Map<String, Long> = emptyMap()
+    val subDelaysMs: Map<String, Long> = emptyMap(),
+    val themePreset: String = "studio", // "studio" | "amoled" | "midnight" | "crimson"
+    val autoSkipIntro: Boolean = false,
+    val dialogueBoostDb: Int = 0, // 0 | 600 | 1200 millibels (0 / +6dB / +12dB)
+    val showIntroSec: Map<String, Int> = emptyMap() // lowercase show name -> intro duration seconds
 )
 
 @Immutable
@@ -310,6 +314,7 @@ data class VodItem(
     val thumbUrl: String? = null,
     val avatarUrl: String? = null,
     val durationSec: Long = 0,
+    val resumeSec: Long = 0,
     val views: Long = 0,
     val publishedText: String = "",
     val publishedAt: Long = 0,
@@ -324,6 +329,20 @@ data class VideoChapter(
 )
 
 @Immutable
+data class TranscriptLine(
+    val startSec: Long,
+    val text: String
+)
+
+@Immutable
+data class YouTubeRatings(
+    val likes: Long = 0,
+    val dislikes: Long = 0,
+    val viewCount: Long = 0,
+    val rating: Double = 0.0
+)
+
+@Immutable
 data class VideoDetails(
     val title: String = "",
     val channelName: String = "",
@@ -331,7 +350,49 @@ data class VideoDetails(
     val avatarUrl: String? = null,
     val description: String = "",
     val chapters: List<VideoChapter> = emptyList(),
+    val transcript: List<TranscriptLine> = emptyList(),
+    val ratings: YouTubeRatings? = null,
     val isLive: Boolean = false
+)
+
+@Immutable
+@Serializable
+data class VideoMoment(
+    val id: String,
+    val url: String,
+    val title: String,
+    val channel: String = "",
+    val platform: String = "web",
+    val timeSec: Long = 0,
+    val note: String = "",
+    val createdAt: Long = 0,
+    val episodeId: String? = null
+)
+
+@Immutable
+data class DiscoveryItem(
+    val id: String,
+    val url: String,
+    val title: String,
+    val channelName: String,
+    val platform: String, // youtube, twitch, kick
+    val thumbUrl: String? = null,
+    val avatarUrl: String? = null,
+    val viewers: Int = 0,
+    val durationSec: Long = 0,
+    val gameName: String = "",
+    val isLive: Boolean = false,
+    val publishedText: String = ""
+)
+
+@Immutable
+data class NetworkHealthResult(
+    val mbps: Double = 0.0,
+    val latencyMs: Long = 0,
+    val streams1080p: Int = 0,
+    val connectionType: String = "Online",
+    val testedAt: Long = 0,
+    val error: String = ""
 )
 
 @Immutable
@@ -348,12 +409,15 @@ data class DeckUiState(
     val favorites: List<SavedMediaItem> = emptyList(),
     val watchLater: List<SavedMediaItem> = emptyList(),
     val playlists: List<PlaylistGroup> = emptyList(),
+    val moments: List<VideoMoment> = emptyList(),
     val history: List<HistoryRow> = emptyList(),
     val historyStats: HistoryStatsSummary = HistoryStatsSummary(),
     val liveStatus: Map<String, LiveChannelStatus> = emptyMap(),
     val checkingLive: Boolean = false,
     val vods: List<VodItem> = emptyList(),
     val loadingVods: Boolean = false,
+    val networkHealth: NetworkHealthResult? = null,
+    val testingNetwork: Boolean = false,
     val nowPlaying: NowPlayingState? = null,
     val downloads: Map<String, DownloadTaskState> = emptyMap(),
     val downloadedFiles: List<DownloadedFile> = emptyList(),

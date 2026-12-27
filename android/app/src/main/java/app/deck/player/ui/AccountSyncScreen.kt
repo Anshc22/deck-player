@@ -414,6 +414,51 @@ fun AccountSyncScreen(
             }
         }
 
+        // Network Health & Speed Probe card (matching Desktop `145-net-health.js`)
+        item(key = "net_health") {
+            val nh = state.networkHealth
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = DeckSurface,
+                modifier = Modifier.fillMaxWidth().border(1.dp, DeckBorder, RoundedCornerShape(16.dp))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Network Health", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = DeckText)
+                            Text(
+                                when {
+                                    state.testingNetwork -> "Running bulk speed & latency probe…"
+                                    nh == null -> "Tap Speed Test to measure real link capacity"
+                                    nh.error.isNotBlank() -> nh.error
+                                    else -> "${"%.1f".format(nh.mbps)} Mbps · ${nh.latencyMs} ms · ${nh.streams1080p}× 1080p capacity"
+                                },
+                                fontSize = 12.sp,
+                                color = if (nh != null && nh.error.isBlank() && nh.mbps >= 15.0) DeckGreen else DeckTextMuted
+                            )
+                        }
+                        OutlinedButton(
+                            enabled = !state.testingNetwork,
+                            onClick = { scope.launch { repository.runNetworkHealthProbe("Mobile / Wi-Fi") } }
+                        ) {
+                            if (state.testingNetwork) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = DeckAccent)
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(if (state.testingNetwork) "Testing…" else "Speed Test", color = DeckAccent, fontSize = 12.sp)
+                        }
+                    }
+                    if (nh != null && nh.error.isBlank()) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MetricPill("SPEED NOW", "${"%.1f".format(nh.mbps)} Mbps", Modifier.weight(1f))
+                            MetricPill("LATENCY", "${nh.latencyMs} ms", Modifier.weight(1f))
+                            MetricPill("1080P CAP", "${nh.streams1080p} streams", Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+
         // Playback & App Settings card
         item(key = "app_settings") {
             Surface(
@@ -427,11 +472,38 @@ fun AccountSyncScreen(
                     SettingToggleRow("Auto-Next Episode (10s countdown)", prefs.autoNextEpisode) { v ->
                         repository.updatePreferences { it.copy(autoNextEpisode = v) }
                     }
+                    SettingToggleRow("Auto-Skip TV Intro (per-show memory)", prefs.autoSkipIntro) { v ->
+                        repository.updatePreferences { it.copy(autoSkipIntro = v) }
+                    }
                     SettingToggleRow("Wi-Fi Only Downloads", prefs.wifiOnlyDownloads) { v ->
                         repository.updatePreferences { it.copy(wifiOnlyDownloads = v) }
                     }
                     SettingToggleRow("Background Audio Playback", prefs.backgroundAudio) { v ->
                         repository.updatePreferences { it.copy(backgroundAudio = v) }
+                    }
+
+                    Text("Theme Preset", fontSize = 12.sp, color = DeckTextMuted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("studio" to "Deck Studio", "amoled" to "AMOLED Black", "midnight" to "Midnight", "crimson" to "Crimson").forEach { (id, lbl) ->
+                            FilterChip(
+                                selected = prefs.themePreset == id,
+                                onClick = { repository.updatePreferences { it.copy(themePreset = id) } },
+                                label = { Text(lbl, fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckAccent.copy(alpha = 0.2f), selectedLabelColor = DeckAccent)
+                            )
+                        }
+                    }
+
+                    Text("Dialogue Boost (Native Player)", fontSize = 12.sp, color = DeckTextMuted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0 to "Off", 600 to "+6 dB", 1200 to "+12 dB").forEach { (mb, lbl) ->
+                            FilterChip(
+                                selected = prefs.dialogueBoostDb == mb,
+                                onClick = { repository.updatePreferences { it.copy(dialogueBoostDb = mb) } },
+                                label = { Text(lbl, fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckAccent.copy(alpha = 0.2f), selectedLabelColor = DeckAccent)
+                            )
+                        }
                     }
 
                     Text("Default Speed", fontSize = 12.sp, color = DeckTextMuted)
@@ -529,6 +601,20 @@ fun AccountSyncScreen(
         }
 
         item(key = "sync_bottom") { Spacer(Modifier.height(12.dp)) }
+    }
+}
+
+@Composable
+private fun MetricPill(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = DeckSurfaceHigh,
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text(label, fontSize = 9.sp, color = DeckTextMuted, fontWeight = FontWeight.SemiBold)
+            Text(value, fontSize = 13.sp, color = DeckText, fontWeight = FontWeight.Bold)
+        }
     }
 }
 

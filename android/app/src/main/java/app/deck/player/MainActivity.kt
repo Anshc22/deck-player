@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.deck.player.ui.DeckRootScreen
 import app.deck.player.ui.theme.DeckTheme
@@ -39,7 +40,8 @@ class MainActivity : ComponentActivity() {
 
         val app = application as DeckApp
         setContent {
-            DeckTheme {
+            val uiState by app.repository.uiState.collectAsStateWithLifecycle()
+            DeckTheme(themePreset = uiState.prefs.themePreset) {
                 DeckRootScreen(
                     repository = app.repository,
                     sharedUrl = pendingSharedUrl,

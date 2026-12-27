@@ -285,13 +285,122 @@ class DeckRepository(
         }
         _uiState.update { it.copy(loadingVods = true) }
         val watchedMap = readJsonObject("deck_watched_v1")
+        val resumeMap = readJsonObject("deck_resume_v1")
         val fetched = platformMetaClient.fetchVodsForFavorites(favs).map { v ->
             val rk = resumeKeyFor(v.url)
             val w = (watchedMap[rk] as? JsonObject)?.get("done")?.jsonPrimitive?.booleanOrNull == true
-            v.copy(watched = w)
+            val res = (resumeMap[rk] as? JsonObject)?.get("t")?.jsonPrimitive?.doubleOrNull?.toLong() ?: 0L
+            v.copy(watched = w, resumeSec = res)
         }
         _uiState.update { it.copy(vods = fetched, loadingVods = false) }
         rebuildUiState()
+    }
+
+    suspend fun searchYouTubeOnline(query: String, liveOnly: Boolean = false): List<DiscoveryItem> =
+        platformMetaClient.searchYouTubeOnline(query, liveOnly)
+
+    suspend fun browseTwitchLive(query: String = ""): List<DiscoveryItem> =
+        platformMetaClient.browseTwitchLive(query)
+
+    suspend fun browseKickLive(query: String = ""): List<DiscoveryItem> =
+        platformMetaClient.browseKickLive(query)
+
+    suspend fun runNetworkHealthProbe(connectionType: String = "Online") {
+        _uiState.update { it.copy(testingNetwork = true) }
+        val res = platformMetaClient.runNetworkHealthProbe(connectionType)
+        _uiState.update { it.copy(networkHealth = res, testingNetwork = false) }
+    }
+
+    fun getShowIntroSec(showName: String): Int {
+        val k = showName.trim().lowercase()
+        if (k.isBlank()) return 85
+        return _uiState.value.prefs.showIntroSec[k] ?: 85
+    }
+
+    fun setShowIntroSec(showName: String, sec: Int) {
+        val k = showName.trim().lowercase()
+        if (k.isBlank()) return
+        val clamped = sec.coerceIn(15, 300)
+        updatePreferences { p ->
+            val map = p.showIntroSec.toMutableMap()
+            map[k] = clamped
+            p.copy(showIntroSec = map)
+        }
+        postSnack("Saved ${clamped}s intro marker for $showName.")
+    }
+
+    fun addMoment(
+        url: String,
+        title: String,
+        timeSec: Long,
+        note: String = "",
+        channel: String = "",
+        episodeId: String? = null
+    ) {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isBlank()) return
+        scope.launch(Dispatchers.Default) {
+            val arr = readJsonArray("deck_moments_v1").toMutableList()
+            val id = "m-${System.currentTimeMillis()}-${(100..999).random()}"
+            val obj = JsonObject(
+                buildMap {
+                    put("id", JsonPrimitive(id))
+                    put("url", JsonPrimitive(cleanUrl))
+                    put("title", JsonPrimitive(title.ifBlank { cleanUrl }))
+                    put("channel", JsonPrimitive(channel))
+                    put("plat", JsonPrimitive(detectPlatform(cleanUrl)))
+                    put("t", JsonPrimitive(timeSec.coerceAtLeast(0L)))
+                    put("note", JsonPrimitive(note.trim()))
+                    put("at", JsonPrimitive(System.currentTimeMillis()))
+                    if (!episodeId.isNullOrBlank()) put("episodeId", JsonPrimitive(episodeId))
+                }
+            )
+            arr.add(0, obj)
+            syncClient.writeLocalKey("deck_moments_v1", JsonArray(arr.take(400)).toString())
+            rebuildUiState()
+            postSnack("Saved moment at ${formatMomentSec(timeSec)}.")
+            scheduleDebouncedSync()
+        }
+    }
+
+    fun deleteMoment(momentId: String) {
+        scope.launch(Dispatchers.Default) {
+            val arr = readJsonArray("deck_moments_v1").filterNot {
+                (it as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull == momentId
+            }
+            syncClient.writeLocalKey("deck_moments_v1", JsonArray(arr).toString())
+            rebuildUiState()
+            postSnack("Deleted moment.")
+            scheduleDebouncedSync()
+        }
+    }
+
+    private fun parseMoments(): List<VideoMoment> {
+        val arr = readJsonArray("deck_moments_v1")
+        return arr.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val id = o["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val url = o["url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            VideoMoment(
+                id = id,
+                url = url,
+                title = o["title"]?.jsonPrimitive?.contentOrNull ?: url,
+                channel = o["channel"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                platform = o["plat"]?.jsonPrimitive?.contentOrNull ?: detectPlatform(url),
+                timeSec = o["t"]?.jsonPrimitive?.longOrNull ?: 0L,
+                note = o["note"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                createdAt = o["at"]?.jsonPrimitive?.longOrNull ?: 0L,
+                episodeId = o["episodeId"]?.jsonPrimitive?.contentOrNull
+            )
+        }.sortedByDescending { it.createdAt }
+    }
+
+    private fun formatMomentSec(sec: Long): String {
+        val s = sec.coerceAtLeast(0L)
+        val h = s / 3600L
+        val m = (s % 3600L) / 60L
+        val r = s % 60L
+        return if (h > 0L) "%d:%02d:%02d".format(h, m, r) else "%d:%02d".format(m, r)
     }
 
     suspend fun fetchYouTubeVideoDetails(videoId: String): VideoDetails =
@@ -1038,6 +1147,7 @@ class DeckRepository(
         val favorites = parseSavedList("deck_favorites_v1", resumeMap, watchedMap, isWrapperObject = false)
         val watchLater = parseSavedList("deck_watchlater_v1", resumeMap, watchedMap, isWrapperObject = false)
         val playlists = parsePlaylists(resumeMap, watchedMap)
+        val moments = parseMoments()
         val history = parseHistory()
         val stats = computeHistoryStats(history, shows)
         val continueList = buildContinueWatching(resumeMap, allEps)
@@ -1054,6 +1164,7 @@ class DeckRepository(
                 favorites = favorites,
                 watchLater = watchLater,
                 playlists = playlists,
+                moments = moments,
                 history = history,
                 historyStats = stats,
                 downloadedFiles = downloaded,

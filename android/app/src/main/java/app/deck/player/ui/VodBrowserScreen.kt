@@ -32,6 +32,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -85,6 +86,7 @@ fun VodBrowserScreen(
     var platFilter by rememberSaveable { mutableStateOf("all") }
     var channelFilter by rememberSaveable { mutableStateOf("") }
     var hideWatched by rememberSaveable { mutableStateOf(false) }
+    var sortBy by rememberSaveable { mutableStateOf("newest") } // newest | longest | views
     var query by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(state.favorites.size) {
@@ -99,14 +101,19 @@ fun VodBrowserScreen(
             .distinctBy { it.url.lowercase() }
     }
 
-    val filteredVods = remember(state.vods, platFilter, channelFilter, hideWatched, query) {
+    val filteredVods = remember(state.vods, platFilter, channelFilter, hideWatched, sortBy, query) {
         val q = query.trim().lowercase()
-        state.vods.filter { v ->
+        val list = state.vods.filter { v ->
             if (platFilter != "all" && v.platform != platFilter) return@filter false
             if (channelFilter.isNotBlank() && !v.channelUrl.equals(channelFilter, ignoreCase = true)) return@filter false
             if (hideWatched && v.watched) return@filter false
             if (q.isNotBlank() && !v.title.lowercase().contains(q) && !v.channelName.lowercase().contains(q)) return@filter false
             true
+        }
+        when (sortBy) {
+            "longest" -> list.sortedByDescending { it.durationSec }
+            "views" -> list.sortedByDescending { it.views }
+            else -> list.sortedByDescending { it.publishedAt }
         }
     }
 
@@ -162,6 +169,28 @@ fun VodBrowserScreen(
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = DeckGreen.copy(alpha = 0.2f),
                             selectedLabelColor = DeckGreen
+                        )
+                    )
+                }
+                item(key = "sort_cycle") {
+                    val sortLbl = when (sortBy) {
+                        "longest" -> "Sort: Longest"
+                        "views" -> "Sort: Views"
+                        else -> "Sort: Newest"
+                    }
+                    FilterChip(
+                        selected = sortBy != "newest",
+                        onClick = {
+                            sortBy = when (sortBy) {
+                                "newest" -> "longest"
+                                "longest" -> "views"
+                                else -> "newest"
+                            }
+                        },
+                        label = { Text(sortLbl, fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = DeckSurfaceHigh,
+                            selectedLabelColor = DeckAccent
                         )
                     )
                 }
@@ -335,6 +364,17 @@ private fun VodCard(
                             color = Color.White
                         )
                     }
+                }
+                if (vod.resumeSec > 10L && vod.durationSec > 30L) {
+                    LinearProgressIndicator(
+                        progress = { (vod.resumeSec.toFloat() / vod.durationSec.toFloat()).coerceIn(0.02f, 1f) },
+                        color = DeckAccent,
+                        trackColor = Color.Black.copy(alpha = 0.5f),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(3.dp)
+                    )
                 }
             }
 

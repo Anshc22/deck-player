@@ -71,7 +71,8 @@ object SyncMerge {
         key == "deck_favorites_v1" || key == "deck_cs_del_favorites_v1" ||
             key.startsWith("deck_fav_", true) || key.startsWith("deck_groups", true) -> "favorites"
         key == "deck_watchlater_v1" || key == "deck_cs_del_watchlater_v1" ||
-            key == "deck_playlists_v1" || key == "deck_recent_v1" -> "playlists"
+            key == "deck_playlists_v1" || key == "deck_recent_v1" ||
+            key == "deck_moments_v1" -> "playlists"
         key == "deck_watched_v1" || key == "deck_viewed_channels_v1" ||
             key == "deck_local_device_map_v1" || key == "deck_lan_peers_v1" ||
             key == "deck_device_aliases_v1" || Regex("(^|_)hist", RegexOption.IGNORE_CASE).containsMatchIn(key) -> "history"

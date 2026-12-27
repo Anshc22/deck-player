@@ -63,9 +63,32 @@ private val DeckTypography = Typography(
 )
 
 @Composable
-fun DeckTheme(content: @Composable () -> Unit) {
+fun DeckTheme(
+    themePreset: String = "studio",
+    content: @Composable () -> Unit
+) {
+    val scheme = when (themePreset.lowercase()) {
+        "amoled" -> DeckColorScheme.copy(
+            background = Color(0xFF000000),
+            surface = Color(0xFF0B0D10),
+            surfaceVariant = Color(0xFF151920)
+        )
+        "midnight" -> DeckColorScheme.copy(
+            primary = Color(0xFF58A6FF),
+            background = Color(0xFF0B1020),
+            surface = Color(0xFF131B2E),
+            surfaceVariant = Color(0xFF1B2640)
+        )
+        "crimson" -> DeckColorScheme.copy(
+            primary = Color(0xFFFF5A36),
+            background = Color(0xFF160E12),
+            surface = Color(0xFF21161C),
+            surfaceVariant = Color(0xFF2C1E26)
+        )
+        else -> DeckColorScheme
+    }
     MaterialTheme(
-        colorScheme = DeckColorScheme,
+        colorScheme = scheme,
         typography = DeckTypography,
         content = content
     )
