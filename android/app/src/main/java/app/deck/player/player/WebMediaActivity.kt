@@ -94,6 +94,7 @@ import app.deck.player.data.VideoDetails
 import app.deck.player.ui.ChannelPlatformAvatar
 import app.deck.player.ui.CompactMediaRow
 import app.deck.player.ui.PlatformIcon
+import app.deck.player.ui.YT_MOBILE_CLEAN_VIDEO_JS
 import app.deck.player.ui.theme.DeckAccent
 import app.deck.player.ui.theme.DeckBg
 import app.deck.player.ui.theme.DeckBorder
@@ -143,6 +144,16 @@ class WebMediaActivity : ComponentActivity() {
             }
             if (pos >= 10L && dur >= 30L) {
                 repo.recordPlaybackProgress(activeUrl, pos, dur, activeTitle)
+            }
+        }
+
+        @JavascriptInterface
+        fun onEmbedError(code: Int) {
+            val id = PlatformMetaClient.extractYouTubeVideoId(activeUrl) ?: return
+            if (code == 101 || code == 150 || code == 153 || code == 5) {
+                val fallbackUrl = "https://m.youtube.com/watch?v=$id" +
+                    if (currentTimeSec > 0L) "&t=${currentTimeSec}s" else ""
+                runOnUiThread { playerWebView?.loadUrl(fallbackUrl) }
             }
         }
     }
@@ -301,7 +312,21 @@ class WebMediaActivity : ComponentActivity() {
                                     CookieManager.getInstance().setAcceptCookie(true)
                                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                                     addJavascriptInterface(DeckEmbedBridge(app.repository), "DeckBridge")
-                                    webViewClient = WebViewClient()
+                                    webViewClient = object : WebViewClient() {
+                                        override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                                            val u = request?.url?.toString().orEmpty()
+                                            if (u.startsWith("intent://") || u.startsWith("vnd.youtube:")) return true
+                                            return false
+                                        }
+
+                                        override fun onPageFinished(view: WebView?, loadedUrl: String?) {
+                                            super.onPageFinished(view, loadedUrl)
+                                            val u = loadedUrl.orEmpty()
+                                            if (u.contains("youtube.com/watch") || u.contains("m.youtube.com/watch")) {
+                                                view?.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null)
+                                            }
+                                        }
+                                    }
                                     webChromeClient = object : WebChromeClient() {
                                         override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                                             if (view == null) return
@@ -822,8 +847,8 @@ class WebMediaActivity : ComponentActivity() {
                     <head>
                       <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
                       <style>
-                        html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;}
-                        #player{width:100%;height:100%;}
+                        html,body{margin:0;padding:0;width:100vw;height:100vh;background:#000;overflow:hidden;}
+                        #player,iframe{position:fixed;inset:0;width:100vw;height:100vh;border:0;}
                       </style>
                     </head>
                     <body>
@@ -835,8 +860,11 @@ class WebMediaActivity : ComponentActivity() {
                           p=new YT.Player('player',{
                             width:'100%',height:'100%',
                             videoId:'$ytId',
-                            host:'https://www.youtube-nocookie.com',
-                            playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,iv_load_policy:3,start:$startSec,origin:'https://www.youtube.com'}
+                            host:'https://www.youtube.com',
+                            playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,iv_load_policy:3,fs:1,start:$startSec,origin:'https://www.youtube.com'},
+                            events:{
+                              onError:function(e){try{if(window.DeckBridge&&window.DeckBridge.onEmbedError)window.DeckBridge.onEmbedError(e&&e.data||0);}catch(_){}}
+                            }
                           });
                         }
                         setInterval(function(){

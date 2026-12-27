@@ -1,13 +1,16 @@
 package app.deck.player.ui
 
 import android.annotation.SuppressLint
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -136,6 +139,8 @@ fun EmbeddedPlayerOverlay(
 
     var floatOffsetX by remember { mutableFloatStateOf(0f) }
     var floatOffsetY by remember { mutableFloatStateOf(0f) }
+    var fullscreenView by remember { mutableStateOf<View?>(null) }
+    var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
 
     val playerWebView = remember {
         WebView(context).apply {
@@ -151,18 +156,45 @@ fun EmbeddedPlayerOverlay(
             settings.userAgentString = EMBED_UA
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-            webViewClient = WebViewClient()
-            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val u = request?.url?.toString().orEmpty()
+                    // Keep YouTube embed clean: block accidental clicks to YouTube watch/home/app intents
+                    if (u.startsWith("intent://") || u.startsWith("vnd.youtube:")) return true
+                    return false
+                }
+
+                override fun onPageFinished(view: WebView?, loadedUrl: String?) {
+                    super.onPageFinished(view, loadedUrl)
+                    val u = loadedUrl.orEmpty()
+                    if (u.contains("youtube.com/watch") || u.contains("m.youtube.com/watch")) {
+                        view?.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null)
+                    }
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                    fullscreenView = view
+                    customViewCallback = callback
+                }
+
+                override fun onHideCustomView() {
+                    customViewCallback?.onCustomViewHidden()
+                    customViewCallback = null
+                    fullscreenView = null
+                }
+            }
         }
     }
 
     DisposableEffect(Unit) {
         onDispose {
+            runCatching { customViewCallback?.onCustomViewHidden() }
             runCatching { playerWebView.destroy() }
         }
     }
 
-    // Attach JS bridge for progress sync & A-B loop
+    // Attach JS bridge for progress sync, A-B loop, & automatic fallback for embed-disabled videos
     LaunchedEffect(activeUrl) {
         playerWebView.removeJavascriptInterface("DeckBridge")
         playerWebView.addJavascriptInterface(
@@ -181,6 +213,15 @@ fun EmbeddedPlayerOverlay(
                     }
                     if (pos >= 10L && dur >= 30L) {
                         repository.recordPlaybackProgress(activeUrl, pos, dur, details.title.ifBlank { session.title })
+                    }
+                }
+
+                @JavascriptInterface
+                fun onEmbedError(code: Int) {
+                    if (ytId != null && (code == 101 || code == 150 || code == 153 || code == 5)) {
+                        val fallbackUrl = "https://m.youtube.com/watch?v=$ytId" +
+                            if (session.startSec > 0L) "&t=${session.startSec}s" else ""
+                        playerWebView.post { playerWebView.loadUrl(fallbackUrl) }
                     }
                 }
             },
@@ -205,9 +246,15 @@ fun EmbeddedPlayerOverlay(
         }
     }
 
-    // Back button minimizes expanded player to floating popup instead of stopping playback
-    BackHandler(enabled = session.mode == "expanded") {
-        repository.setEmbeddedPlayerMode("floating")
+    // Back button exits fullscreen first, or minimizes expanded player to floating popup
+    BackHandler(enabled = fullscreenView != null || session.mode == "expanded") {
+        if (fullscreenView != null) {
+            customViewCallback?.onCustomViewHidden()
+            customViewCallback = null
+            fullscreenView = null
+        } else {
+            repository.setEmbeddedPlayerMode("floating")
+        }
     }
 
     val hasChat = (plat == "twitch" && twLogin != null && twVod == null) ||
@@ -705,6 +752,22 @@ fun EmbeddedPlayerOverlay(
                 }
             }
         }
+        val fs = fullscreenView
+        if (fs != null) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize().background(Color.Black),
+                factory = { ctx ->
+                    FrameLayout(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        (fs.parent as? ViewGroup)?.removeView(fs)
+                        addView(fs)
+                    }
+                }
+            )
+        }
     }
 
     if (showMomentDialog) {
@@ -753,12 +816,14 @@ private fun loadEmbedHtml(
 ) {
     when {
         ytId != null -> {
+            // Use www.youtube.com (NOT youtube-nocookie.com) so synced YouTube Premium cookies apply
+            // and the embed stays 100% edge-to-edge 16:9 with zero m.youtube.com header/title clutter.
             val html = """
                 <!DOCTYPE html>
                 <html>
                 <head>
                   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-                  <style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;}#player{width:100%;height:100%;}</style>
+                  <style>html,body{margin:0;padding:0;width:100vw;height:100vh;background:#000;overflow:hidden;}#player,iframe{position:fixed;inset:0;width:100vw;height:100vh;border:0;}</style>
                 </head>
                 <body>
                   <div id="player"></div>
@@ -769,8 +834,11 @@ private fun loadEmbedHtml(
                       p=new YT.Player('player',{
                         width:'100%',height:'100%',
                         videoId:'$ytId',
-                        host:'https://www.youtube-nocookie.com',
-                        playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,iv_load_policy:3,start:$startSec,origin:'https://www.youtube.com'}
+                        host:'https://www.youtube.com',
+                        playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,iv_load_policy:3,fs:1,start:$startSec,origin:'https://www.youtube.com'},
+                        events:{
+                          onError:function(e){try{if(window.DeckBridge&&window.DeckBridge.onEmbedError)window.DeckBridge.onEmbedError(e&&e.data||0);}catch(_){}}
+                        }
                       });
                     }
                     setInterval(function(){
@@ -803,6 +871,40 @@ private fun loadEmbedHtml(
         else -> wv.loadUrl(url)
     }
 }
+
+internal const val YT_MOBILE_CLEAN_VIDEO_JS = """
+(function(){
+  try {
+    if (!document.getElementById('deck-clean-yt')) {
+      var st = document.createElement('style');
+      st.id = 'deck-clean-yt';
+      st.textContent =
+        'html,body{margin:0!important;padding:0!important;background:#000!important;overflow:hidden!important;width:100vw!important;height:100vh!important;}' +
+        'ytm-mobile-topbar-renderer,.mobile-topbar-header,header,.watch-below-the-player,ytm-single-column-watch-next-results-renderer,' +
+        'ytm-slim-video-metadata-section-renderer,ytm-engagement-panel-section-list-renderer,ytm-pivot-bar-renderer,.related-chips-slot-wrapper,' +
+        'ytm-companion-slot,ytm-promoted-sparkles-web-renderer{display:none!important;}' +
+        '#player-container-id,.player-container,.player-size,#player,#movie_player,.html5-video-container{' +
+        'position:fixed!important;top:0!important;left:0!important;right:0!important;bottom:0!important;' +
+        'width:100vw!important;height:100vh!important;max-width:100vw!important;max-height:100vh!important;' +
+        'min-height:100vh!important;margin:0!important;padding:0!important;z-index:99999!important;background:#000!important;}' +
+        'video.html5-main-video{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;object-fit:contain!important;}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    window.deckSeek = function(s){ try { var v = document.querySelector('video'); if (v) v.currentTime = s; } catch(_){} };
+    window.deckSetRate = function(r){ try { var v = document.querySelector('video'); if (v) v.playbackRate = r; } catch(_){} };
+    if (!window.__deckYtCleanPoll) {
+      window.__deckYtCleanPoll = setInterval(function(){
+        try {
+          var v = document.querySelector('video');
+          if (v && window.DeckBridge && v.duration > 0) {
+            window.DeckBridge.onProgress(v.currentTime || 0, v.duration || 0);
+          }
+        } catch(_){}
+      }, 3000);
+    }
+  } catch(_){}
+})();
+"""
 
 private fun compactCount(n: Long): String = when {
     n >= 1_000_000L -> "%.1fM".format(n / 1_000_000.0)
