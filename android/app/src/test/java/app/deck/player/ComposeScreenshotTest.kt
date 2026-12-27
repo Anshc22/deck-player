@@ -587,5 +587,6 @@ class ComposeScreenshotTest {
         assertTrue("All YouTube VODs must have non-blank titles", vods.all { it.title.isNotBlank() && it.platform == "youtube" })
         assertTrue("Expected at least one YouTube VOD with parsed durationSec > 0", vods.any { it.durationSec > 0L })
         assertTrue("Expected at least one YouTube VOD with parsed publishedAt > 0", vods.any { it.publishedAt > 0L })
+        assertTrue("Expected past livestreams from /streams tab for @theo", vods.any { it.publishedText.contains("stream", ignoreCase = true) })
     }
 }

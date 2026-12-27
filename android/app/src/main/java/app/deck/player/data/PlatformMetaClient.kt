@@ -514,47 +514,30 @@ class PlatformMetaClient(
         }.getOrDefault(emptyList())
     }
 
-    private suspend fun fetchYouTubeChannelVods(fav: SavedMediaItem): List<VodItem> {
+    private suspend fun fetchYouTubeChannelVods(fav: SavedMediaItem): List<VodItem> = coroutineScope {
         var base = normalizeYouTubeChannelBase(fav.url)
         if (base == null && (fav.url.contains("/watch", true) || fav.url.contains("youtu.be/", true) || fav.url.contains("/shorts/", true))) {
             val meta = resolveLinkMetadata(fav.url)
             if (!meta?.authorUrl.isNullOrBlank()) base = normalizeYouTubeChannelBase(meta!!.authorUrl)
         }
-        if (base == null) return emptyList()
-        val html = fetchYouTubePage("$base/videos") ?: return emptyList()
-        val avatar = extractYouTubeAvatarFromHtml(html) ?: getCachedAvatar(fav.url)
+        if (base == null) return@coroutineScope emptyList()
+
+        // Fetch both uploaded /videos AND past livestreams /streams in parallel
+        val videosDef = async(Dispatchers.IO) { fetchYouTubePage("$base/videos") }
+        val streamsDef = async(Dispatchers.IO) { fetchYouTubePage("$base/streams") }
+        val videosHtml = videosDef.await()
+        val streamsHtml = streamsDef.await()
+        val primaryHtml = videosHtml ?: streamsHtml ?: return@coroutineScope emptyList()
+
+        val avatar = extractYouTubeAvatarFromHtml(primaryHtml) ?: getCachedAvatar(fav.url)
         val chanName = fav.title.ifBlank {
-            OG_TITLE_RE.find(html)?.groupValues?.getOrNull(1)?.replace(" - YouTube", "")?.trim().orEmpty()
+            OG_TITLE_RE.find(primaryHtml)?.groupValues?.getOrNull(1)?.replace(" - YouTube", "")?.trim().orEmpty()
         }
         if (!avatar.isNullOrBlank()) putCachedAvatar(fav.url, avatar, chanName)
-        val dataJson = extractYtInitialData(html) ?: return emptyList()
-        val root = runCatching { SyncMerge.json.parseToJsonElement(dataJson) }.getOrNull() ?: return emptyList()
+
         val out = mutableListOf<VodItem>()
         val seenIds = HashSet<String>()
         val now = System.currentTimeMillis()
-
-        fun addVod(vid: String, title: String, lenText: String, pubText: String, viewText: String) {
-            if (vid.length != 11 || !seenIds.add(vid)) return
-            val ts = parseRelativeAgeToMs(pubText, now)
-            val watchUrl = "https://www.youtube.com/watch?v=$vid"
-            if (!avatar.isNullOrBlank()) putCachedAvatar(watchUrl, avatar, chanName)
-            out.add(
-                VodItem(
-                    id = "yt:$vid",
-                    url = watchUrl,
-                    title = title.ifBlank { "YouTube Video" },
-                    channelName = chanName,
-                    channelUrl = fav.url,
-                    platform = "youtube",
-                    thumbUrl = "https://i.ytimg.com/vi/$vid/mqdefault.jpg",
-                    avatarUrl = avatar,
-                    durationSec = parseDurationText(lenText),
-                    views = parseCompactCount(viewText),
-                    publishedText = pubText,
-                    publishedAt = ts
-                )
-            )
-        }
 
         fun extractLockupDuration(lockup: JsonObject): String {
             val overlays = ((lockup["contentImage"] as? JsonObject)
@@ -572,64 +555,109 @@ class PlatformMetaClient(
             return ""
         }
 
-        fun walk(el: JsonElement) {
-            if (out.size >= 12) return
-            when (el) {
-                is JsonObject -> {
-                    val lvm = el["lockupViewModel"] as? JsonObject
-                    if (lvm != null) {
-                        val vid = lvm["contentId"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                        val meta = (lvm["metadata"] as? JsonObject)?.get("lockupMetadataViewModel") as? JsonObject
-                        val title = (meta?.get("title") as? JsonObject)?.get("content")?.jsonPrimitive?.contentOrNull.orEmpty()
-                        val rows = ((meta?.get("metadata") as? JsonObject)
-                            ?.get("contentMetadataViewModel") as? JsonObject)
-                            ?.get("metadataRows") as? JsonArray
-                        var viewText = ""
-                        var pubText = ""
-                        if (rows != null) {
-                            for (r in rows) {
-                                val parts = (r as? JsonObject)?.get("metadataParts") as? JsonArray ?: continue
-                                for (pt in parts) {
-                                    val po = pt as? JsonObject ?: continue
-                                    val t = (po["text"] as? JsonObject)?.get("content")?.jsonPrimitive?.contentOrNull.orEmpty().trim()
-                                    val acc = po["accessibilityLabel"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
-                                    val combined = (acc.ifBlank { t }).lowercase()
-                                    if (combined.contains("ago") || combined.contains("streamed") || combined.contains("just now")) {
-                                        if (pubText.isBlank()) pubText = t.ifBlank { acc }
-                                    } else if (combined.contains("view") || Regex("^[\\d.,]+[KMBkmb]?$").matches(t)) {
-                                        if (viewText.isBlank()) viewText = t.ifBlank { acc }
+        fun parseTabHtml(html: String?, isStreamsTab: Boolean, limit: Int) {
+            if (html.isNullOrBlank()) return
+            val dataJson = extractYtInitialData(html) ?: return
+            val root = runCatching { SyncMerge.json.parseToJsonElement(dataJson) }.getOrNull() ?: return
+            var added = 0
+
+            fun addVod(vid: String, title: String, lenText: String, pubText: String, viewText: String) {
+                if (added >= limit || vid.length != 11) return
+                val dur = parseDurationText(lenText)
+                val pubLower = pubText.lowercase()
+                // Skip unstarted scheduled upcoming streams on /streams tab (no duration & no "ago"/"streamed")
+                if (isStreamsTab && dur <= 0L && !pubLower.contains("ago") && !pubLower.contains("streamed")) return
+                if (!seenIds.add(vid)) return
+                val ts = parseRelativeAgeToMs(pubText, now)
+                val watchUrl = "https://www.youtube.com/watch?v=$vid"
+                if (!avatar.isNullOrBlank()) putCachedAvatar(watchUrl, avatar, chanName)
+                val displayPub = if (isStreamsTab && !pubLower.contains("stream")) {
+                    if (pubText.isNotBlank()) "Stream · $pubText" else "Past stream"
+                } else {
+                    pubText
+                }
+                out.add(
+                    VodItem(
+                        id = "yt:$vid",
+                        url = watchUrl,
+                        title = title.ifBlank { "YouTube Video" },
+                        channelName = chanName,
+                        channelUrl = fav.url,
+                        platform = "youtube",
+                        thumbUrl = "https://i.ytimg.com/vi/$vid/mqdefault.jpg",
+                        avatarUrl = avatar,
+                        durationSec = dur,
+                        views = parseCompactCount(viewText),
+                        publishedText = displayPub,
+                        publishedAt = ts
+                    )
+                )
+                added++
+            }
+
+            fun walk(el: JsonElement) {
+                if (added >= limit) return
+                when (el) {
+                    is JsonObject -> {
+                        val lvm = el["lockupViewModel"] as? JsonObject
+                        if (lvm != null) {
+                            val vid = lvm["contentId"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                            val meta = (lvm["metadata"] as? JsonObject)?.get("lockupMetadataViewModel") as? JsonObject
+                            val title = (meta?.get("title") as? JsonObject)?.get("content")?.jsonPrimitive?.contentOrNull.orEmpty()
+                            val rows = ((meta?.get("metadata") as? JsonObject)
+                                ?.get("contentMetadataViewModel") as? JsonObject)
+                                ?.get("metadataRows") as? JsonArray
+                            var viewText = ""
+                            var pubText = ""
+                            if (rows != null) {
+                                for (r in rows) {
+                                    val parts = (r as? JsonObject)?.get("metadataParts") as? JsonArray ?: continue
+                                    for (pt in parts) {
+                                        val po = pt as? JsonObject ?: continue
+                                        val t = (po["text"] as? JsonObject)?.get("content")?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+                                        val acc = po["accessibilityLabel"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+                                        val combined = (acc.ifBlank { t }).lowercase()
+                                        if (combined.contains("ago") || combined.contains("streamed") || combined.contains("just now")) {
+                                            if (pubText.isBlank()) pubText = t.ifBlank { acc }
+                                        } else if (combined.contains("view") || Regex("^[\\d.,]+[KMBkmb]?$").matches(t)) {
+                                            if (viewText.isBlank()) viewText = t.ifBlank { acc }
+                                        }
                                     }
                                 }
                             }
+                            val lenText = extractLockupDuration(lvm)
+                            if (vid.length == 11 && title.isNotBlank()) {
+                                addVod(vid, title, lenText, pubText, viewText)
+                            }
+                            return
                         }
-                        val lenText = extractLockupDuration(lvm)
-                        if (vid.length == 11 && title.isNotBlank()) {
-                            addVod(vid, title, lenText, pubText, viewText)
+                        val vr = (el["videoRenderer"] as? JsonObject) ?: (el["gridVideoRenderer"] as? JsonObject)
+                        if (vr != null) {
+                            val vid = vr["videoId"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                            if (vid.length == 11) {
+                                addVod(
+                                    vid = vid,
+                                    title = ytText(vr["title"]),
+                                    lenText = ytText(vr["lengthText"]),
+                                    pubText = ytText(vr["publishedTimeText"]),
+                                    viewText = ytText(vr["viewCountText"])
+                                )
+                            }
+                            return
                         }
-                        return
+                        for ((_, v) in el) walk(v)
                     }
-                    val vr = (el["videoRenderer"] as? JsonObject) ?: (el["gridVideoRenderer"] as? JsonObject)
-                    if (vr != null) {
-                        val vid = vr["videoId"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                        if (vid.length == 11) {
-                            addVod(
-                                vid = vid,
-                                title = ytText(vr["title"]),
-                                lenText = ytText(vr["lengthText"]),
-                                pubText = ytText(vr["publishedTimeText"]),
-                                viewText = ytText(vr["viewCountText"])
-                            )
-                        }
-                        return
-                    }
-                    for ((_, v) in el) walk(v)
+                    is JsonArray -> for (v in el) walk(v)
+                    else -> Unit
                 }
-                is JsonArray -> for (v in el) walk(v)
-                else -> Unit
             }
+            walk(root)
         }
-        walk(root)
-        return out
+
+        parseTabHtml(videosHtml, isStreamsTab = false, limit = 14)
+        parseTabHtml(streamsHtml, isStreamsTab = true, limit = 14)
+        out.sortByDescending { it.publishedAt }
+        out
     }
 
     /**

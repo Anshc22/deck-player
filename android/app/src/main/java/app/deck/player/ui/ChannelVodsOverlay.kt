@@ -86,6 +86,7 @@ fun ChannelVodsOverlay(
     repository: DeckRepository
 ) {
     var sortBy by rememberSaveable(session.url) { mutableStateOf("newest") }
+    var typeFilter by rememberSaveable(session.url) { mutableStateOf("all") } // all | videos | streams
     var query by rememberSaveable(session.url) { mutableStateOf("") }
 
     BackHandler(enabled = true) {
@@ -98,9 +99,18 @@ fun ChannelVodsOverlay(
     val live = state.liveStatus[session.url.lowercase()]
     val isLiveNow = live?.isLive == true
 
-    val visibleVods = remember(session.vods, sortBy, query) {
+    val hasStreams = remember(session.vods) {
+        session.vods.any { it.publishedText.contains("stream", ignoreCase = true) }
+    }
+
+    val visibleVods = remember(session.vods, sortBy, typeFilter, query) {
         val q = query.trim().lowercase()
-        val filtered = if (q.isBlank()) session.vods else session.vods.filter {
+        val byType = when (typeFilter) {
+            "videos" -> session.vods.filterNot { it.publishedText.contains("stream", ignoreCase = true) }
+            "streams" -> session.vods.filter { it.publishedText.contains("stream", ignoreCase = true) }
+            else -> session.vods
+        }
+        val filtered = if (q.isBlank()) byType else byType.filter {
             it.title.lowercase().contains(q)
         }
         when (sortBy) {
@@ -208,6 +218,24 @@ fun ChannelVodsOverlay(
         ) {
             item(key = "controls") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (session.platform == "youtube" && hasStreams) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(
+                                listOf("all" to "All", "videos" to "Videos", "streams" to "Past Streams"),
+                                key = { "tf-${it.first}" }
+                            ) { (id, lbl) ->
+                                FilterChip(
+                                    selected = typeFilter == id,
+                                    onClick = { typeFilter = id },
+                                    label = { Text(lbl, fontSize = 12.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = DeckGreen.copy(alpha = 0.2f),
+                                        selectedLabelColor = DeckGreen
+                                    )
+                                )
+                            }
+                        }
+                    }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(
                             listOf(
