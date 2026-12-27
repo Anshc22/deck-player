@@ -278,10 +278,111 @@ class DeckRepository(
         _uiState.update { it.copy(nowPlaying = np) }
     }
 
-    fun openEmbeddedPlayer(url: String, title: String, startSec: Long = 0L) {
+    fun isChannelUrl(url: String): Boolean {
+        val clean = url.trim()
+        if (clean.isBlank()) return false
+        val lower = clean.lowercase()
+        val plat = detectPlatform(clean)
+        return when (plat) {
+            "youtube" -> PlatformMetaClient.extractYouTubeVideoId(clean) == null &&
+                (lower.contains("/@") || lower.contains("/channel/") || lower.contains("/c/") || lower.contains("/user/"))
+            "twitch" -> PlatformMetaClient.extractTwitchLogin(clean) != null &&
+                PlatformMetaClient.extractTwitchVodId(clean) == null &&
+                !lower.contains("/clip/")
+            "kick" -> PlatformMetaClient.extractKickSlug(clean) != null &&
+                !lower.contains("/videos/") && !lower.contains("/video/")
+            else -> false
+        }
+    }
+
+    fun openChannelVods(url: String, title: String = "") {
         val clean = url.trim()
         if (clean.isBlank()) return
         val plat = detectPlatform(clean)
+        val cachedAv = platformMetaClient.getCachedAvatar(clean)
+            ?: _uiState.value.favorites.firstOrNull { it.url.equals(clean, ignoreCase = true) }?.avatarUrl
+        val displayName = title.trim().ifBlank {
+            platformMetaClient.getCachedChannelName(clean).orEmpty()
+        }.ifBlank {
+            when (plat) {
+                "twitch" -> PlatformMetaClient.extractTwitchLogin(clean) ?: "Twitch Channel"
+                "kick" -> PlatformMetaClient.extractKickSlug(clean) ?: "Kick Channel"
+                else -> clean.substringAfterLast('/').removePrefix("@").ifBlank { "Channel" }
+            }
+        }
+        val existingVods = _uiState.value.vods.filter {
+            it.channelUrl.equals(clean, ignoreCase = true) ||
+                (displayName.isNotBlank() && it.channelName.equals(displayName, ignoreCase = true) && it.platform == plat)
+        }
+        _uiState.update {
+            it.copy(
+                channelBrowser = ChannelBrowserSession(
+                    url = clean,
+                    name = displayName,
+                    platform = plat,
+                    avatarUrl = cachedAv,
+                    vods = existingVods,
+                    loading = true
+                )
+            )
+        }
+        refreshChannelBrowserVods(clean, displayName, plat)
+    }
+
+    fun refreshChannelBrowserVods(url: String, title: String, plat: String) {
+        scope.launch(Dispatchers.IO) {
+            val fav = SavedMediaItem(
+                key = "$plat:$url",
+                url = url,
+                title = title,
+                subtitle = plat,
+                platform = plat,
+                avatarUrl = platformMetaClient.getCachedAvatar(url)
+            )
+            val watchedMap = readJsonObject("deck_watched_v1")
+            val resumeMap = readJsonObject("deck_resume_v1")
+            val fetched = runCatching {
+                platformMetaClient.fetchVodsForFavorites(listOf(fav)).map { v ->
+                    val rk = resumeKeyFor(v.url)
+                    val w = (watchedMap[rk] as? JsonObject)?.get("done")?.jsonPrimitive?.booleanOrNull == true
+                    val res = (resumeMap[rk] as? JsonObject)?.get("t")?.jsonPrimitive?.doubleOrNull?.toLong() ?: 0L
+                    v.copy(watched = w, resumeSec = res)
+                }
+            }.getOrDefault(emptyList())
+            val av = fetched.firstOrNull { !it.avatarUrl.isNullOrBlank() }?.avatarUrl
+                ?: platformMetaClient.getCachedAvatar(url)
+            val resolvedName = fetched.firstOrNull { it.channelName.isNotBlank() }?.channelName ?: title
+            _uiState.update { st ->
+                val cur = st.channelBrowser ?: return@update st
+                if (!cur.url.equals(url, ignoreCase = true)) return@update st
+                st.copy(
+                    channelBrowser = cur.copy(
+                        name = resolvedName.ifBlank { cur.name },
+                        avatarUrl = av ?: cur.avatarUrl,
+                        vods = if (fetched.isNotEmpty()) fetched else cur.vods,
+                        loading = false
+                    )
+                )
+            }
+        }
+    }
+
+    fun closeChannelVods() {
+        _uiState.update { it.copy(channelBrowser = null) }
+    }
+
+    fun openEmbeddedPlayer(url: String, title: String, startSec: Long = 0L, forcePlayer: Boolean = false) {
+        val clean = url.trim()
+        if (clean.isBlank()) return
+        val plat = detectPlatform(clean)
+        if (!forcePlayer && isChannelUrl(clean)) {
+            val live = _uiState.value.liveStatus[clean.lowercase()]
+            val openLiveDirectly = live != null && live.isLive && (plat == "twitch" || plat == "kick")
+            if (!openLiveDirectly) {
+                openChannelVods(clean, title)
+                return
+            }
+        }
         val t = title.ifBlank { clean }
         _uiState.update {
             it.copy(

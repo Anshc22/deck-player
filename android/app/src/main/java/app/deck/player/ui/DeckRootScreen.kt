@@ -262,6 +262,16 @@ fun DeckRootContent(
         }
         }
 
+        // Clean single-section Channel VODs screen (for YouTube, Twitch & Kick channels)
+        val chSession = state.channelBrowser
+        if (chSession != null) {
+            ChannelVodsOverlay(
+                session = chSession,
+                state = state,
+                repository = repository
+            )
+        }
+
         // Persistent In-App Embedded Player / Draggable Floating Popup / Background Audio host
         val embSession = state.embeddedSession
         if (embSession != null) {

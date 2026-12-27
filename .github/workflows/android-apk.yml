@@ -72,15 +72,17 @@ jobs:
           echo "--- Native libs inside APK ---"
           unzip -l "$APK" | grep '\.so$' || true
           mkdir -p android/release
-          cp "$APK" android/release/Deck-Android-v1.3.39.apk
-          sha256sum android/release/Deck-Android-v1.3.39.apk | tee android/release/SHA256SUMS.txt
-          ls -lh android/release/Deck-Android-v1.3.39.apk
+          VER="$(grep 'versionName =' android/app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')"
+          OUT="android/release/Deck-Android-v${VER}.apk"
+          cp "$APK" "$OUT"
+          sha256sum "$OUT" | tee android/release/SHA256SUMS.txt
+          ls -lh "$OUT"
 
       - name: Upload Deck Android Release APK
         uses: actions/upload-artifact@v4
         with:
           name: Deck-Android-Release-APK
           path: |
-            android/release/Deck-Android-v1.3.39.apk
+            android/release/Deck-Android-v*.apk
             android/release/SHA256SUMS.txt
           retention-days: 90

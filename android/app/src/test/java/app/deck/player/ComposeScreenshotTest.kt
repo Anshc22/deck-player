@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import app.deck.player.data.AppPreferences
 import app.deck.player.data.BandwidthStats
 import app.deck.player.data.BucketMeta
+import app.deck.player.data.ChannelBrowserSession
 import app.deck.player.data.ChannelStat
 import app.deck.player.data.ContinueItem
 import app.deck.player.data.DeckRepository
@@ -547,6 +548,27 @@ class ComposeScreenshotTest {
             DeckTheme { DeckRootContent(state = st, repository = repo, initialTab = 0) }
         }
         saveShot("10-floating-mini-player.png")
+    }
+
+    @Test
+    fun render11_ChannelVodsOverlay() {
+        installSyncImageLoader()
+        val repo = makeRepo()
+        val base = sampleState()
+        val st = base.copy(
+            channelBrowser = ChannelBrowserSession(
+                url = "https://www.youtube.com/@theo",
+                name = "Theo · t3.gg",
+                platform = "youtube",
+                avatarUrl = liveAssets.theoAvatar,
+                vods = base.vods,
+                loading = false
+            )
+        )
+        composeRule.setContent {
+            DeckTheme { DeckRootContent(state = st, repository = repo, initialTab = 0) }
+        }
+        saveShot("11-channel-vods.png")
     }
 
     @Test

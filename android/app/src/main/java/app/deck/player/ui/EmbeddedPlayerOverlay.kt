@@ -1,8 +1,12 @@
 package app.deck.player.ui
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -11,6 +15,9 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,6 +50,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.OpenInFull
@@ -77,6 +85,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -141,6 +150,7 @@ fun EmbeddedPlayerOverlay(
     var floatOffsetY by remember { mutableFloatStateOf(0f) }
     var fullscreenView by remember { mutableStateOf<View?>(null) }
     var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
+    var manualFullscreen by remember { mutableStateOf(false) }
 
     val playerWebView = remember {
         WebView(context).apply {
@@ -169,6 +179,16 @@ fun EmbeddedPlayerOverlay(
                     val u = loadedUrl.orEmpty()
                     if (u.contains("youtube.com/watch") || u.contains("m.youtube.com/watch")) {
                         view?.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null)
+                        view?.postDelayed({ view.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null) }, 500L)
+                        view?.postDelayed({ view.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null) }, 1400L)
+                    }
+                }
+
+                override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                    super.doUpdateVisitedHistory(view, url, isReload)
+                    val u = url.orEmpty()
+                    if (u.contains("youtube.com/watch") || u.contains("m.youtube.com/watch")) {
+                        view?.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null)
                     }
                 }
             }
@@ -176,12 +196,15 @@ fun EmbeddedPlayerOverlay(
                 override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                     fullscreenView = view
                     customViewCallback = callback
+                    (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 }
 
                 override fun onHideCustomView() {
                     customViewCallback?.onCustomViewHidden()
                     customViewCallback = null
                     fullscreenView = null
+                    manualFullscreen = false
+                    (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 }
             }
         }
@@ -190,6 +213,7 @@ fun EmbeddedPlayerOverlay(
     DisposableEffect(Unit) {
         onDispose {
             runCatching { customViewCallback?.onCustomViewHidden() }
+            runCatching { (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
             runCatching { playerWebView.destroy() }
         }
     }
@@ -247,13 +271,20 @@ fun EmbeddedPlayerOverlay(
     }
 
     // Back button exits fullscreen first, or minimizes expanded player to floating popup
-    BackHandler(enabled = fullscreenView != null || session.mode == "expanded") {
-        if (fullscreenView != null) {
-            customViewCallback?.onCustomViewHidden()
-            customViewCallback = null
-            fullscreenView = null
-        } else {
-            repository.setEmbeddedPlayerMode("floating")
+    BackHandler(enabled = fullscreenView != null || manualFullscreen || session.mode == "expanded") {
+        when {
+            fullscreenView != null -> {
+                customViewCallback?.onCustomViewHidden()
+                customViewCallback = null
+                fullscreenView = null
+                manualFullscreen = false
+                (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+            manualFullscreen -> {
+                manualFullscreen = false
+                (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+            else -> repository.setEmbeddedPlayerMode("floating")
         }
     }
 
@@ -270,10 +301,37 @@ fun EmbeddedPlayerOverlay(
     val isExpanded = session.mode == "expanded"
     val isFloating = session.mode == "floating"
     val isAudio = session.mode == "audio"
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isFullPlayer = isExpanded && (isLandscape || manualFullscreen)
+    val isImmersiveFull = fullscreenView != null || isFullPlayer
+
+    // Hide all system bars & keep screen awake during fullscreen / landscape playback
+    DisposableEffect(isImmersiveFull, isExpanded) {
+        val act = context as? Activity
+        if (act != null) {
+            runCatching {
+                if (isExpanded || isImmersiveFull) {
+                    act.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+                val ctrl = WindowCompat.getInsetsController(act.window, act.window.decorView)
+                ctrl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (isImmersiveFull) {
+                    ctrl.hide(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    ctrl.hide(WindowInsetsCompat.Type.statusBars())
+                }
+            }
+        }
+        onDispose {
+            if (act != null && !isExpanded && !isImmersiveFull) {
+                runCatching { act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+            }
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Expanded chrome background & bottom panel
-        if (isExpanded) {
+        // Expanded chrome background & bottom panel (hidden in landscape / manual fullscreen so video fills 100% of screen)
+        if (isExpanded && !isFullPlayer) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -312,11 +370,10 @@ fun EmbeddedPlayerOverlay(
                         Icon(Icons.Default.BookmarkAdd, contentDescription = "Save to Library", tint = DeckText)
                     }
                     IconButton(onClick = {
-                        val t = details.title.ifBlank { session.title }
-                        repository.closeEmbeddedPlayer()
-                        WebMediaActivity.launch(context, activeUrl, t, startSec = currentTimeSec)
+                        manualFullscreen = true
+                        (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                     }) {
-                        Icon(Icons.Default.Fullscreen, contentDescription = "Fullscreen / PiP", tint = DeckText)
+                        Icon(Icons.Default.Fullscreen, contentDescription = "Fullscreen", tint = DeckText)
                     }
                     IconButton(onClick = { repository.closeEmbeddedPlayer() }) {
                         Icon(Icons.Default.Close, contentDescription = "Close player", tint = DeckTextMuted)
@@ -673,8 +730,11 @@ fun EmbeddedPlayerOverlay(
             }
         }
 
-        // THE SINGLE PERSISTENT WEBVIEW HOST: morphs seamlessly between Expanded, Draggable Floating Popup, and 1dp Background Audio!
+        // THE SINGLE PERSISTENT WEBVIEW HOST: morphs seamlessly between Fullscreen Landscape, Expanded, Draggable Floating Popup, and 1dp Background Audio!
         val hostMod = when {
+            isFullPlayer -> Modifier
+                .fillMaxSize()
+                .background(Color.Black)
             isExpanded -> Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
@@ -709,6 +769,23 @@ fun EmbeddedPlayerOverlay(
                 modifier = Modifier.fillMaxSize(),
                 factory = { playerWebView }
             )
+            // Subtle exit-fullscreen button when in manual landscape fullscreen
+            if (isFullPlayer && fullscreenView == null) {
+                IconButton(
+                    onClick = {
+                        manualFullscreen = false
+                        (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                ) {
+                    Icon(Icons.Default.FullscreenExit, contentDescription = "Exit fullscreen", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
             // Floating Popup overlay controls (Expand / Audio-Only / Close)
             if (isFloating) {
                 Row(
@@ -883,11 +960,12 @@ internal const val YT_MOBILE_CLEAN_VIDEO_JS = """
         'ytm-mobile-topbar-renderer,.mobile-topbar-header,header,.watch-below-the-player,ytm-single-column-watch-next-results-renderer,' +
         'ytm-slim-video-metadata-section-renderer,ytm-engagement-panel-section-list-renderer,ytm-pivot-bar-renderer,.related-chips-slot-wrapper,' +
         'ytm-companion-slot,ytm-promoted-sparkles-web-renderer{display:none!important;}' +
-        '#player-container-id,.player-container,.player-size,#player,#movie_player,.html5-video-container{' +
+        '#player-container-id,.player-container{' +
         'position:fixed!important;top:0!important;left:0!important;right:0!important;bottom:0!important;' +
         'width:100vw!important;height:100vh!important;max-width:100vw!important;max-height:100vh!important;' +
-        'min-height:100vh!important;margin:0!important;padding:0!important;z-index:99999!important;background:#000!important;}' +
-        'video.html5-main-video{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;object-fit:contain!important;}';
+        'min-height:100vh!important;margin:0!important;padding:0!important;z-index:9999!important;background:#000!important;}' +
+        '#player-container-id .player-size,#player-container-id #movie_player{width:100%!important;height:100%!important;max-height:100vh!important;}' +
+        'video.html5-main-video{width:100%!important;height:100%!important;left:0!important;top:0!important;object-fit:contain!important;}';
       (document.head || document.documentElement).appendChild(st);
     }
     window.deckSeek = function(s){ try { var v = document.querySelector('video'); if (v) v.currentTime = s; } catch(_){} };

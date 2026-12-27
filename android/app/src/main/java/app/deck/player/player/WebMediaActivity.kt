@@ -168,6 +168,7 @@ class WebMediaActivity : ComponentActivity() {
             finish()
             return
         }
+        setSystemBarsVisible(false)
 
         val app = application as DeckApp
 
@@ -322,6 +323,16 @@ class WebMediaActivity : ComponentActivity() {
                                         override fun onPageFinished(view: WebView?, loadedUrl: String?) {
                                             super.onPageFinished(view, loadedUrl)
                                             val u = loadedUrl.orEmpty()
+                                            if (u.contains("youtube.com/watch") || u.contains("m.youtube.com/watch")) {
+                                                view?.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null)
+                                                view?.postDelayed({ view.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null) }, 500L)
+                                                view?.postDelayed({ view.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null) }, 1400L)
+                                            }
+                                        }
+
+                                        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                                            super.doUpdateVisitedHistory(view, url, isReload)
+                                            val u = url.orEmpty()
                                             if (u.contains("youtube.com/watch") || u.contains("m.youtube.com/watch")) {
                                                 view?.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null)
                                             }
@@ -913,12 +924,25 @@ class WebMediaActivity : ComponentActivity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) setSystemBarsVisible(false)
+    }
+
     private fun setSystemBarsVisible(visible: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching {
+                val attrs = window.attributes
+                attrs.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                window.attributes = attrs
+            }
+        }
         val c = WindowCompat.getInsetsController(window, window.decorView)
+        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (visible) {
-            c.show(WindowInsetsCompat.Type.systemBars())
+            c.show(WindowInsetsCompat.Type.navigationBars())
+            c.hide(WindowInsetsCompat.Type.statusBars())
         } else {
-            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             c.hide(WindowInsetsCompat.Type.systemBars())
         }
     }

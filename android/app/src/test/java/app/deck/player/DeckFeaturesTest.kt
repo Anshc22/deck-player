@@ -260,6 +260,16 @@ class DeckFeaturesTest {
             assertEquals("ansh_tv", accounts[1].displayName)
             assertTrue(accounts[1].hasOAuth && accounts[1].hasWebSession)
             assertTrue(!accounts[2].hasOAuth && accounts[2].hasWebSession)
+
+            // Verify channel URL detection for YouTube, Twitch, and Kick (vs individual videos/VODs)
+            assertTrue(repo.isChannelUrl("https://www.youtube.com/@PiersMorganUncensored"))
+            assertTrue(repo.isChannelUrl("https://www.youtube.com/@PiersMorganUncensored/videos"))
+            assertTrue(repo.isChannelUrl("https://www.youtube.com/channel/UC1234567890"))
+            assertTrue(!repo.isChannelUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
+            assertTrue(repo.isChannelUrl("https://www.twitch.tv/shroud"))
+            assertTrue(!repo.isChannelUrl("https://www.twitch.tv/videos/221100"))
+            assertTrue(repo.isChannelUrl("https://kick.com/xqc"))
+            assertTrue(!repo.isChannelUrl("https://kick.com/xqc/videos/abc-123"))
         } finally {
             tmp.deleteRecursively()
         }

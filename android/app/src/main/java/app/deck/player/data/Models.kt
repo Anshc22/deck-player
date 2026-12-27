@@ -419,6 +419,16 @@ data class EmbeddedSession(
 )
 
 @Immutable
+data class ChannelBrowserSession(
+    val url: String,
+    val name: String,
+    val platform: String,
+    val avatarUrl: String? = null,
+    val vods: List<VodItem> = emptyList(),
+    val loading: Boolean = true
+)
+
+@Immutable
 data class LinkedAccountInfo(
     val provider: String, // "youtube", "twitch", "kick", "spotify"
     val displayName: String = "",
@@ -451,6 +461,7 @@ data class DeckUiState(
     val networkHealth: NetworkHealthResult? = null,
     val testingNetwork: Boolean = false,
     val linkedAccounts: List<LinkedAccountInfo> = emptyList(),
+    val channelBrowser: ChannelBrowserSession? = null,
     val embeddedSession: EmbeddedSession? = null,
     val nowPlaying: NowPlayingState? = null,
     val downloads: Map<String, DownloadTaskState> = emptyMap(),
