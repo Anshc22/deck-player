@@ -41,7 +41,10 @@ class MainActivity : ComponentActivity() {
         val app = application as DeckApp
         setContent {
             val uiState by app.repository.uiState.collectAsStateWithLifecycle()
-            DeckTheme(themePreset = uiState.prefs.themePreset) {
+            DeckTheme(
+                themePreset = uiState.prefs.themePreset,
+                highContrast = uiState.prefs.highContrast
+            ) {
                 DeckRootScreen(
                     repository = app.repository,
                     sharedUrl = pendingSharedUrl,

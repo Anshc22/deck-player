@@ -485,4 +485,38 @@ class ComposeScreenshotTest {
         }
         saveShot("07-vod-browser.png")
     }
+
+    @Test
+    fun render08_ThemeMidnightLive() {
+        installSyncImageLoader()
+        val repo = makeRepo()
+        val st = sampleState().let { s ->
+            s.copy(prefs = s.prefs.copy(themePreset = "midnight", highContrast = false))
+        }
+        composeRule.setContent {
+            DeckTheme(themePreset = st.prefs.themePreset, highContrast = st.prefs.highContrast) {
+                DeckRootContent(state = st, repository = repo, initialTab = 0)
+            }
+        }
+        saveShot("08-theme-midnight.png")
+    }
+
+    @Test
+    fun render09_AuthPasswordEyeToggle() {
+        installSyncImageLoader()
+        val repo = makeRepo()
+        val st = sampleState().copy(
+            syncStatus = SyncStatus(
+                configured = true,
+                signedIn = false,
+                unlocked = false,
+                url = "https://deck-vault.supabase.co",
+                anonKeySet = true
+            )
+        )
+        composeRule.setContent {
+            DeckTheme { DeckRootContent(state = st, repository = repo, initialTab = 4) }
+        }
+        saveShot("09-auth-password-eye.png")
+    }
 }

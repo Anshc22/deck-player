@@ -55,6 +55,8 @@ fun PlatformIcon(
     size: Dp = 14.dp
 ) {
     val p = platform.trim().lowercase()
+    val accentColor = DeckAccent
+    val mutedColor = DeckTextMuted
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
@@ -173,7 +175,7 @@ fun PlatformIcon(
             }
             "local", "offline", "lan" -> {
                 drawRoundRect(
-                    color = DeckAccent,
+                    color = accentColor,
                     topLeft = Offset(2f * sx, 4f * sy),
                     size = Size(20f * sx, 16f * sy),
                     cornerRadius = CornerRadius(4f * sx, 4f * sy)
@@ -188,9 +190,9 @@ fun PlatformIcon(
             }
             else -> {
                 val stroke = Stroke(width = 1.8f * sx)
-                drawCircle(DeckTextMuted, radius = 8.5f * sx, center = Offset(12f * sx, 12f * sy), style = stroke)
-                drawLine(DeckTextMuted, Offset(3.5f * sx, 12f * sy), Offset(20.5f * sx, 12f * sy), 1.4f * sx)
-                drawLine(DeckTextMuted, Offset(12f * sx, 3.5f * sy), Offset(12f * sx, 20.5f * sy), 1.4f * sx)
+                drawCircle(mutedColor, radius = 8.5f * sx, center = Offset(12f * sx, 12f * sy), style = stroke)
+                drawLine(mutedColor, Offset(3.5f * sx, 12f * sy), Offset(20.5f * sx, 12f * sy), 1.4f * sx)
+                drawLine(mutedColor, Offset(12f * sx, 3.5f * sy), Offset(12f * sx, 20.5f * sy), 1.4f * sx)
             }
         }
     }

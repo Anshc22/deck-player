@@ -51,12 +51,13 @@ class SupabaseSyncClient(
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
     private val maxBucketBytes = 15 * 1024 * 1024
 
-    // Android syncs the user-facing collection buckets (never clobbering desktop-only secrets/cookies/layouts).
+    // Android syncs all user-facing collection buckets + settings + layouts (theme),
+    // preserving desktop-only keys & secrets untouched.
     private val readableBuckets = setOf(
-        "library", "queue", "favorites", "playlists", "history", "resume", "settings"
+        "library", "queue", "favorites", "playlists", "history", "resume", "settings", "layouts"
     )
     private val writableBuckets = setOf(
-        "library", "queue", "favorites", "playlists", "history", "resume"
+        "library", "queue", "favorites", "playlists", "history", "resume", "settings", "layouts"
     )
 
     @Volatile
@@ -97,6 +98,15 @@ class SupabaseSyncClient(
             state = state.copy(dirtyBuckets = state.dirtyBuckets + bucket)
             storage.saveSyncState(state)
         }
+    }
+
+    fun writeSettingKeys(updates: Map<String, String>) = synchronized(localWriteLock) {
+        if (updates.isEmpty()) return@synchronized
+        val cur = storage.loadBucketMap("settings").toMutableMap()
+        cur.putAll(updates)
+        storage.saveBucketMap("settings", cur)
+        state = state.copy(dirtyBuckets = state.dirtyBuckets + "settings")
+        storage.saveSyncState(state)
     }
 
     fun configure(rawUrl: String, rawAnonKey: String): OpResult {
@@ -533,6 +543,18 @@ class SupabaseSyncClient(
     private fun buildCleanLocalBucketObject(bucket: String): JsonObject {
         val local = storage.loadBucketMap(bucket)
         val out = LinkedHashMap<String, JsonElement>()
+        if (bucket == "settings") {
+            for ((k, v) in local) {
+                out[k] = when {
+                    v == "true" -> JsonPrimitive(true)
+                    v == "false" -> JsonPrimitive(false)
+                    v.toLongOrNull() != null -> JsonPrimitive(v.toLong())
+                    v.toDoubleOrNull() != null -> JsonPrimitive(v.toDouble())
+                    else -> JsonPrimitive(v)
+                }
+            }
+            return JsonObject(out)
+        }
         for ((k, v) in local) {
             out[k] = JsonPrimitive(SyncMerge.stripLocalItems(k, v))
         }
@@ -546,12 +568,17 @@ class SupabaseSyncClient(
         mergeWithLocal: Boolean
     ): JsonObject {
         if (bucket == "settings") {
-            val map = LinkedHashMap<String, String>()
+            val map = if (mergeWithLocal) storage.loadBucketMap(bucket).toMutableMap() else LinkedHashMap()
+            val mergedObj = LinkedHashMap<String, JsonElement>()
+            if (mergeWithLocal) {
+                for ((k, v) in buildCleanLocalBucketObject("settings")) mergedObj[k] = v
+            }
             for ((k, v) in remoteObj) {
                 map[k] = if (v is JsonPrimitive && v.isString) v.content else v.toString()
+                mergedObj[k] = v
             }
             storage.saveBucketMap(bucket, map)
-            return remoteObj
+            return JsonObject(mergedObj)
         }
 
         val localMap = storage.loadBucketMap(bucket).toMutableMap()

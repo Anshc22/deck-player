@@ -2,8 +2,10 @@ package app.deck.player.ui
 
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,12 +20,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -48,10 +53,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,6 +74,8 @@ import app.deck.player.ui.theme.DeckSurface
 import app.deck.player.ui.theme.DeckSurfaceHigh
 import app.deck.player.ui.theme.DeckText
 import app.deck.player.ui.theme.DeckTextMuted
+import app.deck.player.ui.theme.DeckThemeCatalog
+import app.deck.player.ui.theme.resolveDeckPalette
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -257,12 +266,10 @@ fun AccountSyncScreen(
                                 colors = fieldColors(),
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            OutlinedTextField(
+                            SecretTextField(
                                 value = anonKey,
                                 onValueChange = { anonKey = it },
-                                label = { Text(if (st.anonKeySet) "Anon Key (saved — enter to replace)" else "Supabase Anon Key") },
-                                singleLine = true,
-                                colors = fieldColors(),
+                                label = if (st.anonKeySet) "Anon Key (saved — enter to replace)" else "Supabase Anon Key",
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -335,13 +342,10 @@ fun AccountSyncScreen(
                                     ) { Text("Verify") }
                                 }
                             } else {
-                                OutlinedTextField(
+                                SecretTextField(
                                     value = password,
                                     onValueChange = { password = it },
-                                    label = { Text("Password") },
-                                    visualTransformation = PasswordVisualTransformation(),
-                                    singleLine = true,
-                                    colors = fieldColors(),
+                                    label = "Password",
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -376,13 +380,10 @@ fun AccountSyncScreen(
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("3. Unlock Encrypted Vault", fontWeight = FontWeight.SemiBold, color = DeckText)
                             Text("Signed in as ${st.email}. Enter the same sync passphrase you use on Desktop Deck.", fontSize = 12.sp, color = DeckTextMuted)
-                            OutlinedTextField(
+                            SecretTextField(
                                 value = passphrase,
                                 onValueChange = { passphrase = it },
-                                label = { Text("Sync Passphrase") },
-                                visualTransformation = PasswordVisualTransformation(),
-                                singleLine = true,
-                                colors = fieldColors(),
+                                label = "Sync Passphrase",
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -459,7 +460,51 @@ fun AccountSyncScreen(
             }
         }
 
-        // Playback & App Settings card
+        // Appearance & Theme Studio (synced with Desktop `deck_theme` + `highContrast`)
+        item(key = "theme_settings") {
+            val activeThemeId = resolveDeckPalette(prefs.themePreset).id
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = DeckSurface,
+                modifier = Modifier.fillMaxWidth().border(1.dp, DeckBorder, RoundedCornerShape(16.dp))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Appearance & Theme", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = DeckText, modifier = Modifier.weight(1f))
+                        Surface(shape = RoundedCornerShape(6.dp), color = DeckAccent.copy(alpha = 0.16f)) {
+                            Text("Synced", fontSize = 10.sp, color = DeckAccent, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                        }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        DeckThemeCatalog.forEach { pal ->
+                            FilterChip(
+                                selected = activeThemeId == pal.id,
+                                onClick = { repository.updatePreferences { it.copy(themePreset = pal.id) } },
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(pal.accent)
+                                            .border(1.5.dp, pal.bg, CircleShape)
+                                    )
+                                },
+                                label = { Text(pal.label, fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = DeckAccent.copy(alpha = 0.22f),
+                                    selectedLabelColor = DeckAccent
+                                )
+                            )
+                        }
+                    }
+                    SettingToggleRow("High Contrast Borders & Text", prefs.highContrast) { v ->
+                        repository.updatePreferences { it.copy(highContrast = v) }
+                    }
+                }
+            }
+        }
+
+        // Playback, Seek & Desktop-Synced Settings card
         item(key = "app_settings") {
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -467,13 +512,30 @@ fun AccountSyncScreen(
                 modifier = Modifier.fillMaxWidth().border(1.dp, DeckBorder, RoundedCornerShape(16.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Playback & App Settings", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = DeckText)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Playback & Desktop Settings", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = DeckText, modifier = Modifier.weight(1f))
+                        Surface(shape = RoundedCornerShape(6.dp), color = DeckAccent.copy(alpha = 0.16f)) {
+                            Text("2-Way Sync", fontSize = 10.sp, color = DeckAccent, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                        }
+                    }
 
+                    SettingToggleRow("Auto-Resume Videos & Episodes", prefs.autoResume) { v ->
+                        repository.updatePreferences { it.copy(autoResume = v) }
+                    }
                     SettingToggleRow("Auto-Next Episode (10s countdown)", prefs.autoNextEpisode) { v ->
                         repository.updatePreferences { it.copy(autoNextEpisode = v) }
                     }
                     SettingToggleRow("Auto-Skip TV Intro (per-show memory)", prefs.autoSkipIntro) { v ->
                         repository.updatePreferences { it.copy(autoSkipIntro = v) }
+                    }
+                    SettingToggleRow("Live Channel Notifications", prefs.notifyLive) { v ->
+                        repository.updatePreferences { it.copy(notifyLive = v) }
+                    }
+                    SettingToggleRow("Auto-Start Favorite If Live", prefs.autoStartIfLive) { v ->
+                        repository.updatePreferences { it.copy(autoStartIfLive = v) }
+                    }
+                    SettingToggleRow("Read-Only Live Chat", prefs.chatReadOnly) { v ->
+                        repository.updatePreferences { it.copy(chatReadOnly = v) }
                     }
                     SettingToggleRow("Wi-Fi Only Downloads", prefs.wifiOnlyDownloads) { v ->
                         repository.updatePreferences { it.copy(wifiOnlyDownloads = v) }
@@ -482,13 +544,49 @@ fun AccountSyncScreen(
                         repository.updatePreferences { it.copy(backgroundAudio = v) }
                     }
 
-                    Text("Theme Preset", fontSize = 12.sp, color = DeckTextMuted)
+                    Text("YouTube Default Speed", fontSize = 12.sp, color = DeckTextMuted)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("studio" to "Deck Studio", "amoled" to "AMOLED Black", "midnight" to "Midnight", "crimson" to "Crimson").forEach { (id, lbl) ->
+                        listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f).forEach { sp ->
                             FilterChip(
-                                selected = prefs.themePreset == id,
-                                onClick = { repository.updatePreferences { it.copy(themePreset = id) } },
-                                label = { Text(lbl, fontSize = 11.sp) },
+                                selected = kotlin.math.abs(prefs.speedYoutube - sp) < 0.05f,
+                                onClick = { repository.updatePreferences { it.copy(speedYoutube = sp) } },
+                                label = { Text("${sp}x", fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckAccent.copy(alpha = 0.2f), selectedLabelColor = DeckAccent)
+                            )
+                        }
+                    }
+
+                    Text("Local / TV Default Speed", fontSize = 12.sp, color = DeckTextMuted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { sp ->
+                            FilterChip(
+                                selected = kotlin.math.abs(prefs.speedLocal - sp) < 0.05f,
+                                onClick = { repository.updatePreferences { it.copy(speedLocal = sp, defaultSpeed = sp) } },
+                                label = { Text("${sp}x", fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckAccent.copy(alpha = 0.2f), selectedLabelColor = DeckAccent)
+                            )
+                        }
+                    }
+
+                    Text("Double-Tap Seek Step", fontSize = 12.sp, color = DeckTextMuted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(5, 10, 15, 30).forEach { sec ->
+                            FilterChip(
+                                selected = prefs.seekBackSeconds == sec,
+                                onClick = { repository.updatePreferences { it.copy(seekBackSeconds = sec, seekFwdSeconds = sec) } },
+                                label = { Text("±${sec}s", fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckAccent.copy(alpha = 0.2f), selectedLabelColor = DeckAccent)
+                            )
+                        }
+                    }
+
+                    Text("Mark Watched Threshold", fontSize = 12.sp, color = DeckTextMuted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(75, 80, 85, 90, 95).forEach { pct ->
+                            FilterChip(
+                                selected = prefs.watchedThresholdPct == pct,
+                                onClick = { repository.updatePreferences { it.copy(watchedThresholdPct = pct) } },
+                                label = { Text("$pct%", fontSize = 11.sp) },
                                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckAccent.copy(alpha = 0.2f), selectedLabelColor = DeckAccent)
                             )
                         }
@@ -506,13 +604,17 @@ fun AccountSyncScreen(
                         }
                     }
 
-                    Text("Default Speed", fontSize = 12.sp, color = DeckTextMuted)
+                    Text("Default Stream Quality (YouTube / Twitch / Kick)", fontSize = 12.sp, color = DeckTextMuted)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { sp ->
+                        listOf("auto" to "Auto", "1080p" to "1080p", "720p" to "720p", "480p" to "480p").forEach { (q, lbl) ->
                             FilterChip(
-                                selected = kotlin.math.abs(prefs.defaultSpeed - sp) < 0.05f,
-                                onClick = { repository.updatePreferences { it.copy(defaultSpeed = sp) } },
-                                label = { Text("${sp}x", fontSize = 11.sp) },
+                                selected = prefs.defaultQualityYoutube.equals(q, true),
+                                onClick = {
+                                    repository.updatePreferences {
+                                        it.copy(defaultQualityYoutube = q, defaultQualityTwitch = q, defaultQualityKick = q)
+                                    }
+                                },
+                                label = { Text(lbl, fontSize = 11.sp) },
                                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckAccent.copy(alpha = 0.2f), selectedLabelColor = DeckAccent)
                             )
                         }
@@ -602,6 +704,34 @@ fun AccountSyncScreen(
 
         item(key = "sync_bottom") { Spacer(Modifier.height(12.dp)) }
     }
+}
+
+@Composable
+private fun SecretTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    var visible by rememberSaveable { mutableStateOf(false) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        trailingIcon = {
+            IconButton(onClick = { visible = !visible }) {
+                Icon(
+                    imageVector = if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = if (visible) "Hide" else "Show",
+                    tint = DeckTextMuted
+                )
+            }
+        },
+        singleLine = true,
+        colors = fieldColors(),
+        modifier = modifier
+    )
 }
 
 @Composable

@@ -44,14 +44,28 @@ data class SyncStatus(
 @Serializable
 data class AppPreferences(
     val defaultSpeed: Float = 1.0f,
+    val speedYoutube: Float = 1.0f,
+    val speedLocal: Float = 1.0f,
     val defaultAspectMode: String = "fit", // "fit" | "fill" | "stretch"
+    val autoResume: Boolean = true,
     val autoNextEpisode: Boolean = true,
+    val seekBackSeconds: Int = 10,
+    val seekFwdSeconds: Int = 10,
+    val watchedThresholdPct: Int = 90,
+    val defaultQualityYoutube: String = "auto",
+    val defaultQualityTwitch: String = "auto",
+    val defaultQualityKick: String = "auto",
+    val notifyLive: Boolean = true,
+    val autoStartIfLive: Boolean = false,
+    val chatReadOnly: Boolean = false,
+    val livePollSec: Int = 90,
     val wifiOnlyDownloads: Boolean = false,
     val subtitleFontScale: Float = 1.0f, // 0.8f .. 1.5f
     val autoSyncSec: Int = 90, // 30 | 60 | 90 | 300 | 0 (manual)
     val backgroundAudio: Boolean = false,
     val subDelaysMs: Map<String, Long> = emptyMap(),
-    val themePreset: String = "studio", // "studio" | "amoled" | "midnight" | "crimson"
+    val themePreset: String = "default", // Desktop DECK_THEME_CATALOG id ("default", "obsidian", "midnight", ...)
+    val highContrast: Boolean = false,
     val autoSkipIntro: Boolean = false,
     val dialogueBoostDb: Int = 0, // 0 | 600 | 1200 millibels (0 / +6dB / +12dB)
     val showIntroSec: Map<String, Int> = emptyMap() // lowercase show name -> intro duration seconds

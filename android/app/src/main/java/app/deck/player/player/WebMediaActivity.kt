@@ -161,7 +161,10 @@ class WebMediaActivity : ComponentActivity() {
 
         setContent {
             val uiState by app.repository.uiState.collectAsStateWithLifecycle()
-            DeckTheme(themePreset = uiState.prefs.themePreset) {
+            DeckTheme(
+                themePreset = uiState.prefs.themePreset,
+                highContrast = uiState.prefs.highContrast
+            ) {
                 val plat = remember(activeUrl) { DeckRepository.detectPlatform(activeUrl) }
                 val ytId = remember(activeUrl) { PlatformMetaClient.extractYouTubeVideoId(activeUrl) }
                 val twLogin = remember(activeUrl) { PlatformMetaClient.extractTwitchLogin(activeUrl) }
@@ -169,7 +172,7 @@ class WebMediaActivity : ComponentActivity() {
                 val kickSlug = remember(activeUrl) { PlatformMetaClient.extractKickSlug(activeUrl) }
 
                 var details by remember(activeUrl) { mutableStateOf(VideoDetails()) }
-                var playbackRate by remember { mutableFloatStateOf(uiState.prefs.defaultSpeed.coerceIn(0.5f, 2.0f)) }
+                var playbackRate by remember { mutableFloatStateOf(uiState.prefs.speedYoutube.coerceIn(0.5f, 2.0f)) }
                 var transcriptQuery by remember(activeUrl) { mutableStateOf("") }
                 var showMomentDialog by remember { mutableStateOf(false) }
 

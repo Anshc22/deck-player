@@ -48,6 +48,62 @@ class DeckFeaturesTest {
     }
 
     @Test
+    fun desktopSettingsTwoWaySyncWorks() = runBlocking {
+        val tmp = Files.createTempDirectory("deck-settings-sync-").toFile()
+        try {
+            val mem = MemStorage()
+            // Simulate Desktop pulling settings, layouts (deck_theme), and resume (deck_watched_pct)
+            mem.saveBucketMap(
+                "settings",
+                mapOf(
+                    "autoResume" to "false",
+                    "highContrast" to "true",
+                    "speedYoutube" to "1.5",
+                    "speedLocal" to "1.25",
+                    "seekBackSeconds" to "15",
+                    "seekFwdSeconds" to "15",
+                    "defaultQualityYoutube" to "1080p",
+                    "chatReadOnly" to "true"
+                )
+            )
+            mem.saveBucketMap("layouts", mapOf("deck_theme" to "tokyo"))
+            mem.saveBucketMap("resume", mapOf("deck_watched_pct" to "85"))
+
+            val sync = SupabaseSyncClient(mem)
+            val repo = DeckRepository(
+                syncClient = sync,
+                lanClient = LanPeerClient(),
+                downloadManager = LanDownloadManager(File(tmp, "dl")),
+                tvMazeClient = TvMazeClient(File(tmp, "maze.json")),
+                prefsStore = PreferencesStore(File(tmp, "prefs.json")),
+                platformMetaClient = PlatformMetaClient(),
+                cacheRootDir = tmp,
+                startBackgroundLoops = false
+            )
+            repo.applySyncedSettingsFromBuckets()
+            val p = repo.uiState.value.prefs
+            assertEquals("tokyo", p.themePreset)
+            assertEquals(false, p.autoResume)
+            assertEquals(true, p.highContrast)
+            assertEquals(1.5f, p.speedYoutube, 0.01f)
+            assertEquals(1.25f, p.speedLocal, 0.01f)
+            assertEquals(15, p.seekBackSeconds)
+            assertEquals(85, p.watchedThresholdPct)
+            assertEquals("1080p", p.defaultQualityYoutube)
+            assertEquals(true, p.chatReadOnly)
+
+            // Now change settings on phone and confirm they write back to Desktop buckets
+            repo.updatePreferences { it.copy(themePreset = "dracula", speedYoutube = 1.75f, watchedThresholdPct = 80) }
+            withContext(Dispatchers.IO) { Thread.sleep(200L) }
+            assertEquals("dracula", mem.loadBucketMap("layouts")["deck_theme"])
+            assertEquals("1.75", mem.loadBucketMap("settings")["speedYoutube"])
+            assertEquals("80", mem.loadBucketMap("resume")["deck_watched_pct"])
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    @Test
     fun preferencesAndSubDelayPersistAtomically() {
         val tmp = Files.createTempDirectory("deck-prefs-").toFile()
         try {

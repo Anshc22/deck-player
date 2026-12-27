@@ -225,8 +225,8 @@ class VideoPlayerActivity : ComponentActivity() {
             .build()
 
         exo.setMediaItem(mediaItem)
-        exo.playbackParameters = PlaybackParameters(prefs.defaultSpeed)
-        if (startPosSec > 5L) {
+        exo.playbackParameters = PlaybackParameters(prefs.speedLocal.coerceIn(0.5f, 2.5f))
+        if (prefs.autoResume && startPosSec > 5L) {
             exo.seekTo(startPosSec * 1000L)
         }
         exo.prepare()
@@ -239,17 +239,22 @@ class VideoPlayerActivity : ComponentActivity() {
         val introSec = app.repository.getShowIntroSec(showName)
 
         setContent {
-            DeckTheme(themePreset = prefs.themePreset) {
+            DeckTheme(
+                themePreset = prefs.themePreset,
+                highContrast = prefs.highContrast
+            ) {
                 PlayerScreen(
                     exoPlayer = exo,
                     title = mediaTitle,
                     subtitle = subtitleLabel,
                     inPip = inPipMode,
-                    initialSpeed = prefs.defaultSpeed,
+                    initialSpeed = prefs.speedLocal,
                     initialAspectMode = prefs.defaultAspectMode,
                     initialSubFontScale = prefs.subtitleFontScale,
                     initialSubDelayMs = initialDelayMs,
                     initialDialogueBoostDb = prefs.dialogueBoostDb,
+                    seekBackSeconds = prefs.seekBackSeconds.coerceIn(3, 60),
+                    seekFwdSeconds = prefs.seekFwdSeconds.coerceIn(3, 60),
                     isTvEpisode = isTvEpisode,
                     showName = showName,
                     introSec = introSec,
@@ -520,6 +525,8 @@ private fun PlayerScreen(
     initialSubFontScale: Float,
     initialSubDelayMs: Long,
     initialDialogueBoostDb: Int,
+    seekBackSeconds: Int,
+    seekFwdSeconds: Int,
     isTvEpisode: Boolean,
     showName: String,
     introSec: Int,
@@ -657,11 +664,11 @@ private fun PlayerScreen(
                     onDoubleTap = { offset ->
                         if (screenLocked) return@detectTapGestures
                         if (offset.x < size.width / 2f) {
-                            exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
-                            showOsd("↺ -10s")
+                            exoPlayer.seekTo((exoPlayer.currentPosition - seekBackSeconds * 1000L).coerceAtLeast(0L))
+                            showOsd("↺ -${seekBackSeconds}s")
                         } else {
-                            exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L)
-                            showOsd("↻ +10s")
+                            exoPlayer.seekTo(exoPlayer.currentPosition + seekFwdSeconds * 1000L)
+                            showOsd("↻ +${seekFwdSeconds}s")
                         }
                     }
                 )

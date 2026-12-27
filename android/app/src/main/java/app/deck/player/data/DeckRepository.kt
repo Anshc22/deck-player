@@ -69,6 +69,7 @@ class DeckRepository(
                 }
             }
             scope.launch {
+                applySyncedSettingsFromBuckets()
                 rebuildUiState()
                 lanClient.startUdpListener(scope) {
                     scope.launch { probeLanPeers() }
@@ -116,9 +117,94 @@ class DeckRepository(
     }
 
     fun updatePreferences(transform: (AppPreferences) -> AppPreferences) {
-        val next = transform(_uiState.value.prefs)
+        val prev = _uiState.value.prefs
+        val next = transform(prev)
         _uiState.update { it.copy(prefs = next) }
-        scope.launch(Dispatchers.IO) { prefsStore.save(next) }
+        scope.launch(Dispatchers.IO) {
+            prefsStore.save(next)
+            pushChangedSyncedSettings(prev, next)
+        }
+    }
+
+    private fun pushChangedSyncedSettings(prev: AppPreferences, next: AppPreferences) {
+        val settingDiffs = LinkedHashMap<String, String>()
+        if (next.autoResume != prev.autoResume) settingDiffs["autoResume"] = next.autoResume.toString()
+        if (next.highContrast != prev.highContrast) settingDiffs["highContrast"] = next.highContrast.toString()
+        if (next.speedYoutube != prev.speedYoutube) settingDiffs["speedYoutube"] = next.speedYoutube.toString()
+        if (next.speedLocal != prev.speedLocal) settingDiffs["speedLocal"] = next.speedLocal.toString()
+        if (next.seekBackSeconds != prev.seekBackSeconds) {
+            settingDiffs["seekBackSeconds"] = next.seekBackSeconds.toString()
+            settingDiffs["seekSeconds"] = next.seekBackSeconds.toString()
+        }
+        if (next.seekFwdSeconds != prev.seekFwdSeconds) settingDiffs["seekFwdSeconds"] = next.seekFwdSeconds.toString()
+        if (next.defaultQualityYoutube != prev.defaultQualityYoutube) settingDiffs["defaultQualityYoutube"] = next.defaultQualityYoutube
+        if (next.defaultQualityTwitch != prev.defaultQualityTwitch) settingDiffs["defaultQualityTwitch"] = next.defaultQualityTwitch
+        if (next.defaultQualityKick != prev.defaultQualityKick) settingDiffs["defaultQualityKick"] = next.defaultQualityKick
+        if (next.notifyLive != prev.notifyLive) settingDiffs["notifyLive"] = next.notifyLive.toString()
+        if (next.autoStartIfLive != prev.autoStartIfLive) settingDiffs["autoStartIfLive"] = next.autoStartIfLive.toString()
+        if (next.chatReadOnly != prev.chatReadOnly) settingDiffs["chatReadOnly"] = next.chatReadOnly.toString()
+
+        var anySynced = false
+        if (settingDiffs.isNotEmpty()) {
+            syncClient.writeSettingKeys(settingDiffs)
+            anySynced = true
+        }
+        if (next.themePreset != prev.themePreset) {
+            syncClient.writeLocalKey("deck_theme", next.themePreset)
+            anySynced = true
+        }
+        if (next.watchedThresholdPct != prev.watchedThresholdPct) {
+            syncClient.writeLocalKey("deck_watched_pct", next.watchedThresholdPct.toString())
+            anySynced = true
+        }
+        if (anySynced) scheduleDebouncedSync()
+    }
+
+    fun applySyncedSettingsFromBuckets() {
+        val settingsMap = syncClient.getLocalBucket("settings")
+        val layoutsMap = syncClient.getLocalBucket("layouts")
+        val resumeMap = syncClient.getLocalBucket("resume")
+        if (settingsMap.isEmpty() && layoutsMap.isEmpty() && resumeMap.isEmpty()) return
+
+        val cur = _uiState.value.prefs
+        fun boolOf(k: String, fallback: Boolean): Boolean = when (settingsMap[k]?.trim()?.lowercase()) {
+            "true", "1" -> true
+            "false", "0" -> false
+            else -> fallback
+        }
+        fun floatOf(k: String, fallback: Float): Float =
+            settingsMap[k]?.trim()?.toFloatOrNull()?.takeIf { it in 0.25f..4.0f } ?: fallback
+        fun intOf(k: String, fallback: Int, range: IntRange): Int =
+            settingsMap[k]?.trim()?.toDoubleOrNull()?.toInt()?.takeIf { it in range } ?: fallback
+        fun strOf(k: String, fallback: String): String =
+            settingsMap[k]?.trim()?.takeIf { it.isNotBlank() } ?: fallback
+
+        val remoteTheme = layoutsMap["deck_theme"]?.trim()?.takeIf { it.isNotBlank() } ?: cur.themePreset
+        val remoteWatchedPct = resumeMap["deck_watched_pct"]?.trim()?.toIntOrNull()?.takeIf { it in 50..99 }
+            ?: cur.watchedThresholdPct
+        val seekFallback = intOf("seekSeconds", cur.seekBackSeconds, 3..60)
+        val spdLocal = floatOf("speedLocal", cur.speedLocal)
+        val next = cur.copy(
+            themePreset = remoteTheme,
+            highContrast = boolOf("highContrast", cur.highContrast),
+            autoResume = boolOf("autoResume", cur.autoResume),
+            speedYoutube = floatOf("speedYoutube", cur.speedYoutube),
+            speedLocal = spdLocal,
+            defaultSpeed = spdLocal,
+            seekBackSeconds = intOf("seekBackSeconds", seekFallback, 3..60),
+            seekFwdSeconds = intOf("seekFwdSeconds", seekFallback, 3..60),
+            watchedThresholdPct = remoteWatchedPct,
+            defaultQualityYoutube = strOf("defaultQualityYoutube", cur.defaultQualityYoutube),
+            defaultQualityTwitch = strOf("defaultQualityTwitch", cur.defaultQualityTwitch),
+            defaultQualityKick = strOf("defaultQualityKick", cur.defaultQualityKick),
+            notifyLive = boolOf("notifyLive", cur.notifyLive),
+            autoStartIfLive = boolOf("autoStartIfLive", cur.autoStartIfLive),
+            chatReadOnly = boolOf("chatReadOnly", cur.chatReadOnly)
+        )
+        if (next != cur) {
+            _uiState.update { it.copy(prefs = next) }
+            prefsStore.save(next)
+        }
     }
 
     fun getFileSubDelayMs(originUrl: String): Long {
@@ -237,6 +323,9 @@ class DeckRepository(
             )
         }
         if (r.ok) {
+            if ("settings" in r.pulledBuckets || "layouts" in r.pulledBuckets || "resume" in r.pulledBuckets) {
+                applySyncedSettingsFromBuckets()
+            }
             rebuildUiState()
             if ("history" in r.pulledBuckets || _uiState.value.peers.isEmpty()) {
                 probeLanPeers()
@@ -520,7 +609,8 @@ class DeckRepository(
         scope.launch(Dispatchers.Default) {
             val key = resumeKeyFor(originUrl)
             val now = System.currentTimeMillis()
-            val finished = durSec > 30L && posSec >= (durSec * 0.92).toLong()
+            val threshold = (_uiState.value.prefs.watchedThresholdPct.coerceIn(50, 99)) / 100.0
+            val finished = durSec > 30L && posSec >= (durSec * threshold).toLong()
 
             val resMap = readJsonObject("deck_resume_v1").toMutableMap()
             if (finished) {
