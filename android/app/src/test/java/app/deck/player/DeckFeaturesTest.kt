@@ -3,6 +3,7 @@ package app.deck.player
 import app.deck.player.data.DeckRepository
 import app.deck.player.data.LanDownloadManager
 import app.deck.player.data.LanPeerClient
+import app.deck.player.data.LiveChatClient
 import app.deck.player.data.PersistedSyncState
 import app.deck.player.data.PlatformMetaClient
 import app.deck.player.data.PreferencesStore
@@ -270,6 +271,34 @@ class DeckFeaturesTest {
             assertTrue(!repo.isChannelUrl("https://www.twitch.tv/videos/221100"))
             assertTrue(repo.isChannelUrl("https://kick.com/xqc"))
             assertTrue(!repo.isChannelUrl("https://kick.com/xqc/videos/abc-123"))
+
+            // Verify native Live Chat protocol parsers (Twitch IRC, Kick Pusher, YouTube InnerTube)
+            val twMsg = LiveChatClient.parseTwitchIrcLine(
+                "@badges=moderator/1;color=#1E90FF;display-name=ShroudMod;id=msg-1 :shroudmod!shroudmod@shroudmod.tmi.twitch.tv PRIVMSG #shroud :Let's go!",
+                1L
+            )!!
+            assertEquals("ShroudMod", twMsg.author)
+            assertEquals("MOD", twMsg.badge)
+            assertEquals("#1E90FF", twMsg.colorHex)
+            assertEquals("Let's go!", twMsg.text)
+
+            val kkMsg = LiveChatClient.parseKickPusherMessage(
+                """{"event":"App\\Events\\ChatMessageEvent","data":"{\"id\":\"k1\",\"content\":\"W stream\",\"sender\":{\"username\":\"xqcFan\",\"identity\":{\"color\":\"#53FC18\",\"badges\":[{\"type\":\"subscriber\"}]}}}"}""",
+                2L
+            )!!
+            assertEquals("xqcFan", kkMsg.author)
+            assertEquals("W stream", kkMsg.text)
+            assertEquals("#53FC18", kkMsg.colorHex)
+
+            val ytRes = LiveChatClient.parseYouTubeLiveChatResponse(
+                """{"continuationContents":{"liveChatContinuation":{"continuations":[{"timedContinuationData":{"continuation":"next-tok","timeoutMs":2200}}],"actions":[{"addChatItemAction":{"item":{"liveChatTextMessageRenderer":{"id":"y1","authorName":{"simpleText":"LofiListener"},"message":{"runs":[{"text":"Chill beats"}]}}}}}]}}}""",
+                LinkedHashSet(),
+                java.util.concurrent.atomic.AtomicLong(0L)
+            )
+            assertEquals("next-tok", ytRes.nextContinuation)
+            assertEquals(1, ytRes.messages.size)
+            assertEquals("LofiListener", ytRes.messages[0].author)
+            assertEquals("Chill beats", ytRes.messages[0].text)
         } finally {
             tmp.deleteRecursively()
         }

@@ -264,7 +264,7 @@ fun EmbeddedPlayerOverlay(
 
         if (ytId != null) {
             details = repository.fetchYouTubeVideoDetails(ytId)
-        } else if (plat == "kick") {
+        } else if (plat == "kick" && (activeUrl.contains("/videos/") || activeUrl.contains("/video/"))) {
             val hls = repository.resolveKickPlaybackUrl(activeUrl)
             if (!hls.isNullOrBlank()) {
                 repository.closeEmbeddedPlayer()
@@ -297,11 +297,13 @@ fun EmbeddedPlayerOverlay(
         }
     }
 
-    val hasChat = (plat == "twitch" && twLogin != null && twVod == null) ||
-        (plat == "kick" && kickSlug != null) ||
-        (plat == "youtube" && details.isLive && ytId != null)
+    val isYtLive = plat == "youtube" && ytId != null &&
+        (details.isLive || state.liveStatus[activeUrl.lowercase()]?.isLive == true || activeUrl.contains("/live/"))
+    val isKickLive = plat == "kick" && kickSlug != null && !activeUrl.contains("/videos/") && !activeUrl.contains("/video/")
+    val isTwitchLive = plat == "twitch" && twLogin != null && twVod == null
+    val hasChat = isTwitchLive || isKickLive || isYtLive
     var bottomTab by remember(activeUrl) {
-        mutableIntStateOf(if (plat == "twitch" && twVod == null) 1 else 0)
+        mutableIntStateOf(if (isTwitchLive || isKickLive) 1 else 0)
     }
     val itemMoments = remember(state.moments, activeUrl) {
         state.moments.filter { it.url.equals(activeUrl, ignoreCase = true) }
@@ -339,7 +341,12 @@ fun EmbeddedPlayerOverlay(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val portraitVideoH = (maxHeight * 0.60f).coerceAtLeast(240.dp)
+        // 60% screen height for videos; crisp 16:9 when Live Chat tab is open so chat gets ~65% height without dead letterbox bars
+        val portraitVideoH = if (bottomTab == 1 && hasChat) {
+            (maxWidth * 9f / 16f).coerceIn(200.dp, maxHeight * 0.42f)
+        } else {
+            (maxHeight * 0.60f).coerceAtLeast(240.dp)
+        }
         // Expanded chrome background & bottom panel (hidden in landscape / manual fullscreen so video fills 100% of screen)
         if (isExpanded && !isFullPlayer) {
             Column(
@@ -610,45 +617,17 @@ fun EmbeddedPlayerOverlay(
                             }
                         }
                         1 -> {
-                            val chatSpec: Pair<String, String>? = when {
-                                plat == "twitch" && twLogin != null -> Pair(
-                                    "https://localhost",
-                                    """<!DOCTYPE html><html><body style="margin:0;padding:0;background:#12151A;overflow:hidden;"><iframe src="https://www.twitch.tv/embed/$twLogin/chat?parent=localhost&darkpopout" style="border:0;width:100vw;height:100vh;" allow="clipboard-write"></iframe></body></html>"""
-                                )
-                                plat == "kick" && kickSlug != null -> Pair(
-                                    "https://kick.com",
-                                    """<!DOCTYPE html><html><body style="margin:0;padding:0;background:#12151A;overflow:hidden;"><iframe src="https://kick.com/popout/$kickSlug/chat" style="border:0;width:100vw;height:100vh;"></iframe></body></html>"""
-                                )
-                                plat == "youtube" && ytId != null -> Pair(
-                                    "https://www.youtube.com",
-                                    """<!DOCTYPE html><html><body style="margin:0;padding:0;background:#12151A;overflow:hidden;"><iframe src="https://www.youtube.com/live_chat?v=$ytId&embed_domain=www.youtube.com" style="border:0;width:100vw;height:100vh;"></iframe></body></html>"""
-                                )
+                            val chatTarget = when {
+                                isTwitchLive -> twLogin
+                                isKickLive -> kickSlug
+                                isYtLive -> ytId
                                 else -> null
                             }
-                            if (chatSpec != null) {
-                                AndroidView(
-                                    modifier = Modifier.fillMaxSize().background(DeckBg),
-                                    factory = { ctx ->
-                                        WebView(ctx).apply {
-                                            setBackgroundColor(android.graphics.Color.parseColor("#12151A"))
-                                            settings.javaScriptEnabled = true
-                                            settings.domStorageEnabled = true
-                                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                                            settings.userAgentString = EMBED_UA
-                                            CookieManager.getInstance().setAcceptCookie(true)
-                                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                                            webViewClient = WebViewClient()
-                                            webChromeClient = WebChromeClient()
-                                            tag = chatSpec.second
-                                            loadDataWithBaseURL(chatSpec.first, chatSpec.second, "text/html", "UTF-8", null)
-                                        }
-                                    },
-                                    update = { wv ->
-                                        if (wv.tag != chatSpec.second) {
-                                            wv.tag = chatSpec.second
-                                            wv.loadDataWithBaseURL(chatSpec.first, chatSpec.second, "text/html", "UTF-8", null)
-                                        }
-                                    }
+                            if (!chatTarget.isNullOrBlank()) {
+                                NativeLiveChatPanel(
+                                    platform = plat,
+                                    targetId = chatTarget,
+                                    modifier = Modifier.fillMaxSize()
                                 )
                             }
                         }

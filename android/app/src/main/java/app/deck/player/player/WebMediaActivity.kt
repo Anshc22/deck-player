@@ -94,6 +94,7 @@ import app.deck.player.data.PlatformMetaClient
 import app.deck.player.data.VideoDetails
 import app.deck.player.ui.ChannelPlatformAvatar
 import app.deck.player.ui.CompactMediaRow
+import app.deck.player.ui.NativeLiveChatPanel
 import app.deck.player.ui.PlatformIcon
 import app.deck.player.ui.YT_MOBILE_CLEAN_VIDEO_JS
 import app.deck.player.ui.theme.DeckAccent
@@ -625,46 +626,17 @@ class WebMediaActivity : ComponentActivity() {
                                         }
                                     }
                                     1 -> {
-                                        val chatHtmlAndBase: Pair<String, String>? = when {
-                                            plat == "twitch" && twLogin != null -> Pair(
-                                                "https://localhost",
-                                                """<!DOCTYPE html><html><body style="margin:0;padding:0;background:#12151A;overflow:hidden;"><iframe src="https://www.twitch.tv/embed/$twLogin/chat?parent=localhost&darkpopout" style="border:0;width:100vw;height:100vh;" allow="clipboard-write"></iframe></body></html>"""
-                                            )
-                                            plat == "kick" && kickSlug != null -> Pair(
-                                                "https://kick.com",
-                                                """<!DOCTYPE html><html><body style="margin:0;padding:0;background:#12151A;overflow:hidden;"><iframe src="https://kick.com/popout/$kickSlug/chat" style="border:0;width:100vw;height:100vh;"></iframe></body></html>"""
-                                            )
-                                            plat == "youtube" && ytId != null -> Pair(
-                                                "https://www.youtube.com",
-                                                """<!DOCTYPE html><html><body style="margin:0;padding:0;background:#12151A;overflow:hidden;"><iframe src="https://www.youtube.com/live_chat?v=$ytId&embed_domain=www.youtube.com" style="border:0;width:100vw;height:100vh;"></iframe></body></html>"""
-                                            )
+                                        val chatTarget = when {
+                                            plat == "twitch" && twLogin != null -> twLogin
+                                            plat == "kick" && kickSlug != null -> kickSlug
+                                            plat == "youtube" && ytId != null -> ytId
                                             else -> null
                                         }
-                                        if (chatHtmlAndBase != null) {
-                                            AndroidView(
-                                                modifier = Modifier.fillMaxSize().background(DeckBg),
-                                                factory = { ctx ->
-                                                    WebView(ctx).apply {
-                                                        setBackgroundColor(android.graphics.Color.parseColor("#12151A"))
-                                                        settings.javaScriptEnabled = true
-                                                        settings.domStorageEnabled = true
-                                                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                                                        settings.userAgentString = DESKTOP_EMBED_UA
-                                                        CookieManager.getInstance().setAcceptCookie(true)
-                                                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                                                        webViewClient = WebViewClient()
-                                                        webChromeClient = WebChromeClient()
-                                                        tag = chatHtmlAndBase.second
-                                                        loadDataWithBaseURL(chatHtmlAndBase.first, chatHtmlAndBase.second, "text/html", "UTF-8", null)
-                                                        chatWebView = this
-                                                    }
-                                                },
-                                                update = { wv ->
-                                                    if (wv.tag != chatHtmlAndBase.second) {
-                                                        wv.tag = chatHtmlAndBase.second
-                                                        wv.loadDataWithBaseURL(chatHtmlAndBase.first, chatHtmlAndBase.second, "text/html", "UTF-8", null)
-                                                    }
-                                                }
+                                        if (!chatTarget.isNullOrBlank()) {
+                                            NativeLiveChatPanel(
+                                                platform = plat,
+                                                targetId = chatTarget,
+                                                modifier = Modifier.fillMaxSize()
                                             )
                                         }
                                     }
