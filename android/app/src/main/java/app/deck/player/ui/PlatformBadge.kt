@@ -212,7 +212,7 @@ fun ChannelPlatformAvatar(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val badgeSize = (size.value * 0.44f).coerceIn(13f, 18f).dp
+    val badgeSize = (size.value * 0.42f).coerceIn(10f, 18f).dp
     val initials = channelName
         .split(Regex("[\\s·._-]+"))
         .filter { it.isNotBlank() }

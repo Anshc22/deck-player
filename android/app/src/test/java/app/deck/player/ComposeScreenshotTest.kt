@@ -1,7 +1,9 @@
 package app.deck.player
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -33,11 +35,20 @@ import app.deck.player.data.TvEpisodeItem
 import app.deck.player.data.TvMazeClient
 import app.deck.player.data.TvShowGroup
 import app.deck.player.data.VodItem
-import app.deck.player.ui.AccountSyncScreen
 import app.deck.player.ui.DeckRootContent
 import app.deck.player.ui.SavedScreen
 import app.deck.player.ui.UniversalSearchOverlay
 import app.deck.player.ui.theme.DeckTheme
+import coil.Coil
+import coil.ImageLoader
+import coil.decode.DataSource
+import coil.intercept.Interceptor
+import coil.request.SuccessResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -48,6 +59,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -59,6 +71,130 @@ class ComposeScreenshotTest {
 
     private val outDir: File by lazy {
         File(System.getProperty("screenshotDir") ?: "build/screenshots").apply { mkdirs() }
+    }
+
+    private data class RealLiveAssets(
+        val theoAvatar: String?,
+        val fernAvatar: String?,
+        val shroudAvatar: String?,
+        val xqcAvatar: String?,
+        val boschPoster: String?,
+        val slowHorsesPoster: String?,
+        val severancePoster: String?,
+        val crackerPoster: String?,
+        val theoThumb: String,
+        val fernThumb: String,
+        val rickThumb: String,
+        val bitmaps: Map<String, Bitmap>
+    )
+
+    companion object {
+        private const val IMG_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+
+        private val http = OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+
+        private val liveAssets: RealLiveAssets by lazy {
+            val tmp = Files.createTempDirectory("deck-live-assets-").toFile()
+            val meta = PlatformMetaClient(http, File(tmp, "avatar_cache.json"))
+            val maze = TvMazeClient(File(tmp, "tvmaze_cache.json"), http)
+
+            val theoAv = runBlocking { meta.resolveChannelAvatar("https://www.youtube.com/watch?v=vndWIXZtD1A", "youtube") }
+            val fernAv = runBlocking { meta.resolveChannelAvatar("https://www.youtube.com/@fern-tv", "youtube") }
+            val shroudAv = runBlocking { meta.resolveChannelAvatar("https://www.twitch.tv/shroud", "twitch") }
+            val xqcAv = runBlocking {
+                meta.resolveChannelAvatar("https://kick.com/xqc", "kick")
+                    ?: meta.resolveChannelAvatar("https://www.twitch.tv/xqc", "twitch")
+            }
+
+            val bosch = runBlocking { maze.fetchPoster("Bosch")?.posterUrl }
+            val slowHorses = runBlocking { maze.fetchPoster("Slow Horses")?.posterUrl }
+            val severance = runBlocking { maze.fetchPoster("Severance")?.posterUrl }
+            val cracker = runBlocking { maze.fetchPoster("Cracker")?.posterUrl }
+
+            val theoThumb = "https://i.ytimg.com/vi/vndWIXZtD1A/hqdefault.jpg"
+            val fernThumb = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"
+            val rickThumb = "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg"
+
+            val urls = listOfNotNull(
+                theoAv, fernAv, shroudAv, xqcAv,
+                bosch, slowHorses, severance, cracker,
+                theoThumb, fernThumb, rickThumb
+            ).distinct()
+
+            val decoded = HashMap<String, Bitmap>()
+            for (u in urls) {
+                val bmp = downloadBitmap(u)
+                if (bmp != null) decoded[u] = bmp
+            }
+
+            // Hard assertions: prove real YouTube & Twitch channel icons actually resolved AND decoded!
+            assertNotNull("Expected real YouTube channel avatar (yt3) for Theo", theoAv)
+            assertTrue("Expected yt3 avatar URL for Theo, got: $theoAv", theoAv!!.contains("yt3."))
+            assertNotNull("Expected decoded bitmap for Theo YouTube avatar", decoded[theoAv])
+            assertNotNull("Expected real Twitch channel avatar for Shroud", shroudAv)
+            assertNotNull("Expected decoded bitmap for Shroud Twitch avatar", decoded[shroudAv])
+            assertTrue("Expected >= 5 real decoded channel avatars/thumbnails, got ${decoded.size}", decoded.size >= 5)
+
+            RealLiveAssets(
+                theoAvatar = theoAv,
+                fernAvatar = fernAv,
+                shroudAvatar = shroudAv,
+                xqcAvatar = xqcAv,
+                boschPoster = bosch,
+                slowHorsesPoster = slowHorses,
+                severancePoster = severance,
+                crackerPoster = cracker,
+                theoThumb = theoThumb,
+                fernThumb = fernThumb,
+                rickThumb = rickThumb,
+                bitmaps = decoded
+            )
+        }
+
+        private fun downloadBitmap(url: String): Bitmap? {
+            val req = Request.Builder().url(url).header("User-Agent", IMG_UA).get().build()
+            return runCatching {
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val bytes = resp.body?.bytes() ?: return@use null
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                }
+            }.getOrNull()
+        }
+    }
+
+    private fun installSyncImageLoader() {
+        val assets = liveAssets
+        composeRule.activityRule.scenario.onActivity { activity ->
+            val loader = ImageLoader.Builder(activity)
+                .allowHardware(false)
+                .dispatcher(Dispatchers.Main.immediate)
+                .fetcherDispatcher(Dispatchers.Main.immediate)
+                .decoderDispatcher(Dispatchers.Main.immediate)
+                .transformationDispatcher(Dispatchers.Main.immediate)
+                .components {
+                    add(Interceptor { chain ->
+                        val key = chain.request.data?.toString().orEmpty()
+                        val bmp = assets.bitmaps[key]
+                        if (bmp != null) {
+                            SuccessResult(
+                                drawable = BitmapDrawable(activity.resources, bmp),
+                                request = chain.request,
+                                dataSource = DataSource.MEMORY
+                            )
+                        } else {
+                            chain.proceed(chain.request)
+                        }
+                    })
+                }
+                .build()
+            Coil.setImageLoader(loader)
+        }
     }
 
     private fun makeRepo(): DeckRepository {
@@ -86,6 +222,7 @@ class ComposeScreenshotTest {
     }
 
     private fun sampleState(): DeckUiState {
+        val a = liveAssets
         val now = System.currentTimeMillis()
         val ep1 = TvEpisodeItem(
             id = "ep1",
@@ -101,7 +238,7 @@ class ComposeScreenshotTest {
             peerId = "peer-arm",
             peerName = "Ansh (ARM64)",
             streamUrl = "http://192.168.1.42:54321/lan/stream/ep1/Bosch.S03E02.1080p.mkv",
-            thumbUrl = null,
+            thumbUrl = a.boschPoster,
             token = "tok",
             accountTag = "acct",
             baseUrl = "http://192.168.1.42:54321",
@@ -120,10 +257,10 @@ class ComposeScreenshotTest {
             resumeSec = 0L
         )
         val shows = listOf(
-            TvShowGroup("bosch", "Bosch", null, "LAPD detective Harry Bosch investigates complex cases.", listOf(1, 2, 3), listOf(ep1, ep2), 1, listOf("Ansh (ARM64)"), 1),
-            TvShowGroup("slow horses", "Slow Horses", null, "MI5 rejects led by Jackson Lamb.", listOf(1, 2), listOf(ep2.copy(id = "sh1", show = "Slow Horses", title = "Failure's Contagious", epTag = "S01E01")), 0, listOf("Ansh (3050)"), 0),
-            TvShowGroup("severance", "Severance", null, "Lumon Industries severed floor mystery.", listOf(1, 2), listOf(ep2.copy(id = "sv1", show = "Severance", title = "Good News About Hell", epTag = "S01E01")), 2, listOf("Ansh (ARM64)"), 2),
-            TvShowGroup("cracker", "Cracker", null, "Criminal psychologist Fitz solves crimes.", listOf(1), listOf(ep2.copy(id = "cr1", show = "Cracker", title = "The Mad Woman in the Attic", epTag = "S01E01")), 0, listOf("Ansh (ARM64)"), 0)
+            TvShowGroup("bosch", "Bosch", a.boschPoster, "LAPD detective Harry Bosch investigates complex cases.", listOf(1, 2, 3), listOf(ep1, ep2), 1, listOf("Ansh (ARM64)"), 1),
+            TvShowGroup("slow horses", "Slow Horses", a.slowHorsesPoster, "MI5 rejects led by Jackson Lamb.", listOf(1, 2), listOf(ep2.copy(id = "sh1", show = "Slow Horses", title = "Failure's Contagious", epTag = "S01E01")), 0, listOf("Ansh (3050)"), 0),
+            TvShowGroup("severance", "Severance", a.severancePoster, "Lumon Industries severed floor mystery.", listOf(1, 2), listOf(ep2.copy(id = "sv1", show = "Severance", title = "Good News About Hell", epTag = "S01E01")), 2, listOf("Ansh (ARM64)"), 2),
+            TvShowGroup("cracker", "Cracker", a.crackerPoster, "Criminal psychologist Fitz solves crimes.", listOf(1), listOf(ep2.copy(id = "cr1", show = "Cracker", title = "The Mad Woman in the Attic", epTag = "S01E01")), 0, listOf("Ansh (ARM64)"), 0)
         )
         val movie1 = ep2.copy(
             id = "mov1",
@@ -137,33 +274,34 @@ class ComposeScreenshotTest {
             size = 6_400_000_000L
         )
         val lib = listOf(
-            SavedMediaItem("yt:vndWIXZtD1A", "https://www.youtube.com/watch?v=vndWIXZtD1A", "If you have a Claude sub, watch this", "Theo · t3.gg", "youtube", null, null, now, 340L, 1120L, false),
-            SavedMediaItem("yt:dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Building 120 FPS Android Apps in Compose", "Android Developers", "youtube", null, null, now - 3600_000L, 0L, 900L, true),
-            SavedMediaItem("yt:abc12345678", "https://www.youtube.com/watch?v=abc12345678", "How Tailscale NAT Traversal Works", "Tailscale", "youtube", null, null, now - 7200_000L, 120L, 840L, false)
+            SavedMediaItem("yt:vndWIXZtD1A", "https://www.youtube.com/watch?v=vndWIXZtD1A", "If you have a Claude sub, watch this", "Theo · t3.gg", "youtube", a.theoThumb, a.theoAvatar, now, 340L, 1120L, false),
+            SavedMediaItem("yt:dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "The Worst Website on the Dark Web", "fern", "youtube", a.fernThumb, a.fernAvatar, now - 3600_000L, 0L, 1527L, true),
+            SavedMediaItem("yt:aqz-KE-bpKQ", "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "Big Buck Bunny 60fps Showcase", "Blender", "youtube", a.rickThumb, a.theoAvatar, now - 7200_000L, 120L, 840L, false)
         )
         val favs = listOf(
-            SavedMediaItem("tw:shroud", "https://www.twitch.tv/shroud", "Shroud", "Twitch", "twitch"),
-            SavedMediaItem("kk:xqc", "https://kick.com/xqc", "xQc", "Kick", "kick"),
-            SavedMediaItem("yt:theo", "https://www.youtube.com/@t3dotgg", "Theo · t3.gg", "YouTube", "youtube")
+            SavedMediaItem("tw:shroud", "https://www.twitch.tv/shroud", "Shroud", "Twitch", "twitch", null, a.shroudAvatar),
+            SavedMediaItem("kk:xqc", "https://kick.com/xqc", "xQc", "Kick", "kick", null, a.xqcAvatar),
+            SavedMediaItem("yt:theo", "https://www.youtube.com/@theo", "Theo · t3.gg", "YouTube", "youtube", null, a.theoAvatar),
+            SavedMediaItem("yt:fern", "https://www.youtube.com/@fern-tv", "fern", "YouTube", "youtube", null, a.fernAvatar)
         )
         val live = mapOf(
-            "https://www.twitch.tv/shroud" to LiveChannelStatus("https://www.twitch.tv/shroud", "twitch", "Shroud", true, 24800, "Ranked grind with the squad", "Valorant"),
-            "https://kick.com/xqc" to LiveChannelStatus("https://kick.com/xqc", "kick", "xQc", true, 41200, "Variety + Reacts", "Just Chatting")
+            "https://www.twitch.tv/shroud" to LiveChannelStatus("https://www.twitch.tv/shroud", "twitch", "Shroud", true, 24800, "Ranked grind with the squad", "Valorant", a.rickThumb, a.shroudAvatar),
+            "https://kick.com/xqc" to LiveChannelStatus("https://kick.com/xqc", "kick", "xQc", true, 41200, "Variety + Reacts", "Just Chatting", a.fernThumb, a.xqcAvatar)
         )
         val hist = listOf(
-            HistoryRow("h1", "https://www.youtube.com/watch?v=vndWIXZtD1A", "If you have a Claude sub, watch this", "Theo · t3.gg", "youtube", 18 * 60_000L, now),
-            HistoryRow("h2", "file:///C:/TV/Bosch/Bosch.S03E02.1080p.mkv", "Bosch · S03E02 · The Frozen Lake", "Bosch", "local", 47 * 60_000L, now - 5400_000L),
-            HistoryRow("h3", "https://www.twitch.tv/shroud", "Ranked grind with the squad", "Shroud", "twitch", 95 * 60_000L, now - 86400_000L)
+            HistoryRow("h1", "https://www.youtube.com/watch?v=vndWIXZtD1A", "If you have a Claude sub, watch this", "Theo · t3.gg", "youtube", 18 * 60_000L, now, a.theoThumb, a.theoAvatar),
+            HistoryRow("h2", "file:///C:/TV/Bosch/Bosch.S03E02.1080p.mkv", "Bosch · S03E02 · The Frozen Lake", "Bosch", "local", 47 * 60_000L, now - 5400_000L, a.boschPoster, a.boschPoster),
+            HistoryRow("h3", "https://www.twitch.tv/shroud", "Ranked grind with the squad", "Shroud", "twitch", 95 * 60_000L, now - 86400_000L, a.rickThumb, a.shroudAvatar)
         )
         val stats = HistoryStatsSummary(
             totalWatchMs = 14L * 3600_000L + 35L * 60_000L,
             totalEntries = 148,
             platformMs = mapOf("youtube" to 7L * 3600_000L, "local" to 4L * 3600_000L, "twitch" to 3L * 3600_000L),
             topChannels = listOf(
-                ChannelStat("Bosch", 4L * 3600_000L + 12L * 60_000L, platform = "local", url = "file:///C:/TV/Bosch/Bosch.S03E02.1080p.mkv"),
-                ChannelStat("Shroud", 3L * 3600_000L + 20L * 60_000L, platform = "twitch", url = "https://www.twitch.tv/shroud"),
-                ChannelStat("Theo · t3.gg", 2L * 3600_000L + 45L * 60_000L, platform = "youtube", url = "https://www.youtube.com/watch?v=vndWIXZtD1A"),
-                ChannelStat("Slow Horses", 1L * 3600_000L + 50L * 60_000L, platform = "local", url = "file:///C:/TV/SlowHorses/Slow.Horses.S01E01.1080p.mkv")
+                ChannelStat("Bosch", 4L * 3600_000L + 12L * 60_000L, platform = "local", url = "file:///C:/TV/Bosch/Bosch.S03E02.1080p.mkv", avatarUrl = a.boschPoster),
+                ChannelStat("Shroud", 3L * 3600_000L + 20L * 60_000L, platform = "twitch", url = "https://www.twitch.tv/shroud", avatarUrl = a.shroudAvatar),
+                ChannelStat("Theo · t3.gg", 2L * 3600_000L + 45L * 60_000L, platform = "youtube", url = "https://www.youtube.com/watch?v=vndWIXZtD1A", avatarUrl = a.theoAvatar),
+                ChannelStat("Slow Horses", 1L * 3600_000L + 50L * 60_000L, platform = "local", url = "file:///C:/TV/SlowHorses/Slow.Horses.S01E01.1080p.mkv", avatarUrl = a.slowHorsesPoster)
             )
         )
         return DeckUiState(
@@ -197,13 +335,13 @@ class ComposeScreenshotTest {
             shows = shows,
             movies = listOf(movie1),
             continueWatching = listOf(
-                ContinueItem("cw1", ep1.originUrl, "Bosch · S03E02 · The Frozen Lake", "offline", "Bosch", null, null, 1420L, 2940L, now, ep1.id, ep1.localPath),
-                ContinueItem("cw2", lib[0].url, lib[0].title, "youtube", "Theo · t3.gg", null, null, 340L, 1120L, now - 1000L)
+                ContinueItem("cw1", ep1.originUrl, "Bosch · S03E02 · The Frozen Lake", "offline", "Bosch", a.boschPoster, a.boschPoster, 1420L, 2940L, now, ep1.id, ep1.localPath),
+                ContinueItem("cw2", lib[0].url, lib[0].title, "youtube", "Theo · t3.gg", a.theoThumb, a.theoAvatar, 340L, 1120L, now - 1000L)
             ),
             vods = listOf(
-                VodItem("yt:vndWIXZtD1A", "https://www.youtube.com/watch?v=vndWIXZtD1A", "If you have a Claude sub, watch this", "Theo · t3.gg", "https://www.youtube.com/@t3dotgg", "youtube", null, null, 1120L, 214_000L, "2h ago", now - 7200_000L),
-                VodItem("tw:221100", "https://www.twitch.tv/videos/221100", "Ranked grind with the squad (Full VOD)", "Shroud", "https://www.twitch.tv/shroud", "twitch", null, null, 12_400L, 48_200L, "6h ago", now - 21600_000L),
-                VodItem("kk:abc99", "https://kick.com/xqc/videos/abc99", "Variety + Reacts Marathon", "xQc", "https://kick.com/xqc", "kick", null, null, 18_900L, 92_100L, "1d ago", now - 86400_000L, watched = true)
+                VodItem("yt:vndWIXZtD1A", "https://www.youtube.com/watch?v=vndWIXZtD1A", "If you have a Claude sub, watch this", "Theo · t3.gg", "https://www.youtube.com/@theo", "youtube", a.theoThumb, a.theoAvatar, 1120L, 214_000L, "2h ago", now - 7200_000L),
+                VodItem("tw:221100", "https://www.twitch.tv/videos/221100", "Ranked grind with the squad (Full VOD)", "Shroud", "https://www.twitch.tv/shroud", "twitch", a.rickThumb, a.shroudAvatar, 12_400L, 48_200L, "6h ago", now - 21600_000L),
+                VodItem("kk:abc99", "https://kick.com/xqc/videos/abc99", "Variety + Reacts Marathon", "xQc", "https://kick.com/xqc", "kick", a.fernThumb, a.xqcAvatar, 18_900L, 92_100L, "1d ago", now - 86400_000L, watched = true)
             ),
             library = lib,
             queue = lib.take(2),
@@ -217,6 +355,8 @@ class ComposeScreenshotTest {
                 title = "Bosch · S03E02 · The Frozen Lake",
                 subtitle = "Offline on phone · 1080P",
                 url = ep1.originUrl,
+                platform = "offline",
+                thumbUrl = a.boschPoster,
                 episodeId = ep1.id,
                 localPath = ep1.localPath,
                 resumeSec = 1420L,
@@ -257,6 +397,7 @@ class ComposeScreenshotTest {
 
     @Test
     fun render01_HomeWithNowPlayingAndLive() {
+        installSyncImageLoader()
         val repo = makeRepo()
         val st = sampleState()
         composeRule.setContent {
@@ -267,6 +408,7 @@ class ComposeScreenshotTest {
 
     @Test
     fun render02_TvAndPcsLibrary() {
+        installSyncImageLoader()
         val repo = makeRepo()
         val st = sampleState()
         composeRule.setContent {
@@ -276,17 +418,8 @@ class ComposeScreenshotTest {
     }
 
     @Test
-    fun render07_VodBrowser() {
-        val repo = makeRepo()
-        val st = sampleState()
-        composeRule.setContent {
-            DeckTheme { DeckRootContent(state = st, repository = repo, initialTab = 1) }
-        }
-        saveShot("07-vod-browser.png")
-    }
-
-    @Test
     fun render03_SavedFavoritesLive() {
+        installSyncImageLoader()
         val repo = makeRepo()
         val st = sampleState()
         composeRule.setContent {
@@ -301,6 +434,7 @@ class ComposeScreenshotTest {
 
     @Test
     fun render04_HistoryStats() {
+        installSyncImageLoader()
         val repo = makeRepo()
         val st = sampleState()
         composeRule.setContent {
@@ -315,6 +449,7 @@ class ComposeScreenshotTest {
 
     @Test
     fun render05_UniversalSearch() {
+        installSyncImageLoader()
         val repo = makeRepo()
         composeRule.setContent {
             DeckTheme { UniversalSearchOverlay(repository = repo, initialQuery = "https://www.youtube.com/watch?v=vndWIXZtD1A", onClose = {}) }
@@ -324,11 +459,23 @@ class ComposeScreenshotTest {
 
     @Test
     fun render06_AccountSyncAndSettings() {
+        installSyncImageLoader()
         val repo = makeRepo()
         val st = sampleState()
         composeRule.setContent {
             DeckTheme { DeckRootContent(state = st, repository = repo, initialTab = 4) }
         }
         saveShot("06-sync-and-settings.png")
+    }
+
+    @Test
+    fun render07_VodBrowser() {
+        installSyncImageLoader()
+        val repo = makeRepo()
+        val st = sampleState()
+        composeRule.setContent {
+            DeckTheme { DeckRootContent(state = st, repository = repo, initialTab = 1) }
+        }
+        saveShot("07-vod-browser.png")
     }
 }

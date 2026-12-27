@@ -74,8 +74,24 @@ class DeckApp : Application(), ImageLoaderFactory {
     }
 
     override fun newImageLoader(): ImageLoader {
+        val imageHttp = mediaHttpClient.newBuilder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val next = if (req.header("User-Agent").isNullOrBlank()) {
+                    req.newBuilder()
+                        .header(
+                            "User-Agent",
+                            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
+                        )
+                        .build()
+                } else {
+                    req
+                }
+                chain.proceed(next)
+            }
+            .build()
         return ImageLoader.Builder(this)
-            .okHttpClient(mediaHttpClient)
+            .okHttpClient(imageHttp)
             .allowHardware(true) // GPU hardware bitmaps for locked 60-120+ FPS scrolling
             .memoryCache {
                 MemoryCache.Builder(this)

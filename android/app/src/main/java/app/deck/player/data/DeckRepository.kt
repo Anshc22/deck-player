@@ -5,6 +5,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -1108,12 +1111,19 @@ class DeckRepository(
             st.historyStats.topChannels.forEach { consider(it.url, it.platform, it.avatarUrl) }
             st.history.take(20).forEach { consider(it.url, it.platform, it.avatarUrl) }
             if (candidates.isEmpty()) return@launch
-            var updated = 0
-            for ((url, plat) in candidates.entries.take(24)) {
-                val resolved = runCatching { platformMetaClient.resolveChannelAvatar(url, plat) }.getOrNull()
-                if (!resolved.isNullOrBlank()) updated++
+            // Resolve in parallel batches of 4 and refresh UI after each batch so avatars appear within ~1-2s
+            for (chunk in candidates.entries.take(36).chunked(4)) {
+                var batchUpdated = 0
+                coroutineScope {
+                    val hits = chunk.map { (url, plat) ->
+                        async(Dispatchers.IO) {
+                            runCatching { platformMetaClient.resolveChannelAvatar(url, plat) }.getOrNull()
+                        }
+                    }.awaitAll()
+                    batchUpdated = hits.count { !it.isNullOrBlank() }
+                }
+                if (batchUpdated > 0) rebuildUiState()
             }
-            if (updated > 0) rebuildUiState()
         }
     }
 
@@ -1417,6 +1427,10 @@ class DeckRepository(
             url.contains("youtube.com", true) || url.contains("youtu.be", true) -> "youtube"
             url.contains("twitch.tv", true) -> "twitch"
             url.contains("kick.com", true) -> "kick"
+            url.contains("spotify.com", true) -> "spotify"
+            url.contains("twitter.com", true) || url.contains("x.com/", true) -> "x"
+            url.contains("destiny.gg", true) -> "dgg"
+            url.contains("rumble.com", true) -> "rumble"
             SyncMerge.isLocalMediaUrl(url) -> "local"
             else -> "web"
         }

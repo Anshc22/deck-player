@@ -543,7 +543,7 @@ fun CompactMediaRow(
                             channelName = item.subtitle.ifBlank { item.title },
                             platform = item.platform,
                             avatarUrl = avatarOverride ?: item.avatarUrl,
-                            size = 18.dp,
+                            size = 24.dp,
                             ringColor = DeckSurface
                         )
                     }
