@@ -7,6 +7,7 @@
 -keepclasseswithmembers class kotlinx.serialization.json.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep,includedescriptorclasses class app.deck.player.data.** { *; }
 -keep,includedescriptorclasses class app.deck.player.data.**$$serializer { *; }
 -keepclassmembers class app.deck.player.data.** {
     *** Companion;

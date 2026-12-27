@@ -9,6 +9,9 @@ import app.deck.player.data.PreferencesStore
 import app.deck.player.data.SupabaseSyncClient
 import app.deck.player.data.SyncStorage
 import app.deck.player.data.TvMazeClient
+import app.deck.player.data.VodItem
+import app.deck.player.ui.VodFilterConfig
+import app.deck.player.ui.filterAndSortVods
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -101,6 +104,33 @@ class DeckFeaturesTest {
         } finally {
             tmp.deleteRecursively()
         }
+    }
+
+    @Test
+    fun vodBrowserFiltersAndSortsMatchDesktop() {
+        val now = 1_800_000_000_000L
+        val v1 = VodItem("1", "https://youtube.com/watch?v=1", "Short Recent", "Theo", "https://youtube.com/@theo", "youtube", durationSec = 300L, views = 5_000L, publishedAt = now - 3600_000L)
+        val v2 = VodItem("2", "https://twitch.tv/videos/2", "Long High Views", "Shroud", "https://twitch.tv/shroud", "twitch", durationSec = 7200L, views = 500_000L, publishedAt = now - 5L * 86_400_000L)
+        val v3 = VodItem("3", "https://kick.com/xqc/videos/3", "Medium Old Watched", "xQc", "https://kick.com/xqc", "kick", durationSec = 1800L, views = 50_000L, publishedAt = now - 45L * 86_400_000L, watched = true)
+        val all = listOf(v1, v2, v3)
+
+        // Sort by Most Views
+        assertEquals(listOf("2", "3", "1"), filterAndSortVods(all, VodFilterConfig(sortBy = "views"), now).map { it.id })
+        // Sort by Longest / Shortest
+        assertEquals(listOf("2", "3", "1"), filterAndSortVods(all, VodFilterConfig(sortBy = "duration"), now).map { it.id })
+        assertEquals(listOf("1", "3", "2"), filterAndSortVods(all, VodFilterConfig(sortBy = "shortest"), now).map { it.id })
+        // Sort by Oldest
+        assertEquals(listOf("3", "2", "1"), filterAndSortVods(all, VodFilterConfig(sortBy = "oldest"), now).map { it.id })
+        // Time range 7d (drops 45d old v3)
+        assertEquals(listOf("1", "2"), filterAndSortVods(all, VodFilterConfig(timeRange = "7d"), now).map { it.id })
+        // Duration filters
+        assertEquals(listOf("1"), filterAndSortVods(all, VodFilterConfig(durFilter = "short"), now).map { it.id })
+        assertEquals(listOf("3"), filterAndSortVods(all, VodFilterConfig(durFilter = "medium"), now).map { it.id })
+        assertEquals(listOf("2"), filterAndSortVods(all, VodFilterConfig(durFilter = "long"), now).map { it.id })
+        // Min views 10K+
+        assertEquals(listOf("2", "3"), filterAndSortVods(all, VodFilterConfig(minViews = 10_000L), now).map { it.id })
+        // Hide watched
+        assertEquals(listOf("1", "2"), filterAndSortVods(all, VodFilterConfig(hideWatched = true), now).map { it.id })
     }
 
     @Test

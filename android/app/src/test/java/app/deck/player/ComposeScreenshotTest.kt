@@ -481,7 +481,11 @@ class ComposeScreenshotTest {
         val repo = makeRepo()
         val st = sampleState()
         composeRule.setContent {
-            DeckTheme { DeckRootContent(state = st, repository = repo, initialTab = 1) }
+            DeckTheme {
+                androidx.compose.material3.Surface(color = app.deck.player.ui.theme.DeckBg) {
+                    app.deck.player.ui.VodBrowserScreen(state = st, repository = repo, initialFiltersOpen = true)
+                }
+            }
         }
         saveShot("07-vod-browser.png")
     }
