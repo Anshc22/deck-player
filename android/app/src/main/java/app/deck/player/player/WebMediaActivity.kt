@@ -122,7 +122,7 @@ class WebMediaActivity : ComponentActivity() {
             DeckTheme {
                 val uiState by app.repository.uiState.collectAsStateWithLifecycle()
                 val plat = remember(activeUrl) { DeckRepository.detectPlatform(activeUrl) }
-                val ytId = remember(activeUrl) { DeckRepository.youtubeVideoId(activeUrl) }
+                val ytId = remember(activeUrl) { PlatformMetaClient.extractYouTubeVideoId(activeUrl) }
                 val twLogin = remember(activeUrl) { PlatformMetaClient.extractTwitchLogin(activeUrl) }
                 val twVod = remember(activeUrl) { PlatformMetaClient.extractTwitchVodId(activeUrl) }
                 val kickSlug = remember(activeUrl) { PlatformMetaClient.extractKickSlug(activeUrl) }

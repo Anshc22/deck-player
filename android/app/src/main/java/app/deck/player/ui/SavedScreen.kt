@@ -61,6 +61,7 @@ import app.deck.player.ui.theme.DeckAccent
 import app.deck.player.ui.theme.DeckAmber
 import app.deck.player.ui.theme.DeckBorder
 import app.deck.player.ui.theme.DeckGreen
+import app.deck.player.ui.theme.DeckRed
 import app.deck.player.ui.theme.DeckSurface
 import app.deck.player.ui.theme.DeckSurfaceHigh
 import app.deck.player.ui.theme.DeckText

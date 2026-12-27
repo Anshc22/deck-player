@@ -346,7 +346,7 @@ class PlatformMetaClient(
                 val live = ls != null && (ls["is_live"]?.jsonPrimitive?.booleanOrNull != false)
                 val userObj = root["user"] as? JsonObject
                 val name = userObj?.get("username")?.jsonPrimitive?.contentOrNull ?: slug
-                val avatar = userObj?.get("profile_pic"]?.jsonPrimitive?.contentOrNull?.takeIf { isValidAvatarUrl(it) }
+                val avatar = userObj?.get("profile_pic")?.jsonPrimitive?.contentOrNull?.takeIf { isValidAvatarUrl(it) }
                 if (!live) {
                     LiveChannelStatus(item.url, "kick", name, isLive = false, avatarUrl = avatar)
                 } else {
@@ -678,6 +678,11 @@ class PlatformMetaClient(
             }
             return YT3_AVATAR_RE.find(html)?.value?.replace("\\u0026", "&")
         }
+
+        private val YT_VIDEO_URL_RE = Regex("(?:youtube\\.com/(?:watch\\?.*v=|shorts/|embed/|live/)|youtu\\.be/)([A-Za-z0-9_-]{11})", RegexOption.IGNORE_CASE)
+
+        fun extractYouTubeVideoId(url: String): String? =
+            YT_VIDEO_URL_RE.find(url)?.groupValues?.getOrNull(1)
 
         fun extractTwitchLogin(url: String): String? {
             val m = TWITCH_RE.find(url)?.groupValues?.getOrNull(1)?.lowercase() ?: return null
