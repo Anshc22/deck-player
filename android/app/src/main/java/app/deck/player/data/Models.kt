@@ -274,10 +274,10 @@ data class SavedMediaItem(
     val thumbUrl: String? = null,
     val avatarUrl: String? = null,
     val addedAt: Long = 0,
-    val publishedAt: Long = 0,
     val resumeSec: Long = 0,
     val durationSec: Long = 0,
-    val watched: Boolean = false
+    val watched: Boolean = false,
+    val publishedAt: Long = 0
 )
 
 @Immutable
