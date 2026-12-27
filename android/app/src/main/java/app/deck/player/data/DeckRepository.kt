@@ -74,6 +74,8 @@ class DeckRepository(
                     syncNow(silent = true)
                 }
                 probeLanPeers()
+                launch { refreshLiveStatus() }
+                warmMissingAvatarsAsync()
                 startAutoSyncLoop()
             }
         }
@@ -236,7 +238,7 @@ class DeckRepository(
             if ("history" in r.pulledBuckets || _uiState.value.peers.isEmpty()) {
                 probeLanPeers()
             }
-            if ("favorites" in r.pulledBuckets) {
+            if ("favorites" in r.pulledBuckets || _uiState.value.liveStatus.isEmpty()) {
                 refreshLiveStatus()
             }
             warmMissingAvatarsAsync()
@@ -262,12 +264,61 @@ class DeckRepository(
 
     suspend fun refreshLiveStatus() {
         val favs = _uiState.value.favorites
-        if (favs.none { it.platform == "twitch" || it.platform == "kick" }) return
+        if (favs.none { it.platform == "twitch" || it.platform == "kick" || it.platform == "youtube" }) return
         _uiState.update { it.copy(checkingLive = true) }
         val map = platformMetaClient.checkFavoritesLiveStatus(favs)
         _uiState.update { it.copy(liveStatus = map, checkingLive = false) }
         if (map.values.any { !it.avatarUrl.isNullOrBlank() }) {
             rebuildUiState()
+        }
+    }
+
+    suspend fun refreshVods(force: Boolean = false) {
+        if (!force && _uiState.value.vods.isNotEmpty()) return
+        val favs = _uiState.value.favorites
+        if (favs.isEmpty()) {
+            _uiState.update { it.copy(vods = emptyList(), loadingVods = false) }
+            return
+        }
+        _uiState.update { it.copy(loadingVods = true) }
+        val watchedMap = readJsonObject("deck_watched_v1")
+        val fetched = platformMetaClient.fetchVodsForFavorites(favs).map { v ->
+            val rk = resumeKeyFor(v.url)
+            val w = (watchedMap[rk] as? JsonObject)?.get("done")?.jsonPrimitive?.booleanOrNull == true
+            v.copy(watched = w)
+        }
+        _uiState.update { it.copy(vods = fetched, loadingVods = false) }
+        rebuildUiState()
+    }
+
+    suspend fun fetchYouTubeVideoDetails(videoId: String): VideoDetails =
+        platformMetaClient.fetchYouTubeVideoDetails(videoId)
+
+    suspend fun resolveKickPlaybackUrl(url: String): String? =
+        platformMetaClient.resolveKickPlaybackUrl(url)
+
+    fun toggleWatchedOnline(url: String) {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isBlank()) return
+        scope.launch(Dispatchers.Default) {
+            val rk = resumeKeyFor(cleanUrl)
+            val map = readJsonObject("deck_watched_v1").toMutableMap()
+            val prev = (map[rk] as? JsonObject)?.get("done")?.jsonPrimitive?.booleanOrNull == true
+            val nextDone = !prev
+            map[rk] = JsonObject(
+                mapOf(
+                    "done" to JsonPrimitive(nextDone),
+                    "u" to JsonPrimitive(cleanUrl),
+                    "at" to JsonPrimitive(System.currentTimeMillis())
+                )
+            )
+            syncClient.writeLocalKey("deck_watched_v1", JsonObject(map).toString())
+            _uiState.update { st ->
+                st.copy(vods = st.vods.map { v -> if (v.url.equals(cleanUrl, true)) v.copy(watched = nextDone) else v })
+            }
+            rebuildUiState()
+            postSnack(if (nextDone) "Marked watched." else "Marked unwatched.")
+            scheduleDebouncedSync()
         }
     }
 
@@ -1023,9 +1074,10 @@ class DeckRepository(
     }
 
     private fun resolveKnownAvatar(url: String, channel: String, platform: String): String? {
-        val live = _uiState.value.liveStatus[url]?.avatarUrl?.takeIf { it.isNotBlank() }
+        val st = _uiState.value.liveStatus
+        val live = (st[url.lowercase()] ?: st[url])?.avatarUrl?.takeIf { PlatformMetaClient.isValidAvatarUrl(it) }
         if (live != null) return live
-        val cached = platformMetaClient.getCachedAvatar(url)?.takeIf { it.isNotBlank() }
+        val cached = platformMetaClient.getCachedAvatar(url)?.takeIf { PlatformMetaClient.isValidAvatarUrl(it) }
         if (cached != null) return cached
         if (channel.isNotBlank()) {
             val tv = tvMazeClient.getCached(channel)?.takeUnless { it.miss }?.posterUrl?.takeIf { it.isNotBlank() }
@@ -1043,19 +1095,21 @@ class DeckRepository(
             val st = _uiState.value
             val candidates = LinkedHashMap<String, String>()
             fun consider(url: String, plat: String, avatar: String?) {
-                if (!avatar.isNullOrBlank()) return
+                if (PlatformMetaClient.isValidAvatarUrl(avatar)) return
                 if (url.isBlank() || !url.startsWith("http")) return
                 if (plat != "youtube" && plat != "twitch" && plat != "kick") return
                 if (platformMetaClient.getCachedAvatar(url) != null) return
                 candidates.putIfAbsent(url, plat)
             }
-            st.historyStats.topChannels.forEach { consider(it.url, it.platform, it.avatarUrl) }
+            st.library.take(20).forEach { consider(it.url, it.platform, it.avatarUrl) }
             st.favorites.forEach { consider(it.url, it.platform, it.avatarUrl) }
+            st.queue.take(12).forEach { consider(it.url, it.platform, it.avatarUrl) }
+            st.watchLater.take(12).forEach { consider(it.url, it.platform, it.avatarUrl) }
+            st.historyStats.topChannels.forEach { consider(it.url, it.platform, it.avatarUrl) }
             st.history.take(20).forEach { consider(it.url, it.platform, it.avatarUrl) }
-            st.library.take(12).forEach { consider(it.url, it.platform, it.avatarUrl) }
             if (candidates.isEmpty()) return@launch
             var updated = 0
-            for ((url, plat) in candidates.entries.take(16)) {
+            for ((url, plat) in candidates.entries.take(24)) {
                 val resolved = runCatching { platformMetaClient.resolveChannelAvatar(url, plat) }.getOrNull()
                 if (!resolved.isNullOrBlank()) updated++
             }
@@ -1212,12 +1266,15 @@ class DeckRepository(
         val resObj = resumeMap[rk] as? JsonObject
         val wObj = watchedMap[rk] as? JsonObject
         val plat = detectPlatform(url)
-        val resolvedAvatar = avatar?.takeIf { it.isNotBlank() } ?: resolveKnownAvatar(url, sub.ifBlank { title }, plat)
+        val cachedChan = platformMetaClient.getCachedChannelName(url).orEmpty()
+        val effectiveSub = sub.ifBlank { cachedChan }.ifBlank { plat.replaceFirstChar { it.uppercase() } }
+        val resolvedAvatar = avatar?.takeIf { PlatformMetaClient.isValidAvatarUrl(it) }
+            ?: resolveKnownAvatar(url, effectiveSub, plat)
         return SavedMediaItem(
             key = rk.ifBlank { url },
             url = url,
             title = title.ifBlank { url },
-            subtitle = sub.ifBlank { plat.replaceFirstChar { it.uppercase() } },
+            subtitle = effectiveSub,
             platform = plat,
             thumbUrl = thumb ?: youtubeThumb(url),
             avatarUrl = resolvedAvatar,

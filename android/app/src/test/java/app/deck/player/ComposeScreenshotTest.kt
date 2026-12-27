@@ -32,6 +32,7 @@ import app.deck.player.data.SyncStatus
 import app.deck.player.data.TvEpisodeItem
 import app.deck.player.data.TvMazeClient
 import app.deck.player.data.TvShowGroup
+import app.deck.player.data.VodItem
 import app.deck.player.ui.AccountSyncScreen
 import app.deck.player.ui.DeckRootContent
 import app.deck.player.ui.SavedScreen
@@ -196,8 +197,13 @@ class ComposeScreenshotTest {
             shows = shows,
             movies = listOf(movie1),
             continueWatching = listOf(
-                ContinueItem("cw1", ep1.originUrl, "Bosch · S03E02 · The Frozen Lake", "offline", null, 1420L, 2940L, now, ep1.id, ep1.localPath),
-                ContinueItem("cw2", lib[0].url, lib[0].title, "youtube", null, 340L, 1120L, now - 1000L)
+                ContinueItem("cw1", ep1.originUrl, "Bosch · S03E02 · The Frozen Lake", "offline", "Bosch", null, null, 1420L, 2940L, now, ep1.id, ep1.localPath),
+                ContinueItem("cw2", lib[0].url, lib[0].title, "youtube", "Theo · t3.gg", null, null, 340L, 1120L, now - 1000L)
+            ),
+            vods = listOf(
+                VodItem("yt:vndWIXZtD1A", "https://www.youtube.com/watch?v=vndWIXZtD1A", "If you have a Claude sub, watch this", "Theo · t3.gg", "https://www.youtube.com/@t3dotgg", "youtube", null, null, 1120L, 214_000L, "2h ago", now - 7200_000L),
+                VodItem("tw:221100", "https://www.twitch.tv/videos/221100", "Ranked grind with the squad (Full VOD)", "Shroud", "https://www.twitch.tv/shroud", "twitch", null, null, 12_400L, 48_200L, "6h ago", now - 21600_000L),
+                VodItem("kk:abc99", "https://kick.com/xqc/videos/abc99", "Variety + Reacts Marathon", "xQc", "https://kick.com/xqc", "kick", null, null, 18_900L, 92_100L, "1d ago", now - 86400_000L, watched = true)
             ),
             library = lib,
             queue = lib.take(2),
@@ -264,9 +270,19 @@ class ComposeScreenshotTest {
         val repo = makeRepo()
         val st = sampleState()
         composeRule.setContent {
-            DeckTheme { DeckRootContent(state = st, repository = repo, initialTab = 1) }
+            DeckTheme { DeckRootContent(state = st, repository = repo, initialTab = 2) }
         }
         saveShot("02-tv-pcs-library.png")
+    }
+
+    @Test
+    fun render07_VodBrowser() {
+        val repo = makeRepo()
+        val st = sampleState()
+        composeRule.setContent {
+            DeckTheme { DeckRootContent(state = st, repository = repo, initialTab = 1) }
+        }
+        saveShot("07-vod-browser.png")
     }
 
     @Test
@@ -311,7 +327,7 @@ class ComposeScreenshotTest {
         val repo = makeRepo()
         val st = sampleState()
         composeRule.setContent {
-            DeckTheme { DeckRootContent(state = st, repository = repo, initialTab = 3) }
+            DeckTheme { DeckRootContent(state = st, repository = repo, initialTab = 4) }
         }
         saveShot("06-sync-and-settings.png")
     }

@@ -77,6 +77,7 @@ fun SavedScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var section by rememberSaveable { mutableIntStateOf(initialSection) }
+    var favLiveOnly by rememberSaveable { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showNewPlaylistDialog by remember { mutableStateOf(false) }
     var histQuery by rememberSaveable { mutableStateOf("") }
@@ -164,16 +165,49 @@ fun SavedScreen(
                 repository = repository,
                 onOpen = { WebMediaActivity.launch(context, it.url, it.title) }
             )
-            2 -> savedItemList(
-                items = state.favorites,
-                emptyLabel = "No favorites synced yet.",
-                favUrls = favUrls,
-                liveMap = state.liveStatus,
-                channelMode = true,
-                onRemove = { repository.toggleFavorite(it.url, it.title) },
-                repository = repository,
-                onOpen = { WebMediaActivity.launch(context, it.url, it.title) }
-            )
+            2 -> {
+                val liveCount = state.favorites.count { state.liveStatus[it.url.lowercase()]?.isLive == true }
+                item(key = "fav_live_filter", contentType = "filters") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = favLiveOnly,
+                            onClick = { favLiveOnly = !favLiveOnly },
+                            label = { Text("Live only ($liveCount)", fontSize = 12.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = DeckRed.copy(alpha = 0.2f),
+                                selectedLabelColor = DeckRed
+                            )
+                        )
+                    }
+                }
+                val visibleFavs = if (favLiveOnly) {
+                    state.favorites.filter { state.liveStatus[it.url.lowercase()]?.isLive == true }
+                } else {
+                    state.favorites
+                }
+                savedItemList(
+                    items = visibleFavs,
+                    emptyLabel = if (favLiveOnly) "No favorite channels are live right now." else "No favorites synced yet.",
+                    favUrls = favUrls,
+                    liveMap = state.liveStatus,
+                    channelMode = true,
+                    onRemove = { repository.toggleFavorite(it.url, it.title) },
+                    repository = repository,
+                    onOpen = { item ->
+                        val live = state.liveStatus[item.url.lowercase()]
+                        val openUrl = if (live != null && live.isLive && live.platform == "youtube" && live.gameName.startsWith("http")) {
+                            live.gameName
+                        } else {
+                            item.url
+                        }
+                        WebMediaActivity.launch(context, openUrl, item.title)
+                    }
+                )
+            }
             3 -> savedItemList(
                 items = state.watchLater,
                 emptyLabel = "Watch Later is empty.",

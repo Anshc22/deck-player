@@ -267,7 +267,9 @@ data class ContinueItem(
     val url: String,
     val title: String,
     val platform: String,
+    val channelName: String = "",
     val thumbUrl: String? = null,
+    val avatarUrl: String? = null,
     val resumeSec: Long,
     val durationSec: Long,
     val updatedAt: Long,
@@ -298,6 +300,41 @@ data class PlaylistGroup(
 )
 
 @Immutable
+data class VodItem(
+    val id: String,
+    val url: String,
+    val title: String,
+    val channelName: String,
+    val channelUrl: String,
+    val platform: String, // youtube, twitch, kick
+    val thumbUrl: String? = null,
+    val avatarUrl: String? = null,
+    val durationSec: Long = 0,
+    val views: Long = 0,
+    val publishedText: String = "",
+    val publishedAt: Long = 0,
+    val isLive: Boolean = false,
+    val watched: Boolean = false
+)
+
+@Immutable
+data class VideoChapter(
+    val title: String,
+    val startSec: Long
+)
+
+@Immutable
+data class VideoDetails(
+    val title: String = "",
+    val channelName: String = "",
+    val channelUrl: String = "",
+    val avatarUrl: String? = null,
+    val description: String = "",
+    val chapters: List<VideoChapter> = emptyList(),
+    val isLive: Boolean = false
+)
+
+@Immutable
 data class DeckUiState(
     val syncStatus: SyncStatus = SyncStatus(),
     val prefs: AppPreferences = AppPreferences(),
@@ -315,6 +352,8 @@ data class DeckUiState(
     val historyStats: HistoryStatsSummary = HistoryStatsSummary(),
     val liveStatus: Map<String, LiveChannelStatus> = emptyMap(),
     val checkingLive: Boolean = false,
+    val vods: List<VodItem> = emptyList(),
+    val loadingVods: Boolean = false,
     val nowPlaying: NowPlayingState? = null,
     val downloads: Map<String, DownloadTaskState> = emptyMap(),
     val downloadedFiles: List<DownloadedFile> = emptyList(),

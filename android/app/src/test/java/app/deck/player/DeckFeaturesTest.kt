@@ -27,6 +27,14 @@ class DeckFeaturesTest {
         assertEquals("xqc", PlatformMetaClient.extractKickSlug("https://kick.com/xqc"))
         assertNull(PlatformMetaClient.extractTwitchLogin("https://www.twitch.tv/directory/following"))
         assertNull(PlatformMetaClient.extractKickSlug("https://kick.com/categories"))
+        assertEquals("221100", PlatformMetaClient.extractTwitchVodId("https://www.twitch.tv/videos/221100"))
+        assertTrue(PlatformMetaClient.isValidAvatarUrl("https://yt3.googleusercontent.com/abc=s176-c-k-c0x00ffffff-no-rj"))
+        assertTrue(!PlatformMetaClient.isValidAvatarUrl("https://www.gstatic.com/images/branding/product/1x/googleg_48dp.png"))
+        val chs = PlatformMetaClient.parseChaptersFromDescription("0:00 Intro\n04:22 Deep Dive\n1:02:10 Conclusion")
+        assertEquals(3, chs.size)
+        assertEquals(0L, chs[0].startSec)
+        assertEquals(262L, chs[1].startSec)
+        assertEquals(3730L, chs[2].startSec)
     }
 
     @Test

@@ -140,7 +140,7 @@ fun HomeScreen(
                 Surface(
                     shape = CircleShape,
                     color = if (synced) DeckGreen.copy(alpha = 0.16f) else DeckSurfaceHigh,
-                    modifier = Modifier.clickable { onJumpToTab(3) }
+                    modifier = Modifier.clickable { onJumpToTab(4) }
                 ) {
                     Icon(
                         if (synced) Icons.Default.CloudDone else Icons.Default.CloudOff,
@@ -170,7 +170,7 @@ fun HomeScreen(
                             color = DeckTextMuted
                         )
                         Button(
-                            onClick = { onJumpToTab(3) },
+                            onClick = { onJumpToTab(4) },
                             colors = ButtonDefaults.buttonColors(containerColor = DeckAccent, contentColor = Color(0xFF06131D))
                         ) {
                             Text("Link Account", fontWeight = FontWeight.SemiBold)
@@ -180,21 +180,22 @@ fun HomeScreen(
             }
         }
 
-        // Live Now strip (Twitch & Kick Favorites currently streaming — exact Desktop .dk-avp + .dk-plat-badge combo)
+        // Live Now strip (YouTube, Twitch & Kick Favorites currently streaming — exact Desktop .dk-avp + .dk-plat-badge combo)
         if (liveChannels.isNotEmpty()) {
             item(key = "live_hdr", contentType = "section") {
-                SectionHeader(title = "Live Now (${liveChannels.size})", actionLabel = "Favorites", onAction = { onJumpToTab(2) })
+                SectionHeader(title = "Live Now (${liveChannels.size})", actionLabel = "Favorites", onAction = { onJumpToTab(3) })
             }
             item(key = "live_row", contentType = "live") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(liveChannels, key = { it.url }, contentType = { "live_chip" }) { ch ->
+                        val openUrl = if (ch.platform == "youtube" && ch.gameName.startsWith("http")) ch.gameName else ch.url
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = DeckSurface,
                             modifier = Modifier
                                 .width(228.dp)
                                 .border(1.dp, DeckRed.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
-                                .clickable { WebMediaActivity.launch(context, ch.url, ch.channelName) }
+                                .clickable { WebMediaActivity.launch(context, openUrl, ch.channelName) }
                         ) {
                             Row(
                                 modifier = Modifier.padding(12.dp),
@@ -229,13 +230,13 @@ fun HomeScreen(
                 SectionHeader(
                     title = "Your PCs & Offline Library",
                     actionLabel = "Browse all",
-                    onAction = { onJumpToTab(1) }
+                    onAction = { onJumpToTab(2) }
                 )
             }
             item(key = "pcs_strip", contentType = "pcs") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(state.peers, key = { it.peerId }, contentType = { "peer" }) { peer ->
-                        PeerStatusCard(peer = peer, onClick = { onJumpToTab(1) })
+                        PeerStatusCard(peer = peer, onClick = { onJumpToTab(2) })
                     }
                     item(key = "offline_chip", contentType = "peer") {
                         Surface(
@@ -243,7 +244,7 @@ fun HomeScreen(
                             color = DeckSurface,
                             modifier = Modifier
                                 .border(1.dp, DeckBorder, RoundedCornerShape(14.dp))
-                                .clickable { onJumpToTab(1) }
+                                .clickable { onJumpToTab(2) }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -310,7 +311,7 @@ fun HomeScreen(
                 SectionHeader(
                     title = "Saved Library (${state.library.size})",
                     actionLabel = "See all",
-                    onAction = { onJumpToTab(2) }
+                    onAction = { onJumpToTab(3) }
                 )
             }
             items(state.library.take(6), key = { "lib-${it.key}" }, contentType = { "saved_row" }) { item ->
@@ -326,12 +327,19 @@ fun HomeScreen(
                 SectionHeader(
                     title = "Favorites (${state.favorites.size})",
                     actionLabel = "See all",
-                    onAction = { onJumpToTab(2) }
+                    onAction = { onJumpToTab(3) }
                 )
             }
             items(state.favorites.take(5), key = { "fav-${it.key}" }, contentType = { "saved_row" }) { item ->
-                CompactMediaRow(item = item) {
-                    WebMediaActivity.launch(context, item.url, item.title)
+                val live = state.liveStatus[item.url.lowercase()]?.takeIf { it.isLive }
+                CompactMediaRow(
+                    item = if (live != null) item.copy(subtitle = "${live.viewerCount} watching · ${live.streamTitle.ifBlank { item.subtitle }}") else item,
+                    liveBadge = if (live != null) "LIVE" else null,
+                    channelMode = true,
+                    avatarOverride = live?.avatarUrl ?: state.liveStatus[item.url.lowercase()]?.avatarUrl
+                ) {
+                    val openUrl = if (live != null && live.platform == "youtube" && live.gameName.startsWith("http")) live.gameName else item.url
+                    WebMediaActivity.launch(context, openUrl, item.title)
                 }
             }
         }

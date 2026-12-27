@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,6 +31,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -114,6 +116,7 @@ fun DeckRootContent(
     val tabs = remember {
         listOf(
             NavTab("Home", Icons.Default.Home),
+            NavTab("VODs", Icons.Default.VideoLibrary),
             NavTab("TV & PCs", Icons.Default.Tv),
             NavTab("Saved", Icons.Default.Bookmarks),
             NavTab("Sync", Icons.Default.CloudSync)
@@ -122,7 +125,17 @@ fun DeckRootContent(
 
     Scaffold(
         containerColor = DeckBg,
-        snackbarHost = { SnackbarHost(snackHost) },
+        snackbarHost = {
+            SnackbarHost(snackHost) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = DeckSurfaceHigh,
+                    contentColor = DeckText,
+                    actionColor = DeckAccent,
+                    shape = RoundedCornerShape(12.dp)
+                )
+            }
+        },
         bottomBar = {
             Column {
                 // Persistent Now-Playing Mini-Bar above bottom nav (matching Desktop Deck #20)
@@ -212,17 +225,22 @@ fun DeckRootContent(
                         onJumpToTab = { selectedTab = it },
                         onOpenSearch = { searchOpen = true }
                     )
-                    1 -> TvLibraryScreen(
+                    1 -> VodBrowserScreen(
                         state = state,
                         repository = repository,
                         onOpenSearch = { searchOpen = true }
                     )
-                    2 -> SavedScreen(
+                    2 -> TvLibraryScreen(
                         state = state,
                         repository = repository,
                         onOpenSearch = { searchOpen = true }
                     )
-                    3 -> AccountSyncScreen(
+                    3 -> SavedScreen(
+                        state = state,
+                        repository = repository,
+                        onOpenSearch = { searchOpen = true }
+                    )
+                    4 -> AccountSyncScreen(
                         state = state,
                         repository = repository
                     )
