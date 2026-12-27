@@ -299,6 +299,8 @@ test('buildSilentInstallCommand waits for exit, runs silent /S /D=, cleans temp 
   });
   assert.match(elevCmd, /-ArgumentList '\/allusers \/S \/D=C:\\Program Files\\Deck' -Verb RunAs -Wait/);
   assert.match(elevCmd, /last-update\.log/);
+  assert.match(elevCmd, /Stop-Process -Force/);
+  assert.doesNotMatch(elevCmd, /\[IO\.File\]::Open\(\$targetExe/, 'elevated installs must not run unelevated ReadWrite lock probe on Program Files');
 });
 
 // ——— Newer release published while an older update is pending ———

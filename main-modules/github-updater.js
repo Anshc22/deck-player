@@ -100,8 +100,12 @@ function buildSilentInstallCommand({ pid, installerPath, installDir, execPath, n
     ? `"[$(Get-Date -Format o)] exit=$exitCode elevated=${needsElevation} dir=${esc(installDir)} err=$errMsg" | Out-File -FilePath '${esc(logPath)}' -Encoding utf8 -Append`
     : '';
   // Wait for the main PID plus any lingering Electron child processes (GPU/media/renderer)
-  // that share execPath, and verify execPath is unlocked before invoking NSIS /S so a
-  // partial overwrite can never leave an old EXE paired with a new app.asar (ASAR integrity crash).
+  // that share execPath before invoking NSIS /S so a partial overwrite can never leave
+  // an old EXE paired with a new app.asar (ASAR integrity crash).
+  // For user-writable installs (needsElevation=false), also verify an exclusive ReadWrite
+  // file lock on execPath. For per-machine installs (needsElevation=true, e.g. Program Files),
+  // skip the unelevated ReadWrite probe because BUILTIN\Users only has RX there and
+  // [IO.File]::Open(..., ReadWrite) always throws UnauthorizedAccessException even when unlocked.
   const execEsc = esc(execPath);
   const waitChildren = [
     `$targetExe = '${execEsc}'`,
@@ -109,10 +113,12 @@ function buildSilentInstallCommand({ pid, installerPath, installDir, execPath, n
     'while ((Get-Date) -lt $deadline) { $alive = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $targetExe } catch { $false } }); if ($alive.Count -eq 0) { break }; Start-Sleep -Milliseconds 300 }',
     '$alive = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $targetExe } catch { $false } }); if ($alive.Count -gt 0) { $alive | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500 }'
   ].join('; ');
-  const lockCheck = [
-    '$locked = $false',
-    'if (Test-Path -LiteralPath $targetExe) { $locked = $true; for ($i = 0; $i -lt 5; $i++) { try { $fs = [IO.File]::Open($targetExe, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None); $fs.Close(); $locked = $false; break } catch { Start-Sleep -Milliseconds 500 } } }'
-  ].join('; ');
+  const lockCheck = needsElevation
+    ? '$locked = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $targetExe } catch { $false } }).Count -gt 0'
+    : [
+        '$locked = $false',
+        'if (Test-Path -LiteralPath $targetExe) { $locked = $true; for ($i = 0; $i -lt 5; $i++) { try { $fs = [IO.File]::Open($targetExe, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None); $fs.Close(); $locked = $false; break } catch { Start-Sleep -Milliseconds 500 } } }'
+      ].join('; ');
   return [
     `Wait-Process -Id ${Number(pid) || 0} -Timeout 20 -ErrorAction SilentlyContinue`,
     'Start-Sleep -Milliseconds 600',
