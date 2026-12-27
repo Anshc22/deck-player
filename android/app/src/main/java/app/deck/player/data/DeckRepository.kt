@@ -1651,6 +1651,7 @@ class DeckRepository(
         var thumb: String? = null
         var avatar: String? = null
         var addedAt = 0L
+        var publishedAt = 0L
         var sub = ""
         if (el is JsonPrimitive && el.isString) {
             url = el.content
@@ -1664,6 +1665,10 @@ class DeckRepository(
             thumb = el["thumb"]?.jsonPrimitive?.contentOrNull ?: el["thumbnail"]?.jsonPrimitive?.contentOrNull
             avatar = el["avatar"]?.jsonPrimitive?.contentOrNull ?: el["avatarUrl"]?.jsonPrimitive?.contentOrNull
             addedAt = el["addedAt"]?.jsonPrimitive?.longOrNull ?: el["updatedAt"]?.jsonPrimitive?.longOrNull ?: 0L
+            publishedAt = el["publishedAt"]?.jsonPrimitive?.longOrNull
+                ?: el["dateMs"]?.jsonPrimitive?.longOrNull
+                ?: el["pubMs"]?.jsonPrimitive?.longOrNull
+                ?: 0L
             sub = el["channel"]?.jsonPrimitive?.contentOrNull ?: el["author"]?.jsonPrimitive?.contentOrNull ?: ""
         } else {
             return null
@@ -1686,6 +1691,7 @@ class DeckRepository(
             thumbUrl = thumb ?: youtubeThumb(url),
             avatarUrl = resolvedAvatar,
             addedAt = addedAt,
+            publishedAt = publishedAt,
             resumeSec = resObj?.get("t")?.jsonPrimitive?.doubleOrNull?.toLong() ?: 0L,
             durationSec = resObj?.get("dur")?.jsonPrimitive?.doubleOrNull?.toLong() ?: 0L,
             watched = wObj?.get("done")?.jsonPrimitive?.booleanOrNull == true

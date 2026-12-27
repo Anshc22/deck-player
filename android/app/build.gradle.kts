@@ -13,8 +13,8 @@ android {
         applicationId = "app.deck.player"
         minSdk = 26
         targetSdk = 35
-        versionCode = 134500
-        versionName = "1.3.45"
+        versionCode = 134600
+        versionName = "1.3.46"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

@@ -84,7 +84,9 @@ fun SavedScreen(
     var section by rememberSaveable { mutableIntStateOf(initialSection) }
     var favLiveOnly by rememberSaveable { mutableStateOf(false) }
     var listQuery by rememberSaveable { mutableStateOf("") }
-    var listSort by rememberSaveable { mutableStateOf("newest") } // newest | title | unwatched
+    var listSort by rememberSaveable { mutableStateOf("newest") } // newest | oldest | alpha | alpha_desc | unwatched
+    var groupByChannel by rememberSaveable { mutableStateOf(false) }
+    var collapsedGroups by remember { mutableStateOf(setOf<String>()) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showNewPlaylistDialog by remember { mutableStateOf(false) }
     var playlistPickerItem by remember { mutableStateOf<SavedMediaItem?>(null) }
@@ -104,15 +106,32 @@ fun SavedScreen(
         )
     }
 
+    fun itemSortTs(it: SavedMediaItem): Long = if (it.publishedAt > 0L) it.publishedAt else it.addedAt
+
     fun filterAndSort(src: List<SavedMediaItem>): List<SavedMediaItem> {
         val q = listQuery.trim().lowercase()
         val f = if (q.isEmpty()) src else src.filter {
             it.title.lowercase().contains(q) || it.subtitle.lowercase().contains(q) || it.platform.lowercase().contains(q)
         }
         return when (listSort) {
-            "title" -> f.sortedBy { it.title.lowercase() }
+            "newest" -> f.sortedWith(compareByDescending<SavedMediaItem> { itemSortTs(it) }.thenBy { it.title.lowercase() })
+            "oldest" -> f.sortedWith(compareBy<SavedMediaItem> { itemSortTs(it).let { t -> if (t > 0L) t else Long.MAX_VALUE } }.thenBy { it.title.lowercase() })
+            "alpha", "title" -> f.sortedBy { it.title.lowercase() }
+            "alpha_desc" -> f.sortedByDescending { it.title.lowercase() }
             "unwatched" -> f.filterNot { it.watched }
             else -> f
+        }
+    }
+
+    fun groupAndSort(src: List<SavedMediaItem>): List<Pair<String, List<SavedMediaItem>>> {
+        val sortedItems = filterAndSort(src)
+        val grouped = sortedItems.groupBy { it.subtitle.ifBlank { it.platform.replaceFirstChar { c -> c.uppercase() } } }
+        val entries = grouped.entries.map { it.key to it.value }
+        return when (listSort) {
+            "newest" -> entries.sortedWith(compareByDescending<Pair<String, List<SavedMediaItem>>> { (_, list) -> list.maxOfOrNull { itemSortTs(it) } ?: 0L }.thenBy { it.first.lowercase() })
+            "oldest" -> entries.sortedWith(compareBy<Pair<String, List<SavedMediaItem>>> { (_, list) -> list.map { itemSortTs(it) }.filter { it > 0L }.minOrNull() ?: Long.MAX_VALUE }.thenBy { it.first.lowercase() })
+            "alpha_desc" -> entries.sortedByDescending { it.first.lowercase() }
+            else -> entries.sortedBy { it.first.lowercase() }
         }
     }
 
@@ -199,7 +218,23 @@ fun SavedScreen(
                                 )
                             }
                         }
-                        listOf("newest" to "Newest", "title" to "A–Z", "unwatched" to "Unwatched").forEach { (id, lbl) ->
+                        if (section == 0 || section == 1 || section == 3) {
+                            item(key = "group_toggle") {
+                                FilterChip(
+                                    selected = groupByChannel,
+                                    onClick = { groupByChannel = !groupByChannel },
+                                    label = { Text(if (groupByChannel) "Grouped" else "Group", fontSize = 12.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DeckAccent.copy(alpha = 0.2f), selectedLabelColor = DeckAccent)
+                                )
+                            }
+                        }
+                        listOf(
+                            "newest" to "Newest",
+                            "oldest" to "Oldest",
+                            "alpha" to "A → Z",
+                            "alpha_desc" to "Z → A",
+                            "unwatched" to "Unwatched"
+                        ).forEach { (id, lbl) ->
                             if (section == 2 && id == "unwatched") return@forEach
                             item(key = "sort-$id") {
                                 FilterChip(
@@ -216,7 +251,44 @@ fun SavedScreen(
         }
 
         when (section) {
-            0 -> savedItemList(
+            0 -> if (groupByChannel) {
+                val groups = groupAndSort(state.library)
+                if (groups.isEmpty()) item(key = "lib_empty_g") { EmptyCard("Your synced Library is empty.") }
+                groups.forEach { (gName, gItems) ->
+                    val closed = gName in collapsedGroups
+                    item(key = "lib_g_$gName", contentType = "group_hdr") {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = DeckSurfaceHigh,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                collapsedGroups = if (closed) collapsedGroups - gName else collapsedGroups + gName
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(if (closed) "▸" else "▾", color = DeckAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text(gName, color = DeckText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${gItems.size}", color = DeckTextMuted, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    if (!closed) {
+                        savedItemList(
+                            items = gItems,
+                            emptyLabel = "",
+                            favUrls = favUrls,
+                            liveMap = state.liveStatus,
+                            onRemove = { repository.removeFromLibrary(it.url) },
+                            onAddToPlaylist = { playlistPickerItem = it },
+                            repository = repository,
+                            onOpen = { repository.openEmbeddedPlayer(it.url, it.title) }
+                        )
+                    }
+                }
+            } else savedItemList(
                 items = filterAndSort(state.library),
                 emptyLabel = "Your synced Library is empty.",
                 favUrls = favUrls,

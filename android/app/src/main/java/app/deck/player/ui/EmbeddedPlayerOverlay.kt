@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -174,13 +175,21 @@ fun EmbeddedPlayerOverlay(
                     return false
                 }
 
+                override fun onPageCommitVisible(view: WebView?, url: String?) {
+                    super.onPageCommitVisible(view, url)
+                    val u = url.orEmpty()
+                    if (u.contains("youtube.com/watch") || u.contains("m.youtube.com/watch")) {
+                        view?.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null)
+                    }
+                }
+
                 override fun onPageFinished(view: WebView?, loadedUrl: String?) {
                     super.onPageFinished(view, loadedUrl)
                     val u = loadedUrl.orEmpty()
                     if (u.contains("youtube.com/watch") || u.contains("m.youtube.com/watch")) {
                         view?.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null)
-                        view?.postDelayed({ view.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null) }, 500L)
-                        view?.postDelayed({ view.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null) }, 1400L)
+                        view?.postDelayed({ view.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null) }, 350L)
+                        view?.postDelayed({ view.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null) }, 1100L)
                     }
                 }
 
@@ -329,7 +338,8 @@ fun EmbeddedPlayerOverlay(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val portraitVideoH = (maxHeight * 0.60f).coerceAtLeast(240.dp)
         // Expanded chrome background & bottom panel (hidden in landscape / manual fullscreen so video fills 100% of screen)
         if (isExpanded && !isFullPlayer) {
             Column(
@@ -380,8 +390,8 @@ fun EmbeddedPlayerOverlay(
                     }
                 }
 
-                // Spacer reserving exact 16:9 slot for the persistent WebView overlaid right below
-                Spacer(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                // Spacer reserving 60% of the screen height for the persistent video player overlaid right below
+                Spacer(modifier = Modifier.fillMaxWidth().height(portraitVideoH))
 
                 // Bottom panel (Channel + RYD + Tabs: Chapters / Live Chat / Transcript / Moments / Up Next)
                 val chanName = details.channelName
@@ -740,7 +750,7 @@ fun EmbeddedPlayerOverlay(
                 .statusBarsPadding()
                 .padding(top = 56.dp)
                 .fillMaxWidth()
-                .aspectRatio(16f / 9f)
+                .height(portraitVideoH)
                 .background(Color.Black)
             isFloating -> Modifier
                 .align(Alignment.BottomEnd)
@@ -893,45 +903,12 @@ private fun loadEmbedHtml(
 ) {
     when {
         ytId != null -> {
-            // Use www.youtube.com (NOT youtube-nocookie.com) so synced YouTube Premium cookies apply
-            // and the embed stays 100% edge-to-edge 16:9 with zero m.youtube.com header/title clutter.
-            val html = """
-                <!DOCTYPE html>
-                <html>
-                <head>
-                  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-                  <style>html,body{margin:0;padding:0;width:100vw;height:100vh;background:#000;overflow:hidden;}#player,iframe{position:fixed;inset:0;width:100vw;height:100vh;border:0;}</style>
-                </head>
-                <body>
-                  <div id="player"></div>
-                  <script src="https://www.youtube.com/iframe_api"></script>
-                  <script>
-                    var p=null;
-                    function onYouTubeIframeAPIReady(){
-                      p=new YT.Player('player',{
-                        width:'100%',height:'100%',
-                        videoId:'$ytId',
-                        host:'https://www.youtube.com',
-                        playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,iv_load_policy:3,fs:1,start:$startSec,origin:'https://www.youtube.com'},
-                        events:{
-                          onError:function(e){try{if(window.DeckBridge&&window.DeckBridge.onEmbedError)window.DeckBridge.onEmbedError(e&&e.data||0);}catch(_){}}
-                        }
-                      });
-                    }
-                    setInterval(function(){
-                      try{
-                        if(p&&p.getCurrentTime&&p.getDuration&&window.DeckBridge){
-                          window.DeckBridge.onProgress(p.getCurrentTime()||0, p.getDuration()||0);
-                        }
-                      }catch(e){}
-                    }, 3000);
-                    window.deckSeek=function(s){try{if(p&&p.seekTo)p.seekTo(s,true);}catch(e){}};
-                    window.deckSetRate=function(r){try{if(p&&p.setPlaybackRate)p.setPlaybackRate(r);}catch(e){}};
-                  </script>
-                </body>
-                </html>
-            """.trimIndent()
-            wv.loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null)
+            // Load m.youtube.com/watch directly + inject YT_MOBILE_CLEAN_VIDEO_JS to strip all
+            // mobile webpage chrome. Avoids YouTube's WebView embed Error 152-4 permanently while
+            // keeping YouTube Premium ad-free playback, native quality/captions, and full controls.
+            val watchUrl = "https://m.youtube.com/watch?v=$ytId" +
+                if (startSec > 0L) "&t=${startSec}s" else ""
+            wv.loadUrl(watchUrl)
         }
         twVod != null -> {
             val html = """<!DOCTYPE html><html><body style="margin:0;background:#000;overflow:hidden;"><iframe src="https://player.twitch.tv/?video=$twVod&parent=localhost&autoplay=true" style="border:0;width:100vw;height:100vh;" allowfullscreen allow="autoplay; fullscreen"></iframe></body></html>"""
@@ -968,6 +945,8 @@ internal const val YT_MOBILE_CLEAN_VIDEO_JS = """
         'video.html5-main-video{width:100%!important;height:100%!important;left:0!important;top:0!important;object-fit:contain!important;}';
       (document.head || document.documentElement).appendChild(st);
     }
+    var vid = document.querySelector('video');
+    if (vid && vid.paused) { try { vid.play().catch(function(){}); } catch(_){} }
     window.deckSeek = function(s){ try { var v = document.querySelector('video'); if (v) v.currentTime = s; } catch(_){} };
     window.deckSetRate = function(r){ try { var v = document.querySelector('video'); if (v) v.playbackRate = r; } catch(_){} };
     if (!window.__deckYtCleanPoll) {

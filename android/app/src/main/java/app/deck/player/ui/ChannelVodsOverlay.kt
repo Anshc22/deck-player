@@ -107,6 +107,8 @@ fun ChannelVodsOverlay(
             "views" -> filtered.sortedByDescending { it.views }
             "duration" -> filtered.sortedByDescending { it.durationSec }
             "oldest" -> filtered.sortedBy { if (it.publishedAt > 0L) it.publishedAt else Long.MAX_VALUE }
+            "alpha" -> filtered.sortedBy { it.title.lowercase() }
+            "alpha_desc" -> filtered.sortedByDescending { it.title.lowercase() }
             else -> filtered.sortedByDescending { it.publishedAt }
         }
     }
@@ -208,7 +210,14 @@ fun ChannelVodsOverlay(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(
-                            listOf("newest" to "Newest", "views" to "Most Views", "duration" to "Longest", "oldest" to "Oldest"),
+                            listOf(
+                                "newest" to "Newest",
+                                "oldest" to "Oldest",
+                                "views" to "Most Views",
+                                "duration" to "Longest",
+                                "alpha" to "A → Z",
+                                "alpha_desc" to "Z → A"
+                            ),
                             key = { it.first }
                         ) { (id, lbl) ->
                             FilterChip(

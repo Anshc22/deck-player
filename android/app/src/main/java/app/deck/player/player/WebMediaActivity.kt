@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -293,7 +294,7 @@ class WebMediaActivity : ComponentActivity() {
                         val playerMod = if (hideChrome) {
                             Modifier.fillMaxSize()
                         } else {
-                            Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                            Modifier.fillMaxWidth().fillMaxHeight(0.60f)
                         }
 
                         AndroidView(
@@ -320,13 +321,21 @@ class WebMediaActivity : ComponentActivity() {
                                             return false
                                         }
 
+                                        override fun onPageCommitVisible(view: WebView?, url: String?) {
+                                            super.onPageCommitVisible(view, url)
+                                            val u = url.orEmpty()
+                                            if (u.contains("youtube.com/watch") || u.contains("m.youtube.com/watch")) {
+                                                view?.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null)
+                                            }
+                                        }
+
                                         override fun onPageFinished(view: WebView?, loadedUrl: String?) {
                                             super.onPageFinished(view, loadedUrl)
                                             val u = loadedUrl.orEmpty()
                                             if (u.contains("youtube.com/watch") || u.contains("m.youtube.com/watch")) {
                                                 view?.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null)
-                                                view?.postDelayed({ view.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null) }, 500L)
-                                                view?.postDelayed({ view.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null) }, 1400L)
+                                                view?.postDelayed({ view.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null) }, 350L)
+                                                view?.postDelayed({ view.evaluateJavascript(YT_MOBILE_CLEAN_VIDEO_JS, null) }, 1100L)
                                             }
                                         }
 
@@ -852,46 +861,9 @@ class WebMediaActivity : ComponentActivity() {
     ) {
         when {
             ytId != null -> {
-                val html = """
-                    <!DOCTYPE html>
-                    <html>
-                    <head>
-                      <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-                      <style>
-                        html,body{margin:0;padding:0;width:100vw;height:100vh;background:#000;overflow:hidden;}
-                        #player,iframe{position:fixed;inset:0;width:100vw;height:100vh;border:0;}
-                      </style>
-                    </head>
-                    <body>
-                      <div id="player"></div>
-                      <script src="https://www.youtube.com/iframe_api"></script>
-                      <script>
-                        var p=null;
-                        function onYouTubeIframeAPIReady(){
-                          p=new YT.Player('player',{
-                            width:'100%',height:'100%',
-                            videoId:'$ytId',
-                            host:'https://www.youtube.com',
-                            playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,iv_load_policy:3,fs:1,start:$startSec,origin:'https://www.youtube.com'},
-                            events:{
-                              onError:function(e){try{if(window.DeckBridge&&window.DeckBridge.onEmbedError)window.DeckBridge.onEmbedError(e&&e.data||0);}catch(_){}}
-                            }
-                          });
-                        }
-                        setInterval(function(){
-                          try{
-                            if(p&&p.getCurrentTime&&p.getDuration&&window.DeckBridge){
-                              window.DeckBridge.onProgress(p.getCurrentTime()||0, p.getDuration()||0);
-                            }
-                          }catch(e){}
-                        }, 3000);
-                        window.deckSeek=function(s){try{if(p&&p.seekTo)p.seekTo(s,true);}catch(e){}};
-                        window.deckSetRate=function(r){try{if(p&&p.setPlaybackRate)p.setPlaybackRate(r);}catch(e){}};
-                      </script>
-                    </body>
-                    </html>
-                """.trimIndent()
-                wv.loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null)
+                val watchUrl = "https://m.youtube.com/watch?v=$ytId" +
+                    if (startSec > 0L) "&t=${startSec}s" else ""
+                wv.loadUrl(watchUrl)
             }
             twVod != null -> {
                 val html = """
