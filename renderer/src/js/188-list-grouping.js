@@ -77,6 +77,14 @@
       return Number.isFinite(cand) && cand > 0 ? cand : 0;
     } catch (_) { return 0; }
   }
+  function lgItemTitle(x) {
+    try {
+      const dom = x?.el?.querySelector?.('.q-label,.cc-label,.label')?.textContent?.trim() || '';
+      if (dom) return dom;
+      const vi = (typeof deckVinfoGet === 'function' && x && x.url) ? (deckVinfoGet(x.url) || {}) : {};
+      return String(vi.title || x?.title || '').trim();
+    } catch (_) { return String(x?.title || ''); }
+  }
   function lgSortItems(arr, sort) {
     if (!arr || arr.length < 2 || sort === 'default') return arr;
     const copy = arr.slice();
@@ -89,17 +97,17 @@
         return (ta - tb) || ((a._idx || 0) - (b._idx || 0));
       });
     } else if (sort === 'newest') {
-      copy.sort((a, b) => (lgItemPubMs(b) - lgItemPubMs(a)) || LG_ALPHA_CMP(a.title, b.title));
+      copy.sort((a, b) => (lgItemPubMs(b) - lgItemPubMs(a)) || LG_ALPHA_CMP(lgItemTitle(a), lgItemTitle(b)));
     } else if (sort === 'oldest') {
       copy.sort((a, b) => {
         const ta = lgItemPubMs(a) || Number.MAX_SAFE_INTEGER;
         const tb = lgItemPubMs(b) || Number.MAX_SAFE_INTEGER;
-        return (ta - tb) || LG_ALPHA_CMP(a.title, b.title);
+        return (ta - tb) || LG_ALPHA_CMP(lgItemTitle(a), lgItemTitle(b));
       });
     } else if (sort === 'alpha') {
-      copy.sort((a, b) => LG_ALPHA_CMP(a.title, b.title));
+      copy.sort((a, b) => LG_ALPHA_CMP(lgItemTitle(a), lgItemTitle(b)));
     } else if (sort === 'alpha-desc') {
-      copy.sort((a, b) => LG_ALPHA_CMP(b.title, a.title));
+      copy.sort((a, b) => LG_ALPHA_CMP(lgItemTitle(b), lgItemTitle(a)));
     }
     return copy;
   }
@@ -312,7 +320,7 @@
   function lgInput(id) {
     const L=LGRP.lists[id],box=L?.container();if(!box||!lgOwned(id))return null;
     const items=(L.items(box)||[]).filter(x=>x?.el&&x.url),mode=lgMode(id),sort=lgSort(id);
-    const ids=items.map((x,idx)=>Object.assign(lgIdentity(x.url,x.label,x.info),{el:x.el,_idx:idx}));
+    const ids=items.map((x,idx)=>Object.assign(lgIdentity(x.url,x.label,x.info),{el:x.el,_idx:Number.isFinite(x.qIdx)?x.qIdx:idx}));
     const needDate = sort === 'newest' || sort === 'oldest';
     const needAdded = sort === 'added-newest' || sort === 'added-oldest';
     const signature=JSON.stringify([mode,sort,lgAiReady(),(lgStore()[id]||{}).collapsed||{},L.aiError||'',(mode==='topics'||mode.startsWith('ai'))?[hsTopicDepth(),[...hsTopicRemoved()]]:null,ids.map((x,i)=>[
@@ -468,9 +476,13 @@
     if(lgCurrent(input)){lgMaintain(input,options);return false;}
     const {L,box,items,ids,mode,sort}=input;
     const focusHead=document.activeElement?.closest?.('.lg-head'),focusKey=focusHead?.parentElement===box?focusHead.dataset.lgKey:null;
+    const wasWindowed = box.dataset.windowed === 'true';
     let complete=false;
     L.applying = true;
     try {
+      if (wasWindowed && typeof DeckWindowedList !== 'undefined' && typeof DeckWindowedList.restore === 'function') {
+        DeckWindowedList.restore(box);
+      }
       box.querySelectorAll(':scope > .lg-head').forEach(h => h.remove());
       Array.from(box.children).forEach(el => { el.style.removeProperty('grid-column'); el.style.removeProperty('grid-row'); });
       items.forEach((x) => { x.el.style.removeProperty('order'); x.el.style.removeProperty('--lg-depth'); delete x.el.dataset.lgParent; x.el.classList.remove('lg-hidden', 'lg-in-chan', 'lg-in-group','lg-ai-item'); });
@@ -586,6 +598,9 @@
       }
       if(typeof deck189HideEmptyGroups==='function')deck189HideEmptyGroups(box);
       if (L.orient === 'row' && box.classList.contains('lg-on')) lgReelLayout(box);
+      if (wasWindowed && typeof DeckWindowedList !== 'undefined' && typeof DeckWindowedList.mount === 'function') {
+        DeckWindowedList.mount(box);
+      }
       L.applying = false;
       if (id === 'queue') deckQueueNowPlayingSync();
       lgPaintControls(id, lgMode(id));
@@ -737,7 +752,21 @@
     deckGroupList('queue', {
       title: 'Media library',
       container: () => document.getElementById('queueList'),
-      items: (box) => DeckWindowedList.children(box).filter(el=>el.matches('.queue-item')).map((el, i) => { const it = (typeof ytQueue !== 'undefined' && ytQueue[i]) || {}; return { el, url: el._qurl || it.url, label: it.label || '',info:it }; }),
+      items: (box) => {
+        const byUrl = new Map();
+        if (typeof ytQueue !== 'undefined' && Array.isArray(ytQueue)) {
+          for (let j = 0; j < ytQueue.length; j++) {
+            const q = ytQueue[j];
+            if (q && q.url && !byUrl.has(q.url)) byUrl.set(q.url, { it: q, qIdx: j });
+          }
+        }
+        return DeckWindowedList.children(box).filter(el=>el.matches('.queue-item')).map((el, i) => {
+          const hit = (el._qurl && byUrl.get(el._qurl)) || null;
+          const it = hit ? hit.it : ((typeof ytQueue !== 'undefined' && ytQueue[i]) || {});
+          const qIdx = hit ? hit.qIdx : i;
+          return { el, url: el._qurl || it.url, label: it.label || '', info: it, qIdx };
+        });
+      },
       controls: () => document.querySelector('#queuePanel > .q-head:not(.q-tools)'),
       controlsBefore: (host) => host.querySelector(':scope > label')
     });

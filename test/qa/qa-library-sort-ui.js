@@ -126,6 +126,43 @@ function copyProfile(src, dst) {
       assert.notDeepEqual(addedNewRes.chans, addedOldRes.chans, 'Newest added and Earliest added must reverse group order');
     }
 
+    // 3b. Windowed-list regression check: expand a multi-item group after sorting, then switch sorts again
+    const multiChanKey = await page.evaluate(() => {
+      const heads = Array.from(document.querySelectorAll('#queueList > .lg-head.lg-chan'));
+      const multi = heads.find(h => (+h.querySelector('.lg-count')?.textContent || 0) >= 3);
+      return multi ? { key: multi.dataset.lgKey, name: multi.querySelector('.lg-name')?.textContent?.trim(), totalHeads: document.querySelectorAll('#queueList > .lg-head').length } : null;
+    });
+    if (multiChanKey) {
+      await page.selectOption('#queueInlineSort', 'alpha');
+      await page.waitForTimeout(400);
+      await page.locator('#queueList > .lg-head.lg-chan[data-lg-key="' + multiChanKey.key.replace(/"/g, '\\"') + '"]').click();
+      await page.waitForTimeout(500);
+      const afterExpandAlpha = await page.evaluate((k) => {
+        const list = document.getElementById('queueList');
+        const domHeads = list.querySelectorAll(':scope > .lg-head').length;
+        const rows = Array.from(list.querySelectorAll(':scope > .queue-item:not(.lg-hidden)'))
+          .filter(el => el.dataset.lgParent === k)
+          .sort((a, b) => (+a.style.order || 0) - (+b.style.order || 0))
+          .map(el => el.querySelector('.q-label')?.textContent?.trim() || '');
+        const chans = Array.from(list.querySelectorAll(':scope > .lg-head.lg-chan'))
+          .sort((a, b) => (+a.style.order || 0) - (+b.style.order || 0))
+          .map(h => h.querySelector('.lg-name')?.textContent?.trim() || '');
+        return { domHeads, rows, chans };
+      }, multiChanKey.key);
+      console.log('EXPAND_ALPHA:', JSON.stringify({ name: multiChanKey.name, domHeads: afterExpandAlpha.domHeads, rowCount: afterExpandAlpha.rows.length, first3: afterExpandAlpha.rows.slice(0, 3) }));
+      assert.equal(afterExpandAlpha.domHeads, multiChanKey.totalHeads, 'No duplicate/stale headers after sort + expand');
+      assert.ok(afterExpandAlpha.rows.length >= 3, 'Expanded group must show its items');
+      const rowsAlphaSorted = afterExpandAlpha.rows.slice().sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }));
+      assert.deepEqual(afterExpandAlpha.rows, rowsAlphaSorted, 'Items inside expanded group must be sorted A -> Z');
+      await shotPanel('04-library-sort-expanded-group-alpha.png');
+
+      // Switch to added-oldest while group is expanded and verify no duplicate headers
+      await page.selectOption('#queueInlineSort', 'added-oldest');
+      await page.waitForTimeout(500);
+      const afterSortWhileExpanded = await page.evaluate(() => document.querySelectorAll('#queueList > .lg-head').length);
+      assert.equal(afterSortWhileExpanded, multiChanKey.totalHeads, 'No duplicate/stale headers when re-sorting while expanded');
+    }
+
     // 4. Reload persistence check
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__deckReady === true, null, { timeout: 25000 });
