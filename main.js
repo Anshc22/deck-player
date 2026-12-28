@@ -402,6 +402,72 @@ const xFeed = require('./main-modules/x-feed').create({ app, ipcMain, session, g
 const socialFeeds = require('./main-modules/social-feed').create({ app, ipcMain, session, getMainWindow: () => mainWindow });
 let scrobblerRuntime = null;
 let cloudSyncAuthWin = null;
+async function readPlatformCookies(domainRe, isSignedInFn) {
+  try {
+    const readFrom = async (ses) => {
+      const all = await ses.cookies.get({});
+      const matched = (all || []).filter(c => c && domainRe.test(String(c.domain || '')));
+      if (!isSignedInFn(matched)) return { signedIn: false, cookies: [] };
+      const nowSec = Date.now() / 1000;
+      const cookies = matched
+        .filter(c => !c.expirationDate || c.expirationDate > nowSec)
+        .map(c => ({
+          name: String(c.name || ''),
+          value: String(c.value || ''),
+          domain: String(c.domain || ''),
+          path: String(c.path || '/'),
+          secure: !!c.secure,
+          httpOnly: !!c.httpOnly,
+          sameSite: c.sameSite || 'unspecified',
+          expirationDate: c.expirationDate ? Math.floor(c.expirationDate) : null
+        }))
+        .filter(c => c.name && c.domain)
+        .sort((a, b) => (a.domain + '|' + a.path + '|' + a.name).localeCompare(b.domain + '|' + b.path + '|' + b.name));
+      return { signedIn: true, cookies };
+    };
+    const primary = await readFrom(session.defaultSession);
+    if (primary.signedIn) return primary;
+    try { return await readFrom(session.fromPartition('persist:web')); } catch (_) { return primary; }
+  } catch (_) { return { signedIn: false, cookies: [] }; }
+}
+async function applyPlatformCookies(payload, providerName) {
+  try {
+    if (!payload || !payload.signedIn || !Array.isArray(payload.cookies) || !payload.cookies.length) return false;
+    const nowSec = Date.now() / 1000;
+    const targets = [session.defaultSession];
+    try { targets.push(session.fromPartition('persist:web')); } catch (_) {}
+    let applied = 0;
+    for (const ses of targets) {
+      let sesApplied = 0;
+      for (const c of payload.cookies) {
+        if (!c || !c.name || !c.domain) continue;
+        if (c.expirationDate && c.expirationDate <= nowSec) continue;
+        const cleanDomain = String(c.domain).replace(/^\./, '');
+        const url = (c.secure ? 'https://' : 'http://') + cleanDomain + (c.path || '/');
+        const details = {
+          url,
+          name: c.name,
+          value: c.value || '',
+          path: c.path || '/',
+          secure: !!c.secure,
+          httpOnly: !!c.httpOnly
+        };
+        if (c.sameSite && ['unspecified', 'no_restriction', 'lax', 'strict'].includes(c.sameSite)) details.sameSite = c.sameSite;
+        if (String(c.domain).startsWith('.') && !c.name.startsWith('__Host-')) details.domain = c.domain;
+        if (c.expirationDate) details.expirationDate = c.expirationDate;
+        try { await ses.cookies.set(details); sesApplied++; } catch (_) {}
+      }
+      if (sesApplied > 0) {
+        applied += sesApplied;
+        try { await ses.cookies.flushStore(); } catch (_) {}
+      }
+    }
+    if (applied > 0 && mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.webContents.send('deck-signin-done', { provider: providerName }); } catch (_) {}
+    }
+    return applied > 0;
+  } catch (_) { return false; }
+}
 const cloudSync = require('./main-modules/supabase-sync').create({
   userDataDir: app.getPath('userData'),
   safeStorage: { canUse: canUseSafeStorage, encrypt: encryptSecretValue, decrypt: decryptSecretValue },
@@ -417,74 +483,21 @@ const cloudSync = require('./main-modules/supabase-sync').create({
     tokens = Object.assign(tokens || {}, next || {});
     saveTokens(tokens, true);
   },
-  getYtCookies: async () => {
-    try {
-      const readFrom = async (ses) => {
-        const all = await ses.cookies.get({});
-        const ytAll = (all || []).filter(c => c && /(?:^|\.)youtube\.com$|(?:^|\.)google\.com$/i.test(String(c.domain || '')));
-        const ytNames = new Set(ytAll.filter(c => /(?:^|\.)youtube\.com$/i.test(String(c.domain || ''))).map(c => c.name));
-        const signedIn = ['SAPISID', '__Secure-3PAPISID', 'SID', 'LOGIN_INFO'].some(n => ytNames.has(n));
-        if (!signedIn) return { signedIn: false, cookies: [] };
-        const nowSec = Date.now() / 1000;
-        const cookies = ytAll
-          .filter(c => !c.expirationDate || c.expirationDate > nowSec)
-          .map(c => ({
-            name: String(c.name || ''),
-            value: String(c.value || ''),
-            domain: String(c.domain || ''),
-            path: String(c.path || '/'),
-            secure: !!c.secure,
-            httpOnly: !!c.httpOnly,
-            sameSite: c.sameSite || 'unspecified',
-            expirationDate: c.expirationDate ? Math.floor(c.expirationDate) : null
-          }))
-          .filter(c => c.name && c.domain)
-          .sort((a, b) => (a.domain + '|' + a.path + '|' + a.name).localeCompare(b.domain + '|' + b.path + '|' + b.name));
-        return { signedIn: true, cookies };
-      };
-      const primary = await readFrom(session.defaultSession);
-      if (primary.signedIn) return primary;
-      try { return await readFrom(session.fromPartition('persist:web')); } catch (_) { return primary; }
-    } catch (_) { return { signedIn: false, cookies: [] }; }
-  },
-  setYtCookies: async (payload) => {
-    try {
-      if (!payload || !payload.signedIn || !Array.isArray(payload.cookies) || !payload.cookies.length) return false;
-      const nowSec = Date.now() / 1000;
-      const targets = [session.defaultSession];
-      try { targets.push(session.fromPartition('persist:web')); } catch (_) {}
-      let applied = 0;
-      for (const ses of targets) {
-        let sesApplied = 0;
-        for (const c of payload.cookies) {
-          if (!c || !c.name || !c.domain) continue;
-          if (c.expirationDate && c.expirationDate <= nowSec) continue;
-          const cleanDomain = String(c.domain).replace(/^\./, '');
-          const url = (c.secure ? 'https://' : 'http://') + cleanDomain + (c.path || '/');
-          const details = {
-            url,
-            name: c.name,
-            value: c.value || '',
-            path: c.path || '/',
-            secure: !!c.secure,
-            httpOnly: !!c.httpOnly
-          };
-          if (c.sameSite && ['unspecified', 'no_restriction', 'lax', 'strict'].includes(c.sameSite)) details.sameSite = c.sameSite;
-          if (String(c.domain).startsWith('.') && !c.name.startsWith('__Host-')) details.domain = c.domain;
-          if (c.expirationDate) details.expirationDate = c.expirationDate;
-          try { await ses.cookies.set(details); sesApplied++; } catch (_) {}
-        }
-        if (sesApplied > 0) {
-          applied += sesApplied;
-          try { await ses.cookies.flushStore(); } catch (_) {}
-        }
-      }
-      if (applied > 0 && mainWindow && !mainWindow.isDestroyed()) {
-        try { mainWindow.webContents.send('deck-signin-done', { provider: 'youtube-browser' }); } catch (_) {}
-      }
-      return applied > 0;
-    } catch (_) { return false; }
-  },
+  getYtCookies: async () => readPlatformCookies(/(?:^|\.)youtube\.com$|(?:^|\.)google\.com$/i, (all) => {
+    const ytNames = new Set(all.filter(c => /(?:^|\.)youtube\.com$/i.test(String(c.domain || ''))).map(c => c.name));
+    return ['SAPISID', '__Secure-3PAPISID', 'SID', 'LOGIN_INFO'].some(n => ytNames.has(n));
+  }),
+  setYtCookies: async (payload) => applyPlatformCookies(payload, 'youtube-browser'),
+  getTwitchCookies: async () => readPlatformCookies(/(?:^|\.)twitch\.tv$/i, (all) => {
+    const names = new Set(all.map(c => c.name));
+    return ['auth-token', 'twilight-user', 'persistent'].some(n => names.has(n));
+  }),
+  setTwitchCookies: async (payload) => applyPlatformCookies(payload, 'twitch-browser'),
+  getKickCookies: async () => readPlatformCookies(/(?:^|\.)kick\.com$/i, (all) => {
+    const names = Array.from(new Set(all.map(c => String(c.name || ''))));
+    return names.some(n => n === 'session_token' || n === 'kick_session' || n === 'auth_token' || n.startsWith('remember_web_'));
+  }),
+  setKickCookies: async (payload) => applyPlatformCookies(payload, 'kick-browser'),
   getScrobbleConfig: () => (scrobblerRuntime && typeof scrobblerRuntime.getConfig === 'function' ? scrobblerRuntime.getConfig() : null),
   saveScrobbleTokens: (sc) => {
     if (!scrobblerRuntime || typeof scrobblerRuntime.setConfig !== 'function' || !sc) return;
@@ -2861,7 +2874,16 @@ ipcMain.handle('container-login', (_e, p) => {
     });
     try { deckTrackChildWindow(win); } catch (_) {}
     win.loadURL(url);
-    win.on('closed', () => { try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('deck-signin-done', {}); } catch (_) {} });
+    win.on('closed', () => {
+      try {
+        if (typeof cloudSync !== 'undefined' && cloudSync) {
+          if (/twitch\.tv/i.test(url)) cloudSync.markBucketDirty('twitch_cookies');
+          else if (/kick\.com/i.test(url)) cloudSync.markBucketDirty('kick_cookies');
+          else if (/youtube\.com|google\.com/i.test(url)) cloudSync.markBucketDirty('yt_cookies');
+        }
+      } catch (_) {}
+      try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('deck-signin-done', {}); } catch (_) {}
+    });
     return { ok: true };
   } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 100) }; }
 });

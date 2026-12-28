@@ -248,6 +248,15 @@ function create(deps) {
   const saveOAuthTokens = deps.saveOAuthTokens || (() => {});
   const getYtCookies = deps.getYtCookies || null;
   const setYtCookies = deps.setYtCookies || null;
+  const getTwitchCookies = deps.getTwitchCookies || null;
+  const setTwitchCookies = deps.setTwitchCookies || null;
+  const getKickCookies = deps.getKickCookies || null;
+  const setKickCookies = deps.setKickCookies || null;
+  const COOKIE_BUCKET_HANDLERS = {
+    yt_cookies: { get: getYtCookies, set: setYtCookies },
+    twitch_cookies: { get: getTwitchCookies, set: setTwitchCookies },
+    kick_cookies: { get: getKickCookies, set: setKickCookies }
+  };
   const getScrobbleConfig = deps.getScrobbleConfig || (() => null);
   const saveScrobbleTokens = deps.saveScrobbleTokens || (() => {});
   const openAuthWindow = deps.openAuthWindow || null;
@@ -1211,13 +1220,15 @@ function create(deps) {
         if (state.includeSecrets) localBuckets.secrets_static = collectStaticSecrets(p.subsSecrets);
         if (state.includeOAuth) {
           localBuckets.secrets_oauth = collectOAuthPayload();
-          if (typeof getYtCookies === 'function') {
-            try {
-              const ytC = await getYtCookies();
-              if (ytC && ytC.signedIn && Array.isArray(ytC.cookies) && ytC.cookies.length) {
-                localBuckets.yt_cookies = { signedIn: true, cookies: ytC.cookies };
-              }
-            } catch (_) {}
+          for (const [cBucket, handler] of Object.entries(COOKIE_BUCKET_HANDLERS)) {
+            if (typeof handler.get === 'function') {
+              try {
+                const cRes = await handler.get();
+                if (cRes && cRes.signedIn && Array.isArray(cRes.cookies) && cRes.cookies.length) {
+                  localBuckets[cBucket] = { signedIn: true, cookies: cRes.cookies };
+                }
+              } catch (_) {}
+            }
           }
         }
 
@@ -1229,7 +1240,7 @@ function create(deps) {
 
         for (const bucket of allNames) {
           if (bucket === 'secrets_static' && !state.includeSecrets) continue;
-          if ((bucket === 'secrets_oauth' || bucket === 'yt_cookies') && !state.includeOAuth) continue;
+          if ((bucket === 'secrets_oauth' || !!COOKIE_BUCKET_HANDLERS[bucket]) && !state.includeOAuth) continue;
           if (bucket === 'ai_usage' && !state.includeAiUsage) continue;
 
           const localData = localBuckets[bucket];
@@ -1267,8 +1278,8 @@ function create(deps) {
               if (r.subs) subsSecretsOut = r.subs;
             } else if (bucket === 'secrets_oauth') {
               applyOAuthPayload(fetched.data);
-            } else if (bucket === 'yt_cookies') {
-              if (typeof setYtCookies === 'function') await setYtCookies(fetched.data);
+            } else if (COOKIE_BUCKET_HANDLERS[bucket]) {
+              if (typeof COOKIE_BUCKET_HANDLERS[bucket].set === 'function') await COOKIE_BUCKET_HANDLERS[bucket].set(fetched.data);
             } else {
               pulled[bucket] = fetched.data;
               pulledMeta[bucket] = { remoteRevision: fetched.revision, remoteHash: fetched.hash, remoteUpdatedAt: fetched.updatedAt };
@@ -1330,11 +1341,12 @@ function create(deps) {
               } else {
                 state.buckets[bucket] = { revision: fetched.revision, hash: fetched.hash, updatedAt: fetched.updatedAt };
               }
-            } else if (bucket === 'yt_cookies') {
+            } else if (COOKIE_BUCKET_HANDLERS[bucket]) {
+              const setCookieFn = COOKIE_BUCKET_HANDLERS[bucket].set;
               const remSigned = !!(fetched.data && fetched.data.signedIn && Array.isArray(fetched.data.cookies) && fetched.data.cookies.length);
               const locSigned = !!(localData && localData.signedIn && Array.isArray(localData.cookies) && localData.cookies.length);
               if (remSigned && !locSigned) {
-                if (typeof setYtCookies === 'function') await setYtCookies(fetched.data);
+                if (typeof setCookieFn === 'function') await setCookieFn(fetched.data);
                 state.buckets[bucket] = { revision: fetched.revision, hash: fetched.hash, updatedAt: fetched.updatedAt };
               } else if (locSigned && !remSigned) {
                 await pushBucket(bucket, localData, keyBuf, fetched.revision);
@@ -1343,7 +1355,7 @@ function create(deps) {
                 const remAt = Date.parse(fetched.updatedAt || '') || 0;
                 const lastAt = Date.parse((last && last.updatedAt) || '') || 0;
                 if (remAt > lastAt) {
-                  if (typeof setYtCookies === 'function') await setYtCookies(fetched.data);
+                  if (typeof setCookieFn === 'function') await setCookieFn(fetched.data);
                   state.buckets[bucket] = { revision: fetched.revision, hash: fetched.hash, updatedAt: fetched.updatedAt };
                 } else {
                   await pushBucket(bucket, localData, keyBuf, fetched.revision);

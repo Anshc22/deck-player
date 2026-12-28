@@ -793,15 +793,65 @@
     }
     const bucketsEl = document.getElementById('csBuckets');
     if (bucketsEl) {
-      const entries = Object.entries(s.buckets || {}).filter(([, v]) => v && (v.revision > 0 || v.byteSize > 0));
-      if (entries.length) {
-        entries.sort((a, b) => (b[1].byteSize || 0) - (a[1].byteSize || 0));
-        bucketsEl.innerHTML = entries.map(([name, meta]) =>
-          '<span class="cs-bucket-chip" title="Bucket ' + escHtml(name) + ' · rev ' + (meta.revision || 0) + '">' +
-          '<b>' + escHtml(name.replace(/_/g, ' ')) + '</b>' + (meta.byteSize > 0 ? (' ' + escHtml(csFmtBytes(meta.byteSize))) : '') +
-          ' <small>r' + (meta.revision || 0) + '</small></span>'
-        ).join('');
-        bucketsEl.hidden = false;
+      const syncedBuckets = Object.entries(s.buckets || {}).filter(([, v]) => v && (v.revision > 0 || v.byteSize > 0));
+      if (syncedBuckets.length && s.signedIn && s.unlocked) {
+        const safeJson = (k, fb) => { try { return JSON.parse(localStorage.getItem(k) || '') ?? fb; } catch (_) { return fb; } };
+        const arrLen = (v) => Array.isArray(v) ? v.length : (v && Array.isArray(v.items) ? v.items.length : 0);
+        const objLen = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? Object.keys(v).length : 0;
+        const countHistory = () => {
+          const h = safeJson('deck_history_v2', null);
+          if (!h) return 0;
+          if (Array.isArray(h)) return h.length;
+          if (h.days && typeof h.days === 'object') {
+            const seen = new Set();
+            for (const day of Object.values(h.days)) {
+              if (!day || typeof day !== 'object') continue;
+              if (day.items && typeof day.items === 'object') {
+                for (const [ek, ev] of Object.entries(day.items)) {
+                  seen.add((ev && (ev.url || ev.key)) || ek);
+                }
+              } else if (day.byChan && typeof day.byChan === 'object') {
+                for (const ck of Object.keys(day.byChan)) seen.add('chan:' + ck);
+              }
+            }
+            return seen.size;
+          }
+          return 0;
+        };
+        const syncedItems = [
+          { label: 'Library', count: arrLen(safeJson('deck_yt_queue_v1', null)) },
+          { label: 'Queue', count: arrLen(safeJson('deck_play_queue_v1', null)) },
+          { label: 'Favorites', count: arrLen(safeJson('deck_favorites_v1', null)) },
+          { label: 'Watch Later', count: arrLen(safeJson('deck_watchlater_v1', null)) },
+          { label: 'Playlists', count: objLen(safeJson('deck_playlists_v1', null)) },
+          { label: 'History', count: countHistory() },
+          { label: 'Watched', count: objLen(safeJson('deck_watched_v1', null)) },
+          { label: 'Resume', count: objLen(safeJson('deck_resume_v1', null)) }
+        ].filter(x => x.count > 0);
+        const hasBucket = (b) => !!(s.buckets && s.buckets[b] && (s.buckets[b].revision > 0 || s.buckets[b].byteSize > 0));
+        const hasSettings = hasBucket('settings');
+        const chips = syncedItems.map(x =>
+          '<span class="cs-bucket-chip" title="Synced successfully">' +
+          '<b>' + escHtml(x.label) + '</b> <small>' + escHtml(x.count.toLocaleString()) + '</small></span>'
+        );
+        if (hasSettings) {
+          chips.push('<span class="cs-bucket-chip" title="Synced successfully"><b>Settings</b> <small>✓</small></span>');
+        }
+        const linkedPlats = [];
+        if (hasBucket('yt_cookies')) linkedPlats.push('YouTube');
+        if (hasBucket('twitch_cookies')) linkedPlats.push('Twitch');
+        if (hasBucket('kick_cookies')) linkedPlats.push('Kick');
+        if (linkedPlats.length) {
+          chips.push('<span class="cs-bucket-chip" title="Synced signed-in browser sessions"><b>Accounts</b> <small>' + escHtml(linkedPlats.join(' · ')) + '</small></span>');
+        } else if (hasBucket('secrets_oauth')) {
+          chips.push('<span class="cs-bucket-chip" title="Synced OAuth account links"><b>Accounts</b> <small>✓</small></span>');
+        }
+        if (chips.length) {
+          bucketsEl.innerHTML = chips.join('');
+          bucketsEl.hidden = false;
+        } else {
+          bucketsEl.hidden = true;
+        }
       } else {
         bucketsEl.hidden = true;
       }

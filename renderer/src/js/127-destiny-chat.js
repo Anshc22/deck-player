@@ -423,7 +423,7 @@
           const title = tr.querySelector('.dgg-stream-title'); if (title) title.textContent = meta.title || '';
           const type=tr.querySelector('.dgg-media-type');if(type)type.textContent=meta.mediaType;
           const viewers=tr.querySelector('.dgg-provider-viewers');if(viewers){viewers.textContent=meta.mediaType==='LIVE'&&meta.viewers!=null?Number(meta.viewers).toLocaleString():meta.mediaType==='Offline'?'Offline':meta.mediaType==='VOD'?'VOD':'Unavailable';viewers.title='Concurrent viewers on '+platformLabel(s.platform)+'. DGG watchers are counted separately.';if(meta.mediaType==='LIVE'){viewers.dataset.vvUrl=url;viewers.dataset.vvFmt='number';viewers.dataset.vvEmpty='Unavailable';}else delete viewers.dataset.vvUrl;}
-          const stats = tr.querySelector('.dgg-stream-stats span'); if (stats) stats.textContent = platformLabel(s.platform);
+          const combo = tr.querySelector('.dgg-avatar-combo'); if (combo) combo.title = meta.channelName + ' · ' + platformLabel(s.platform);
           const initial = tr.querySelector('.dgg-stream-avatar > span'); if (initial) initial.textContent = Array.from(meta.channelName || '?')[0]?.toUpperCase() || '?';
           paintImage(tr.querySelector('.dgg-stream-avatar'), meta.avatar);
           paintImage(tr.querySelector('.dgg-stream-thumb'), meta.thumb);
@@ -459,10 +459,9 @@
           render: s => '<span class="dgg-stream-thumb" aria-hidden="true">' + deckIcon('film') + '<img alt="" loading="lazy" decoding="async"></span><span class="dgg-media-type">'+escHtml(dggArtwork.snapshot(s)?.mediaType||'Unknown')+'</span>' },
         { id: 'channel', className:'dgg-col-channel', label: 'Channel', hideable: false,
           value: s => channelName(s),
-          render: s => '<span class="dgg-table-channel"><span class="dgg-stream-avatar" aria-hidden="true"><span>' + escHtml(Array.from(channelName(s))[0]?.toUpperCase() || '?') + '</span><img alt="" loading="lazy" decoding="async"></span><span class="lp-m">' + escHtml(channelName(s)) + '</span></span>' },
+          text: s => channelName(s) + ' (' + platformLabel(s.platform) + ')',
+          render: s => '<span class="dgg-table-channel"><span class="dk-avp dgg-avatar-combo" title="' + escHtml(channelName(s) + ' · ' + platformLabel(s.platform)) + '"><span class="dgg-stream-avatar" aria-hidden="true"><span>' + escHtml(Array.from(channelName(s))[0]?.toUpperCase() || '?') + '</span><img alt="" loading="lazy" decoding="async"></span>' + deckPlatSvg(s.platform, 'dk-plat-badge') + '</span><span class="lp-m">' + escHtml(channelName(s)) + '</span></span>' },
         { id: 'title', className:'dgg-col-title', label: 'Title', value: s => streamTitle(s), render: s => '<span class="dgg-stream-title">' + escHtml(streamTitle(s)) + '</span>' },
-        { id: 'platform', className:'dgg-col-platform', label: 'Platform', value: s => s.platform, text: s => platformLabel(s.platform),
-          render: s => '<span class="dgg-stream-stats">' + deckPlatSvg(s.platform) + '<span>' + escHtml(platformLabel(s.platform)) + '</span></span>' },
         { id: 'watching', className:'dgg-col-watching', label: 'Watching in DGG', value: s => Number(s.watchers) || 0,
           text: s => Number(s.watchers || 0).toLocaleString(), render: s => '<span class="dgg-watching">' + escHtml(Number(s.watchers || 0).toLocaleString()) + '</span>' },
         { id:'viewers',className:'dgg-col-viewers',label:'Stream viewers',value:s=>dggArtwork.snapshot(s)?.viewers??-1,text:s=>dggArtwork.snapshot(s)?.viewers??'',render:s=>'<span class="dgg-provider-viewers">'+escHtml(dggArtwork.snapshot(s)?.viewers?.toLocaleString()||'Unavailable')+'</span>' },

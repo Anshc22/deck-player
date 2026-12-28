@@ -84,7 +84,7 @@ fun SavedScreen(
     var section by rememberSaveable { mutableIntStateOf(initialSection) }
     var favLiveOnly by rememberSaveable { mutableStateOf(false) }
     var listQuery by rememberSaveable { mutableStateOf("") }
-    var listSort by rememberSaveable { mutableStateOf("newest") } // newest | oldest | alpha | alpha_desc | unwatched
+    var listSort by rememberSaveable { mutableStateOf("added_newest") } // added_newest | added_oldest | newest | oldest | alpha | alpha_desc | unwatched
     var groupByChannel by rememberSaveable { mutableStateOf(false) }
     var collapsedGroups by remember { mutableStateOf(setOf<String>()) }
     var showAddDialog by remember { mutableStateOf(false) }
@@ -106,33 +106,67 @@ fun SavedScreen(
         )
     }
 
-    fun itemSortTs(it: SavedMediaItem): Long = if (it.publishedAt > 0L) it.publishedAt else it.addedAt
+    fun itemUploadTs(it: SavedMediaItem): Long = if (it.publishedAt > 0L) it.publishedAt else it.addedAt
 
-    fun filterAndSort(src: List<SavedMediaItem>): List<SavedMediaItem> {
+    fun filterAndSortIndexed(src: List<SavedMediaItem>): List<IndexedValue<SavedMediaItem>> {
         val q = listQuery.trim().lowercase()
-        val f = if (q.isEmpty()) src else src.filter {
-            it.title.lowercase().contains(q) || it.subtitle.lowercase().contains(q) || it.platform.lowercase().contains(q)
+        val f = src.withIndex().filter { (_, it) ->
+            q.isEmpty() || it.title.lowercase().contains(q) || it.subtitle.lowercase().contains(q) || it.platform.lowercase().contains(q)
         }
         return when (listSort) {
-            "newest" -> f.sortedWith(compareByDescending<SavedMediaItem> { itemSortTs(it) }.thenBy { it.title.lowercase() })
-            "oldest" -> f.sortedWith(compareBy<SavedMediaItem> { itemSortTs(it).let { t -> if (t > 0L) t else Long.MAX_VALUE } }.thenBy { it.title.lowercase() })
-            "alpha", "title" -> f.sortedBy { it.title.lowercase() }
-            "alpha_desc" -> f.sortedByDescending { it.title.lowercase() }
-            "unwatched" -> f.filterNot { it.watched }
+            "added_newest" -> f.sortedWith(
+                compareByDescending<IndexedValue<SavedMediaItem>> { it.value.addedAt }
+                    .thenByDescending { it.index }
+            )
+            "added_oldest" -> f.sortedWith(
+                compareBy<IndexedValue<SavedMediaItem>> { it.value.addedAt.let { t -> if (t > 0L) t else Long.MAX_VALUE } }
+                    .thenBy { it.index }
+            )
+            "newest" -> f.sortedWith(
+                compareByDescending<IndexedValue<SavedMediaItem>> { itemUploadTs(it.value) }
+                    .thenBy { it.value.title.lowercase() }
+            )
+            "oldest" -> f.sortedWith(
+                compareBy<IndexedValue<SavedMediaItem>> { itemUploadTs(it.value).let { t -> if (t > 0L) t else Long.MAX_VALUE } }
+                    .thenBy { it.value.title.lowercase() }
+            )
+            "alpha", "title" -> f.sortedBy { it.value.title.lowercase() }
+            "alpha_desc" -> f.sortedByDescending { it.value.title.lowercase() }
+            "unwatched" -> f.filterNot { it.value.watched }
             else -> f
         }
     }
 
+    fun filterAndSort(src: List<SavedMediaItem>): List<SavedMediaItem> =
+        filterAndSortIndexed(src).map { it.value }
+
     fun groupAndSort(src: List<SavedMediaItem>): List<Pair<String, List<SavedMediaItem>>> {
-        val sortedItems = filterAndSort(src)
-        val grouped = sortedItems.groupBy { it.subtitle.ifBlank { it.platform.replaceFirstChar { c -> c.uppercase() } } }
+        val sortedItems = filterAndSortIndexed(src)
+        val grouped = sortedItems.groupBy { it.value.subtitle.ifBlank { it.value.platform.replaceFirstChar { c -> c.uppercase() } } }
         val entries = grouped.entries.map { it.key to it.value }
-        return when (listSort) {
-            "newest" -> entries.sortedWith(compareByDescending<Pair<String, List<SavedMediaItem>>> { (_, list) -> list.maxOfOrNull { itemSortTs(it) } ?: 0L }.thenBy { it.first.lowercase() })
-            "oldest" -> entries.sortedWith(compareBy<Pair<String, List<SavedMediaItem>>> { (_, list) -> list.map { itemSortTs(it) }.filter { it > 0L }.minOrNull() ?: Long.MAX_VALUE }.thenBy { it.first.lowercase() })
+        val ordered = when (listSort) {
+            "added_newest" -> entries.sortedWith(
+                compareByDescending<Pair<String, List<IndexedValue<SavedMediaItem>>>> { (_, list) -> list.maxOfOrNull { it.value.addedAt } ?: 0L }
+                    .thenByDescending { (_, list) -> list.maxOfOrNull { it.index } ?: -1 }
+                    .thenBy { it.first.lowercase() }
+            )
+            "added_oldest" -> entries.sortedWith(
+                compareBy<Pair<String, List<IndexedValue<SavedMediaItem>>>> { (_, list) -> list.map { it.value.addedAt }.filter { it > 0L }.minOrNull() ?: Long.MAX_VALUE }
+                    .thenBy { (_, list) -> list.minOfOrNull { it.index } ?: Int.MAX_VALUE }
+                    .thenBy { it.first.lowercase() }
+            )
+            "newest" -> entries.sortedWith(
+                compareByDescending<Pair<String, List<IndexedValue<SavedMediaItem>>>> { (_, list) -> list.maxOfOrNull { itemUploadTs(it.value) } ?: 0L }
+                    .thenBy { it.first.lowercase() }
+            )
+            "oldest" -> entries.sortedWith(
+                compareBy<Pair<String, List<IndexedValue<SavedMediaItem>>>> { (_, list) -> list.map { itemUploadTs(it.value) }.filter { it > 0L }.minOrNull() ?: Long.MAX_VALUE }
+                    .thenBy { it.first.lowercase() }
+            )
             "alpha_desc" -> entries.sortedByDescending { it.first.lowercase() }
             else -> entries.sortedBy { it.first.lowercase() }
         }
+        return ordered.map { (name, list) -> name to list.map { it.value } }
     }
 
     val filteredHistory = remember(state.history, histQuery) {
@@ -229,8 +263,10 @@ fun SavedScreen(
                             }
                         }
                         listOf(
-                            "newest" to "Newest",
-                            "oldest" to "Oldest",
+                            "added_newest" to "Newest added",
+                            "added_oldest" to "Earliest added",
+                            "newest" to "Newest uploaded",
+                            "oldest" to "Oldest uploaded",
                             "alpha" to "A → Z",
                             "alpha_desc" to "Z → A",
                             "unwatched" to "Unwatched"

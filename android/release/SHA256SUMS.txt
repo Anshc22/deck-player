@@ -1,1 +1,1 @@
-28cf728a892733c256d474ed17f52a336cacf09301f41d481a092ee8e3091383  android/release/Deck-Android-v1.3.39.apk
+479647eda33a5b01cc4c45d0b6eff35dabf4598efbb53b05f646ee08f21fc9ce  android/release/Deck-Android-v1.3.49.apk

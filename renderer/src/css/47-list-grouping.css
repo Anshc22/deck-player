@@ -111,8 +111,9 @@
   .lg-on.lg-reel > .continue-card .cc-head { min-width: 0; }
   .lg-on.lg-reel > .continue-card .cc-label { overflow-wrap: anywhere; }
   .lg-reel > .lg-head.lg-chan { margin-left: 0; font-size: var(--fs-11); }
-  .lg-ctl { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
-  .lg-ctl .lg-mode { font-size: var(--fs-11_5); padding: 3px 6px; min-width: 0; width: 168px; max-width: 100%; }
+  .lg-ctl { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; flex-wrap: wrap; }
+  .lg-ctl .lg-mode { font-size: var(--fs-11_5); padding: 3px 6px; min-width: 0; width: 152px; max-width: 100%; }
+  .lg-ctl .lg-sort { font-size: var(--fs-11_5); padding: 3px 6px; min-width: 0; width: 132px; max-width: 100%; }
   .lg-ctl .lg-all { font-size: var(--fs-12); padding: 1px 6px; min-width: 24px; }
   .reel-label .lg-ctl { margin-left: 8px; }
   /* Favorites: platform sections collapse. */

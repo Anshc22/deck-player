@@ -40,6 +40,133 @@
     const s = lgStore(); s[id] = Object.assign({}, s[id], { mode }); lgSave(s);
     lgApply(id,{animate:true});
   }
+  const LG_SORTS = ['default', 'added-newest', 'added-oldest', 'newest', 'oldest', 'alpha', 'alpha-desc'];
+  const LG_SORT_OPTS = [
+    ['default', 'Default order'],
+    ['added-newest', 'Newest added'],
+    ['added-oldest', 'Earliest added'],
+    ['newest', 'Newest uploaded'],
+    ['oldest', 'Oldest uploaded'],
+    ['alpha', 'A → Z'],
+    ['alpha-desc', 'Z → A']
+  ];
+  const LG_ALPHA_CMP = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { sensitivity: 'base', numeric: true });
+  function lgSort(id) {
+    const o = lgStore()[id] || {};
+    return LG_SORTS.includes(o.sort) ? o.sort : 'default';
+  }
+  function lgSetSort(id, sort) {
+    const val = LG_SORTS.includes(sort) ? sort : 'default';
+    const s = lgStore(); s[id] = Object.assign({}, s[id], { sort: val }); lgSave(s);
+    if (id === 'queue') {
+      const inl = document.getElementById('queueInlineSort');
+      if (inl && inl.value !== val) inl.value = val;
+    }
+    lgApply(id, { animate: true });
+  }
+  function lgItemAddedMs(x) {
+    try {
+      const cand = Number(x?.info?.addedAt || x?.info?.added || 0);
+      return Number.isFinite(cand) && cand > 0 ? cand : 0;
+    } catch (_) { return 0; }
+  }
+  function lgItemPubMs(x) {
+    try {
+      const vi = (typeof deckVinfoGet === 'function' && x && x.url) ? (deckVinfoGet(x.url) || {}) : {};
+      const cand = Number(vi.pubMs || vi.dateMs || x?.info?.publishedAt || x?.info?.dateMs || x?.info?.pubMs || x?.info?.addedAt || 0);
+      return Number.isFinite(cand) && cand > 0 ? cand : 0;
+    } catch (_) { return 0; }
+  }
+  function lgSortItems(arr, sort) {
+    if (!arr || arr.length < 2 || sort === 'default') return arr;
+    const copy = arr.slice();
+    if (sort === 'added-newest') {
+      copy.sort((a, b) => (lgItemAddedMs(b) - lgItemAddedMs(a)) || ((b._idx || 0) - (a._idx || 0)));
+    } else if (sort === 'added-oldest') {
+      copy.sort((a, b) => {
+        const ta = lgItemAddedMs(a) || Number.MAX_SAFE_INTEGER;
+        const tb = lgItemAddedMs(b) || Number.MAX_SAFE_INTEGER;
+        return (ta - tb) || ((a._idx || 0) - (b._idx || 0));
+      });
+    } else if (sort === 'newest') {
+      copy.sort((a, b) => (lgItemPubMs(b) - lgItemPubMs(a)) || LG_ALPHA_CMP(a.title, b.title));
+    } else if (sort === 'oldest') {
+      copy.sort((a, b) => {
+        const ta = lgItemPubMs(a) || Number.MAX_SAFE_INTEGER;
+        const tb = lgItemPubMs(b) || Number.MAX_SAFE_INTEGER;
+        return (ta - tb) || LG_ALPHA_CMP(a.title, b.title);
+      });
+    } else if (sort === 'alpha') {
+      copy.sort((a, b) => LG_ALPHA_CMP(a.title, b.title));
+    } else if (sort === 'alpha-desc') {
+      copy.sort((a, b) => LG_ALPHA_CMP(b.title, a.title));
+    }
+    return copy;
+  }
+  function lgGroupAddedKey(items, newest) {
+    let bestTs = newest ? -1 : Number.MAX_SAFE_INTEGER;
+    let bestIdx = newest ? -1 : Number.MAX_SAFE_INTEGER;
+    for (const it of (items || [])) {
+      const ts = lgItemAddedMs(it) || (newest ? 0 : Number.MAX_SAFE_INTEGER);
+      const idx = Number.isFinite(it?._idx) ? it._idx : (newest ? -1 : Number.MAX_SAFE_INTEGER);
+      if (newest) {
+        if (ts > bestTs || (ts === bestTs && idx > bestIdx)) { bestTs = ts; bestIdx = idx; }
+      } else {
+        if (ts < bestTs || (ts === bestTs && idx < bestIdx)) { bestTs = ts; bestIdx = idx; }
+      }
+    }
+    return { ts: bestTs, idx: bestIdx };
+  }
+  function lgGroupUploadMs(items, newest) {
+    let best = newest ? 0 : Number.MAX_SAFE_INTEGER;
+    for (const it of (items || [])) {
+      const t = lgItemPubMs(it);
+      if (!t) continue;
+      if (newest) { if (t > best) best = t; }
+      else { if (t < best) best = t; }
+    }
+    return best;
+  }
+  function lgSortGroups(arr, sort, labelFn, itemsFn, isMiscFn) {
+    if (!arr || arr.length < 2) return arr;
+    const copy = arr.slice();
+    copy.sort((a, b) => {
+      if (isMiscFn) {
+        const ma = isMiscFn(a) ? 1 : 0, mb = isMiscFn(b) ? 1 : 0;
+        if (ma !== mb) return ma - mb;
+      }
+      if (sort === 'added-newest') {
+        const ka = lgGroupAddedKey(itemsFn(a), true), kb = lgGroupAddedKey(itemsFn(b), true);
+        if (kb.ts !== ka.ts) return kb.ts - ka.ts;
+        if (kb.idx !== ka.idx) return kb.idx - ka.idx;
+        return LG_ALPHA_CMP(labelFn(a), labelFn(b));
+      }
+      if (sort === 'added-oldest') {
+        const ka = lgGroupAddedKey(itemsFn(a), false), kb = lgGroupAddedKey(itemsFn(b), false);
+        if (ka.ts !== kb.ts) return ka.ts - kb.ts;
+        if (ka.idx !== kb.idx) return ka.idx - kb.idx;
+        return LG_ALPHA_CMP(labelFn(a), labelFn(b));
+      }
+      if (sort === 'newest') {
+        const d = lgGroupUploadMs(itemsFn(b), true) - lgGroupUploadMs(itemsFn(a), true);
+        if (d !== 0) return d;
+        return LG_ALPHA_CMP(labelFn(a), labelFn(b));
+      }
+      if (sort === 'oldest') {
+        const d = lgGroupUploadMs(itemsFn(a), false) - lgGroupUploadMs(itemsFn(b), false);
+        if (d !== 0) return d;
+        return LG_ALPHA_CMP(labelFn(a), labelFn(b));
+      }
+      if (sort === 'alpha') {
+        return LG_ALPHA_CMP(labelFn(a), labelFn(b));
+      }
+      if (sort === 'alpha-desc') {
+        return LG_ALPHA_CMP(labelFn(b), labelFn(a));
+      }
+      return 0;
+    });
+    return copy;
+  }
   function lgCollapsed(id, key) { return !!(((lgStore()[id] || {}).collapsed) || {})[key]; }
   function lgSetCollapsed(id, keys, on) {
     const s = lgStore(); const o = s[id] = Object.assign({}, s[id]); o.collapsed = Object.assign({}, o.collapsed);
@@ -184,14 +311,17 @@
   // Views, progress and unrelated provider updates do not change these facts.
   function lgInput(id) {
     const L=LGRP.lists[id],box=L?.container();if(!box||!lgOwned(id))return null;
-    const items=(L.items(box)||[]).filter(x=>x?.el&&x.url),mode=lgMode(id);
-    const ids=items.map(x=>Object.assign(lgIdentity(x.url,x.label,x.info),{el:x.el}));
-    const signature=JSON.stringify([mode,lgAiReady(),(lgStore()[id]||{}).collapsed||{},L.aiError||'',(mode==='topics'||mode.startsWith('ai'))?[hsTopicDepth(),[...hsTopicRemoved()]]:null,ids.map((x,i)=>[
+    const items=(L.items(box)||[]).filter(x=>x?.el&&x.url),mode=lgMode(id),sort=lgSort(id);
+    const ids=items.map((x,idx)=>Object.assign(lgIdentity(x.url,x.label,x.info),{el:x.el,_idx:idx}));
+    const needDate = sort === 'newest' || sort === 'oldest';
+    const needAdded = sort === 'added-newest' || sort === 'added-oldest';
+    const signature=JSON.stringify([mode,sort,lgAiReady(),(lgStore()[id]||{}).collapsed||{},L.aiError||'',(mode==='topics'||mode.startsWith('ai'))?[hsTopicDepth(),[...hsTopicRemoved()]]:null,ids.map((x,i)=>[
       x.url,x.title,x.plat,x.chanKey,x.chanName,x.known,x.needsName,x.type,
+      needDate ? lgItemPubMs(x) : (needAdded ? lgItemAddedMs(x) : 0),
       x.el.classList.contains('current'),x.el.classList.contains('playing'),!!items[i].info?.pinned,
       liveStatus[x.url]||'',typeof avatarCacheGet==='function'?avatarCacheGet(x.url):'',(mode==='topics'||mode.startsWith('ai'))?[hsAiPath(x.mediaKey),hsAiProfile(x.mediaKey)]:null
     ])]);
-    return {L,box,items,ids,mode,signature};
+    return {L,box,items,ids,mode,sort,signature};
   }
   function lgLayoutValue(el) {
     return [el.style.order,el.style.gridColumn,el.style.gridRow,el.style.getPropertyValue('--lg-depth'),
@@ -336,7 +466,7 @@
   function lgApply(id, options, prepared) {
     const input=prepared||lgInput(id);if(!input)return;
     if(lgCurrent(input)){lgMaintain(input,options);return false;}
-    const {L,box,items,ids,mode}=input;
+    const {L,box,items,ids,mode,sort}=input;
     const focusHead=document.activeElement?.closest?.('.lg-head'),focusKey=focusHead?.parentElement===box?focusHead.dataset.lgKey:null;
     let complete=false;
     L.applying = true;
@@ -352,7 +482,12 @@
       box.classList.toggle('lg-on', on);
       // lg-row belongs to the merged chat log and applies flex to every span.
       box.classList.toggle('lg-reel', L.orient === 'row');
-      if (!on) { L.lastIds = [];complete=true;return; }
+      if (!on) {
+        if (sort !== 'default' && ids.length > 1) {
+          lgSortItems(ids, sort).forEach((x, idx) => { x.el.style.order = String(idx); });
+        }
+        L.lastIds = []; complete = true; return;
+      }
       Array.from(box.children).forEach((el) => { if (!el.classList.contains('lg-head') && !itemEls.has(el)) { el.classList.add('lg-tail'); el.style.order = '999999'; } });
       // Provider channel names can identify VOD rows before their numeric
       // channel IDs arrive. Reuse an unambiguous resolved channel in this list.
@@ -391,22 +526,22 @@
           const h=lgHead(id,box,depth?'topic':'plat',k,node.label,node.items.length,{depth,icon:hsTopicIconHtml(node.path,node.items.map(x=>x.mediaKey)),items:node.items.map(x=>x.el),current:isCur(node.items),badge:nLive?nLive+' live':'',path:node.path.join(' › '),context:summaries.join('\n'),onRemove:()=>lgTopicRemove(node.path)});
           h.classList.add('lg-ai-head');box.appendChild(h);place(h,parentHidden,parentKey);
           if(mode!=='ai-format')h.dataset.groupPath=JSON.stringify(node.path);else h.dataset.groupFormat='true';
-          node.direct.forEach(x=>{x.el.classList.add('lg-in-group','lg-ai-item');x.el.style.setProperty('--lg-depth',String(Math.min(3,depth+1)));place(x.el,parentHidden||closed,k);});
-          node.children.forEach(child=>paint(child,parentHidden||closed,k));
+          lgSortItems(node.direct, sort).forEach(x=>{x.el.classList.add('lg-in-group','lg-ai-item');x.el.style.setProperty('--lg-depth',String(Math.min(3,depth+1)));place(x.el,parentHidden||closed,k);});
+          lgSortGroups(node.children, sort, c => c.label, c => c.items).forEach(child=>paint(child,parentHidden||closed,k));
         };
-        tree.children.forEach(node=>paint(node,false,''));
+        lgSortGroups(tree.children, sort, c => c.label, c => c.items).forEach(node=>paint(node,false,''));
         // No identified topic (or its grouping was removed): a plain row, no group.
-        tree.direct.forEach(x=>place(x.el,false,''));
-        if(waiting.length){const key='cat:~waiting',wLive=countLive(waiting),h=lgHead(id,box,'plat',key,mode==='topics'?'Ungrouped':L.aiError?'Not sorted — '+String(L.aiError).replace(/^HTTP \d+\.\s*/,'').slice(0,48):'Sorting with AI…',waiting.length,{items:waiting.map(x=>x.el),badge:wLive?wLive+' live':''});if(L.aiError)h.title+='\n'+L.aiError;box.appendChild(h);place(h,false,'');waiting.forEach(x=>place(x.el,lgCollapsed(id,key),key));}
+        lgSortItems(tree.direct, sort).forEach(x=>place(x.el,false,''));
+        if(waiting.length){const key='cat:~waiting',wLive=countLive(waiting),h=lgHead(id,box,'plat',key,mode==='topics'?'Ungrouped':L.aiError?'Not sorted — '+String(L.aiError).replace(/^HTTP \d+\.\s*/,'').slice(0,48):'Sorting with AI…',waiting.length,{items:waiting.map(x=>x.el),badge:wLive?wLive+' live':''});if(L.aiError)h.title+='\n'+L.aiError;box.appendChild(h);place(h,false,'');lgSortItems(waiting, sort).forEach(x=>place(x.el,lgCollapsed(id,key),key));}
         if(mode.startsWith('ai'))lgAiRun();
         complete=true;
         return;
       }
-      // Platform › channel, each in order of first appearance.
+      // Platform › channel, sorted by active group/video sort (default: first appearance).
       const plats = new Map();
       ids.forEach((x) => { if (!plats.has(x.plat)) plats.set(x.plat, []); plats.get(x.plat).push(x); });
       const headFrag = document.createDocumentFragment();
-      plats.forEach((list, plat) => {
+      lgSortGroups(Array.from(plats.entries()), sort, ([p]) => LG_PLAT[p] || p, ([, list]) => list).forEach(([plat, list]) => {
         const pk = 'plat:' + plat, pClosed = lgCollapsed(id, pk);
         let icon = '';
         try { icon = '<span class="lg-icon">' + (typeof deckPlatSvg === 'function' ? deckPlatSvg(plat) || '' : '') + '</span>'; } catch (e) { if (typeof deckWarn === 'function') deckWarn('188-list-grouping:209', e); }
@@ -416,8 +551,14 @@
         const chans = new Map();
         list.forEach((x) => { const k = x.chanKey || 'misc'; if (!chans.has(k)) chans.set(k, []); chans.get(k).push(x); });
         // A channel level only when it separates something: 2+ buckets.
-        if (chans.size < 2) { list.forEach(x => place(x.el, pClosed, pk)); return; }
-        Array.from(chans.entries()).sort((a, b) => (a[0] === 'misc') - (b[0] === 'misc')).forEach(([k, cl]) => {
+        if (chans.size < 2) { lgSortItems(list, sort).forEach(x => place(x.el, pClosed, pk)); return; }
+        lgSortGroups(
+          Array.from(chans.entries()),
+          sort,
+          ([k, cl]) => k === 'misc' ? (plat === 'local' ? 'Other files' : 'Other / channel unknown') : (cl[0].chanName || k),
+          ([, cl]) => cl,
+          ([k]) => k === 'misc'
+        ).forEach(([k, cl]) => {
           // Unknown-channel buckets are per platform (keys never collide).
           const ck = 'chan:' + (k === 'misc' ? plat + ':misc' : k), cClosed = lgCollapsed(id, ck);
           let av = '';
@@ -426,7 +567,7 @@
           const cLive = countLive(cl);
           const ch = lgHead(id, box, 'chan', ck, name, cl.length, { items:cl.map(x=>x.el),icon: av, current: isCur(cl), badge: cLive ? cLive + ' live' : '' });
           headFrag.appendChild(ch); place(ch, pClosed, pk);
-          cl.forEach(x => { x.el.classList.add('lg-in-chan'); place(x.el, pClosed || cClosed, ck); });
+          lgSortItems(cl, sort).forEach(x => { x.el.classList.add('lg-in-chan'); place(x.el, pClosed || cClosed, ck); });
         });
       });
       box.appendChild(headFrag);
@@ -510,12 +651,17 @@
       wrap = document.createElement('span');
       wrap.className = 'lg-ctl';
       wrap.dataset.lgList = id;
-      wrap.innerHTML = '<select class="lg-mode" aria-label="Group ' + escHtml(L.title) + '"></select><button type="button" class="lg-refine" data-action-icon="refresh" aria-label="Re-sort with AI" title="Re-sort this list with AI using the available video details">↻</button><button type="button" class="lg-all" data-action-icon="layout" aria-label="Collapse or expand every section"></button>';
+      wrap.innerHTML = '<select class="lg-mode" aria-label="Group ' + escHtml(L.title) + '"></select><select class="lg-sort" aria-label="Sort groups and videos" title="Sort groups and videos">' + LG_SORT_OPTS.map(o => '<option value="' + escHtml(o[0]) + '">' + escHtml(o[1]) + '</option>').join('') + '</select><button type="button" class="lg-refine" data-action-icon="refresh" aria-label="Re-sort with AI" title="Re-sort this list with AI using the available video details">↻</button><button type="button" class="lg-all" data-action-icon="layout" aria-label="Collapse or expand every section"></button>';
       wrap.querySelector('.lg-refine').addEventListener('click',e=>{e.stopPropagation();if(LGRP.aiBusy)return;hsAiCategoriesClear((L.lastIds||[]).map(x=>x.mediaKey).filter(Boolean));LGRP.aiDone.clear();LGRP.aiNext=0;L.aiError='';lgApply(id);});
-      const sel = wrap.querySelector('select');
+      const sel = wrap.querySelector('.lg-mode');
       lgControlObserver.observe(sel);
       sel.addEventListener('change', () => lgSetMode(id, sel.value));
       sel.addEventListener('click', e => e.stopPropagation());
+      const sortSel = wrap.querySelector('.lg-sort');
+      if (sortSel) {
+        sortSel.addEventListener('change', () => lgSetSort(id, sortSel.value));
+        sortSel.addEventListener('click', e => e.stopPropagation());
+      }
       wrap.querySelector('.lg-all').addEventListener('click', (e) => {
         e.stopPropagation();
         const box = L.container();
@@ -528,7 +674,14 @@
       });
       if (L.controlsBefore && L.controlsBefore(host)) host.insertBefore(wrap, L.controlsBefore(host)); else host.appendChild(wrap);
     }
-    const sel = wrap.querySelector('select');
+    const sel = wrap.querySelector('.lg-mode');
+    const sortSel = wrap.querySelector('.lg-sort');
+    const curSort = lgSort(id);
+    if (sortSel && sortSel.value !== curSort) sortSel.value = curSort;
+    if (id === 'queue') {
+      const inl = document.getElementById('queueInlineSort');
+      if (inl && inl.value !== curSort) inl.value = curSort;
+    }
     const opts = [['platform', 'Platform › channel'],['topics','Categories'], ['ai', 'AI topic tree'],['ai-format','AI format › topic'], ['off', 'No grouping']].filter(o => !o[0].startsWith('ai') || lgAiReady());
     const sig = opts.map(o => o[0]).join();
     if (sel.dataset.sig !== sig) { sel.innerHTML = opts.map(o => '<option value="' + escHtml(o[0]) + '">' + escHtml(o[1]) + '</option>').join(''); sel.dataset.sig = sig; }
@@ -870,6 +1023,7 @@
     window.__deck25 = Object.assign({}, window.__deck25, {
       listGroups: (id) => { const L = LGRP.lists[id]; const box = L && L.container(); if (!box) return null; return { mode: lgMode(id), on: box.classList.contains('lg-on'), heads: Array.from(box.querySelectorAll(':scope > .lg-head')).sort((a, b) => (+a.style.order) - (+b.style.order)).map(h => ({ key: h.dataset.lgKey, level: h.classList.contains('lg-chan') ? 'chan' : h.classList.contains('lg-topic')?'topic':'plat',depth:+h.dataset.lgDepth||0, name: h.querySelector('.lg-name').textContent, count: +h.querySelector('.lg-count').textContent, closed: h.classList.contains('lg-closed') })) }; },
       listGroupMode: (id, m) => { if (m !== undefined) lgSetMode(id, m); return lgMode(id); },
+      listGroupSort: (id, s) => { if (s !== undefined) lgSetSort(id, s); return lgSort(id); },
       topicClean: (path) => hsTopicClean(path),
       topicRemoved: () => [...hsTopicRemoved()],
       chapterMinEnforce: (list, duration) => deckChapterEnforceMin(list, duration),

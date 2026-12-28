@@ -1,0 +1,151 @@
+'use strict';
+require('./lib/silent-electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const assert = require('node:assert/strict');
+const { launch } = require('./lib/audit-app');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const OUT_DIR = path.join(ROOT, 'test', 'output', 'library-sort');
+fs.mkdirSync(OUT_DIR, { recursive: true });
+
+function copyProfile(src, dst) {
+  fs.mkdirSync(dst, { recursive: true });
+  const skip = new Set([
+    'Cache', 'Code Cache', 'GPUCache', 'DawnCache', 'GrShaderCache',
+    'Service Worker', 'blob_storage', 'Session Storage', 'Crashpad',
+    'deck-sync-state.json', 'deck-sync-state.json.bak', 'deck-sync-secrets.bin'
+  ]);
+  for (const ent of fs.readdirSync(src, { withFileTypes: true })) {
+    if (skip.has(ent.name) || ent.name.startsWith('deck-sync')) continue;
+    const s = path.join(src, ent.name);
+    const d = path.join(dst, ent.name);
+    try {
+      if (ent.isDirectory()) copyProfile(s, d);
+      else fs.copyFileSync(s, d);
+    } catch (_) {}
+  }
+}
+
+(async () => {
+  process.env.DECK_DISABLE_REMOTE_CLOUD_SYNC = '1';
+  const realProfile = path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Deck');
+  const tmpProfile = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-lib-sort-'));
+  if (fs.existsSync(realProfile)) copyProfile(realProfile, tmpProfile);
+
+  const { app, page, errors } = await launch({ profile: tmpProfile });
+  try {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.evaluate(() => window.DeckStartup && window.DeckStartup.all && window.DeckStartup.all());
+    await page.waitForSelector('#queuePanel', { timeout: 25000 });
+    await page.waitForTimeout(1800);
+
+    // Ensure Library panel is open and grouped by Platform -> Channel
+    await page.evaluate(() => {
+      const p = document.getElementById('queuePanel');
+      if (p && p.classList.contains('collapsed')) {
+        document.getElementById('queueToggleBtn')?.click();
+      }
+      if (window.__deck25?.listGroupMode) window.__deck25.listGroupMode('queue', 'platform');
+    });
+    await page.waitForTimeout(800);
+
+    const sortInfo = await page.evaluate(() => {
+      const bar = document.getElementById('queueSortBar');
+      const sel = document.getElementById('queueInlineSort');
+      const popSel = document.querySelector('.queue-tools-pop .lg-sort');
+      const rect = bar ? bar.getBoundingClientRect() : null;
+      return {
+        hasBar: !!bar,
+        visible: !!(rect && rect.width > 50 && rect.height > 15),
+        options: sel ? Array.from(sel.options).map(o => [o.value, o.textContent]) : [],
+        popOptions: popSel ? Array.from(popSel.options).map(o => [o.value, o.textContent]) : [],
+        itemCount: document.querySelectorAll('#queueList > .queue-item').length
+      };
+    });
+    console.log('SORT_INFO:', JSON.stringify(sortInfo));
+    assert.equal(sortInfo.hasBar, true, 'Inline sort bar must exist');
+    assert.equal(sortInfo.visible, true, 'Inline sort bar must be visible');
+    assert.equal(sortInfo.options.length, 7, 'Inline sort must have 7 options');
+    assert.equal(sortInfo.popOptions.length, 7, 'Popover sort must have 7 options');
+
+    const readOrder = async () => page.evaluate(() => {
+      const list = document.getElementById('queueList');
+      const chans = Array.from(list.querySelectorAll(':scope > .lg-head.lg-chan'))
+        .sort((a, b) => (+a.style.order || 0) - (+b.style.order || 0))
+        .map(h => h.querySelector('.lg-name')?.textContent?.trim() || '');
+      const items = Array.from(list.querySelectorAll(':scope > .queue-item'))
+        .sort((a, b) => (+a.style.order || 0) - (+b.style.order || 0))
+        .map(el => el.querySelector('.q-label')?.textContent?.trim() || '');
+      return {
+        sortVal: document.getElementById('queueInlineSort')?.value,
+        popVal: document.querySelector('.queue-tools-pop .lg-sort')?.value,
+        chans,
+        firstItems: items.slice(0, 5)
+      };
+    });
+
+    const shotPanel = async (name) => {
+      await page.locator('#queuePanel').screenshot({ path: path.join(OUT_DIR, name), animations: 'disabled' });
+    };
+
+    // 1. Alpha A -> Z
+    await page.selectOption('#queueInlineSort', 'alpha');
+    await page.waitForTimeout(500);
+    const alphaRes = await readOrder();
+    console.log('ALPHA:', JSON.stringify(alphaRes));
+    assert.equal(alphaRes.sortVal, 'alpha');
+    assert.equal(alphaRes.popVal, 'alpha');
+    const alphaSorted = alphaRes.chans.slice().sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }));
+    assert.deepEqual(alphaRes.chans, alphaSorted, 'Channel groups must be sorted A -> Z');
+    await shotPanel('01-library-sort-alpha-az.png');
+
+    // 2. Alpha Z -> A
+    await page.selectOption('#queueInlineSort', 'alpha-desc');
+    await page.waitForTimeout(500);
+    const alphaDescRes = await readOrder();
+    console.log('ALPHA_DESC:', JSON.stringify(alphaDescRes));
+    const alphaDescSorted = alphaRes.chans.slice().sort((a, b) => b.localeCompare(a, undefined, { sensitivity: 'base', numeric: true }));
+    assert.deepEqual(alphaDescRes.chans, alphaDescSorted, 'Channel groups must be sorted Z -> A');
+
+    // 3. Newest added vs Earliest added
+    await page.selectOption('#queueInlineSort', 'added-newest');
+    await page.waitForTimeout(500);
+    const addedNewRes = await readOrder();
+    console.log('ADDED_NEWEST:', JSON.stringify(addedNewRes));
+    await shotPanel('02-library-sort-newest-added.png');
+
+    await page.selectOption('#queueInlineSort', 'added-oldest');
+    await page.waitForTimeout(500);
+    const addedOldRes = await readOrder();
+    console.log('ADDED_OLDEST:', JSON.stringify(addedOldRes));
+    await shotPanel('03-library-sort-earliest-added.png');
+
+    if (addedNewRes.chans.length >= 2) {
+      assert.notDeepEqual(addedNewRes.chans, addedOldRes.chans, 'Newest added and Earliest added must reverse group order');
+    }
+
+    // 4. Reload persistence check
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__deckReady === true, null, { timeout: 25000 });
+    await page.waitForTimeout(1500);
+    const afterReload = await page.evaluate(() => ({
+      inlineVal: document.getElementById('queueInlineSort')?.value,
+      popVal: document.querySelector('.queue-tools-pop .lg-sort')?.value
+    }));
+    console.log('AFTER_RELOAD:', JSON.stringify(afterReload));
+    assert.equal(afterReload.inlineVal, 'added-oldest', 'Inline sort must persist after hard reload');
+    assert.equal(afterReload.popVal, 'added-oldest', 'Popover sort must persist after hard reload');
+
+    assert.deepEqual(errors, [], 'Zero page errors expected');
+    console.log('LIBRARY_SORT_UI_PASS');
+  } finally {
+    await app.evaluate(({ app }) => { app.isQuitting = true; }).catch(() => {});
+    await app.close().catch(() => {});
+    try { fs.rmSync(tmpProfile, { recursive: true, force: true }); } catch (_) {}
+  }
+})().catch((e) => {
+  console.error('LIBRARY_SORT_UI_FAIL:', e);
+  process.exitCode = 1;
+});

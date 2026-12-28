@@ -44,7 +44,7 @@
         });
       }
       // Keep directly above #queueNowPlaying / #queueList (below .fx-queue-estimate / .q-filter-status).
-      const anchor = document.getElementById('queueNowPlaying') || list;
+      const anchor = document.getElementById('queueSortBar') || document.getElementById('queueNowPlaying') || list;
       if (wrap.parentElement !== panel || wrap.nextElementSibling !== anchor) {
         const active = document.activeElement === wrap.querySelector('#queueSearch');
         const selStart = active ? document.activeElement.selectionStart : null;
@@ -59,6 +59,43 @@
             }
           }
         }
+      }
+      // Inline sort bar directly under search, above #queueNowPlaying / #queueList.
+      let sortBar = document.getElementById('queueSortBar');
+      if (!sortBar) {
+        sortBar = document.createElement('div');
+        sortBar.id = 'queueSortBar';
+        sortBar.className = 'q-sort-bar';
+        sortBar.innerHTML =
+          '<span class="q-sort-ic" aria-hidden="true">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+              '<path d="M3 6h14M3 12h10M3 18h6M17 10v10M14 17l3 3 3-3"></path>' +
+            '</svg>' +
+          '</span>' +
+          '<span class="q-sort-lbl">Sort</span>' +
+          '<select id="queueInlineSort" class="q-sort-select" aria-label="Sort library and groups" title="Sort library items and groups">' +
+            '<option value="default">Default order</option>' +
+            '<option value="added-newest">Newest added</option>' +
+            '<option value="added-oldest">Earliest added</option>' +
+            '<option value="newest">Newest uploaded</option>' +
+            '<option value="oldest">Oldest uploaded</option>' +
+            '<option value="alpha">A → Z</option>' +
+            '<option value="alpha-desc">Z → A</option>' +
+          '</select>';
+        const sel = sortBar.querySelector('#queueInlineSort');
+        sel.addEventListener('change', () => {
+          if (typeof lgSetSort === 'function') lgSetSort('queue', sel.value);
+        });
+        sel.addEventListener('click', (e) => e.stopPropagation());
+      }
+      const sortAnchor = document.getElementById('queueNowPlaying') || list;
+      if (sortBar.parentElement !== panel || sortBar.nextElementSibling !== sortAnchor) {
+        sortAnchor.before(sortBar);
+      }
+      const sortSel = sortBar.querySelector('#queueInlineSort');
+      if (sortSel && typeof lgSort === 'function') {
+        const cur = lgSort('queue');
+        if (sortSel.value !== cur) sortSel.value = cur;
       }
       return wrap;
     }

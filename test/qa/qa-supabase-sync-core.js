@@ -123,6 +123,8 @@ function makeDevice(mock, opts = {}) {
   let oauth = Object.assign({}, opts.oauth || {});
   let scrobble = Object.assign({ trakt: { accessToken: '' }, mal: { accessToken: '' } }, opts.scrobble || {});
   let ytCookies = opts.ytCookies || { signedIn: false, cookies: [] };
+  let twitchCookies = opts.twitchCookies || { signedIn: false, cookies: [] };
+  let kickCookies = opts.kickCookies || { signedIn: false, cookies: [] };
   let now = opts.now || 1765600000000;
 
   const client = sb.create({
@@ -140,6 +142,10 @@ function makeDevice(mock, opts = {}) {
     saveOAuthTokens: (next) => { oauth = Object.assign({}, oauth, next); },
     getYtCookies: async () => ytCookies,
     setYtCookies: async (next) => { if (next && next.signedIn) ytCookies = next; return true; },
+    getTwitchCookies: async () => twitchCookies,
+    setTwitchCookies: async (next) => { if (next && next.signedIn) twitchCookies = next; return true; },
+    getKickCookies: async () => kickCookies,
+    setKickCookies: async (next) => { if (next && next.signedIn) kickCookies = next; return true; },
     getScrobbleConfig: () => scrobble,
     saveScrobbleTokens: (sc) => {
       if (sc.traktAccessToken) scrobble.trakt.accessToken = sc.traktAccessToken;
@@ -154,6 +160,8 @@ function makeDevice(mock, opts = {}) {
     getOAuth: () => oauth,
     setOAuth: (next) => { oauth = next; },
     getYtCookies: () => ytCookies,
+    getTwitchCookies: () => twitchCookies,
+    getKickCookies: () => kickCookies,
     getScrobble: () => scrobble,
     advanceTime: (ms) => { now += ms; },
     cleanup: () => fs.rmSync(dir, { recursive: true, force: true })
@@ -382,6 +390,52 @@ test('E2EE YouTube browser cookies sync from signed-in Surface to signed-out 305
     assert.equal(laptop3050.getYtCookies().signedIn, true, '3050 must adopt signed-in YouTube cookies');
     assert.equal(laptop3050.getYtCookies().cookies.length, 2);
     assert.equal(laptop3050.getYtCookies().cookies[0].value, 'secret-sapisid-token-999');
+  } finally {
+    surface.cleanup();
+    laptop3050.cleanup();
+  }
+});
+
+test('E2EE Twitch and Kick browser cookies sync from signed-in Surface to signed-out 3050 with zero plaintext on server', async () => {
+  const mock = makeMockSupabase();
+  const sampleTwitch = [
+    { name: 'auth-token', value: 'secret-twitch-auth-777', domain: '.twitch.tv', path: '/', secure: true, httpOnly: false, sameSite: 'no_restriction', expirationDate: 1999999999 },
+    { name: 'login', value: 'ansh_tv', domain: '.twitch.tv', path: '/', secure: true, httpOnly: false, sameSite: 'lax', expirationDate: 1999999999 }
+  ];
+  const sampleKick = [
+    { name: 'session_token', value: 'secret-kick-sess-666', domain: '.kick.com', path: '/', secure: true, httpOnly: true, sameSite: 'lax', expirationDate: 1999999999 }
+  ];
+  const surface = makeDevice(mock, {
+    twitchCookies: { signedIn: true, cookies: sampleTwitch },
+    kickCookies: { signedIn: true, cookies: sampleKick }
+  });
+  const laptop3050 = makeDevice(mock, {
+    twitchCookies: { signedIn: false, cookies: [] },
+    kickCookies: { signedIn: false, cookies: [] }
+  });
+  try {
+    for (const d of [surface, laptop3050]) {
+      d.client.configure({ url: 'https://demo.supabase.co', anonKey: 'anon-key' });
+      await d.client.signInPassword('ansh@example.com', 'password123', false);
+      await d.client.unlockPassphrase('shared-passphrase');
+    }
+
+    const pushRes = await surface.client.syncNow({ rendererBuckets: {} });
+    assert.equal(pushRes.ok, true);
+    assert.ok(pushRes.pushed.includes('twitch_cookies'), 'Surface must push twitch_cookies bucket');
+    assert.ok(pushRes.pushed.includes('kick_cookies'), 'Surface must push kick_cookies bucket');
+
+    const rawTw = mock.getRawItem('user-1', 'twitch_cookies');
+    const rawKk = mock.getRawItem('user-1', 'kick_cookies');
+    assert.ok(rawTw && rawTw.ciphertext && !rawTw.ciphertext.includes('secret-twitch-auth-777'), 'twitch_cookies must be E2EE encrypted');
+    assert.ok(rawKk && rawKk.ciphertext && !rawKk.ciphertext.includes('secret-kick-sess-666'), 'kick_cookies must be E2EE encrypted');
+
+    const pullRes = await laptop3050.client.syncNow({ rendererBuckets: {} });
+    assert.equal(pullRes.ok, true);
+    assert.equal(laptop3050.getTwitchCookies().signedIn, true, '3050 must adopt signed-in Twitch cookies');
+    assert.equal(laptop3050.getTwitchCookies().cookies[0].value, 'secret-twitch-auth-777');
+    assert.equal(laptop3050.getKickCookies().signedIn, true, '3050 must adopt signed-in Kick cookies');
+    assert.equal(laptop3050.getKickCookies().cookies[0].value, 'secret-kick-sess-666');
   } finally {
     surface.cleanup();
     laptop3050.cleanup();
