@@ -163,6 +163,55 @@ function copyProfile(src, dst) {
       assert.equal(afterSortWhileExpanded, multiChanKey.totalHeads, 'No duplicate/stale headers when re-sorting while expanded');
     }
 
+    // 3c. Hover preview pane sorting check on YouTube platform header
+    await page.selectOption('#queueInlineSort', 'added-newest');
+    await page.waitForTimeout(450);
+    const ytHead = page.locator('#queueList > .lg-head[data-lg-key="plat:youtube"]');
+    if (await ytHead.count()) {
+      await ytHead.hover();
+      await page.waitForSelector('#deckFloatTip.show.section-preview .section-preview-row', { timeout: 8000 });
+      await page.waitForTimeout(500);
+      const prevNewest = await page.evaluate(() => {
+        const list = document.querySelector('#deckFloatTip .section-preview-items');
+        const rows = list ? (window.DeckWindowedList ? window.DeckWindowedList.children(list) : Array.from(list.children)).filter(el => el.matches?.('.section-preview-row')) : [];
+        return rows.map(r => r.querySelector('.section-preview-play')?.textContent?.trim() || '');
+      });
+      console.log('PREVIEW_NEWEST_TOP3:', JSON.stringify(prevNewest.slice(0, 3)), 'BOT1:', JSON.stringify(prevNewest.slice(-1)));
+      assert.ok(prevNewest.length >= 2, 'Preview pane must list YouTube items');
+      await page.locator('#deckFloatTip').screenshot({ path: path.join(OUT_DIR, '05-preview-pane-sorted-newest-added.png'), animations: 'disabled' });
+
+      // Pin preview pane, switch sort to alpha, and verify live re-sort of preview pane items
+      await page.locator('#deckFloatTip .deck-tip-pin').click().catch(() => {});
+      await page.selectOption('#queueInlineSort', 'alpha');
+      await page.waitForTimeout(500);
+      // Re-hover if pin button wasn't present
+      if (!(await page.locator('#deckFloatTip.show.section-preview').count())) {
+        await ytHead.hover();
+        await page.waitForSelector('#deckFloatTip.show.section-preview .section-preview-row', { timeout: 8000 });
+        await page.waitForTimeout(400);
+      }
+      const prevAlpha = await page.evaluate(() => {
+        const list = document.querySelector('#deckFloatTip .section-preview-items');
+        const rows = list ? (window.DeckWindowedList ? window.DeckWindowedList.children(list) : Array.from(list.children)).filter(el => el.matches?.('.section-preview-row')) : [];
+        return rows.map(r => r.querySelector('.section-preview-play')?.textContent?.trim() || '');
+      });
+      console.log('PREVIEW_ALPHA_TOP3:', JSON.stringify(prevAlpha.slice(0, 3)));
+      const expectedAlpha = prevAlpha.slice().sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }));
+      assert.deepEqual(prevAlpha, expectedAlpha, 'Preview pane items must be sorted A -> Z');
+
+      // Switch to added-oldest and verify order reverses relative to added-newest
+      await page.selectOption('#queueInlineSort', 'added-oldest');
+      await page.waitForTimeout(500);
+      const prevOldest = await page.evaluate(() => {
+        const list = document.querySelector('#deckFloatTip .section-preview-items');
+        const rows = list ? (window.DeckWindowedList ? window.DeckWindowedList.children(list) : Array.from(list.children)).filter(el => el.matches?.('.section-preview-row')) : [];
+        return rows.map(r => r.querySelector('.section-preview-play')?.textContent?.trim() || '');
+      });
+      console.log('PREVIEW_OLDEST_TOP3:', JSON.stringify(prevOldest.slice(0, 3)));
+      assert.notEqual(prevNewest[0], prevOldest[0], 'Newest added and Earliest added must put different items at top of preview pane');
+      assert.equal(prevNewest[0], prevOldest[prevOldest.length - 1], 'Top of Newest added should be bottom of Earliest added in preview pane');
+    }
+
     // 4. Reload persistence check
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__deckReady === true, null, { timeout: 25000 });

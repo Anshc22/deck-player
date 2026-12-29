@@ -535,7 +535,7 @@
           const depth=node.path.length-1,k=(mode==='ai-format'?'fmt:':'cat:')+(depth?JSON.stringify(node.path.map(v=>v.toLowerCase())):node.label.toLowerCase()),closed=lgCollapsed(id,k);
           const summaries=[...new Set(node.items.map(x=>hsAiProfile(x.mediaKey).summary).filter(Boolean))].slice(0,3);
           const nLive=countLive(node.items);
-          const h=lgHead(id,box,depth?'topic':'plat',k,node.label,node.items.length,{depth,icon:hsTopicIconHtml(node.path,node.items.map(x=>x.mediaKey)),items:node.items.map(x=>x.el),current:isCur(node.items),badge:nLive?nLive+' live':'',path:node.path.join(' › '),context:summaries.join('\n'),onRemove:()=>lgTopicRemove(node.path)});
+          const h=lgHead(id,box,depth?'topic':'plat',k,node.label,node.items.length,{depth,icon:hsTopicIconHtml(node.path,node.items.map(x=>x.mediaKey)),items:lgSortItems(node.items, sort).map(x=>x.el),current:isCur(node.items),badge:nLive?nLive+' live':'',path:node.path.join(' › '),context:summaries.join('\n'),onRemove:()=>lgTopicRemove(node.path)});
           h.classList.add('lg-ai-head');box.appendChild(h);place(h,parentHidden,parentKey);
           if(mode!=='ai-format')h.dataset.groupPath=JSON.stringify(node.path);else h.dataset.groupFormat='true';
           lgSortItems(node.direct, sort).forEach(x=>{x.el.classList.add('lg-in-group','lg-ai-item');x.el.style.setProperty('--lg-depth',String(Math.min(3,depth+1)));place(x.el,parentHidden||closed,k);});
@@ -544,7 +544,7 @@
         lgSortGroups(tree.children, sort, c => c.label, c => c.items).forEach(node=>paint(node,false,''));
         // No identified topic (or its grouping was removed): a plain row, no group.
         lgSortItems(tree.direct, sort).forEach(x=>place(x.el,false,''));
-        if(waiting.length){const key='cat:~waiting',wLive=countLive(waiting),h=lgHead(id,box,'plat',key,mode==='topics'?'Ungrouped':L.aiError?'Not sorted — '+String(L.aiError).replace(/^HTTP \d+\.\s*/,'').slice(0,48):'Sorting with AI…',waiting.length,{items:waiting.map(x=>x.el),badge:wLive?wLive+' live':''});if(L.aiError)h.title+='\n'+L.aiError;box.appendChild(h);place(h,false,'');lgSortItems(waiting, sort).forEach(x=>place(x.el,lgCollapsed(id,key),key));}
+        if(waiting.length){const key='cat:~waiting',wLive=countLive(waiting),sortedWaiting=lgSortItems(waiting, sort),h=lgHead(id,box,'plat',key,mode==='topics'?'Ungrouped':L.aiError?'Not sorted — '+String(L.aiError).replace(/^HTTP \d+\.\s*/,'').slice(0,48):'Sorting with AI…',waiting.length,{items:sortedWaiting.map(x=>x.el),badge:wLive?wLive+' live':''});if(L.aiError)h.title+='\n'+L.aiError;box.appendChild(h);place(h,false,'');sortedWaiting.forEach(x=>place(x.el,lgCollapsed(id,key),key));}
         if(mode.startsWith('ai'))lgAiRun();
         complete=true;
         return;
@@ -558,12 +558,13 @@
         let icon = '';
         try { icon = '<span class="lg-icon">' + (typeof deckPlatSvg === 'function' ? deckPlatSvg(plat) || '' : '') + '</span>'; } catch (e) { if (typeof deckWarn === 'function') deckWarn('188-list-grouping:209', e); }
         const live = countLive(list);
-        const h = lgHead(id, box, 'plat', pk, LG_PLAT[plat] || plat, list.length, { items:list.map(x=>x.el),icon, current: isCur(list), badge: live ? live + ' live' : '' });
+        const sortedList = lgSortItems(list, sort);
+        const h = lgHead(id, box, 'plat', pk, LG_PLAT[plat] || plat, list.length, { items: sortedList.map(x => x.el), icon, current: isCur(list), badge: live ? live + ' live' : '' });
         headFrag.appendChild(h); place(h, false, '');
         const chans = new Map();
         list.forEach((x) => { const k = x.chanKey || 'misc'; if (!chans.has(k)) chans.set(k, []); chans.get(k).push(x); });
         // A channel level only when it separates something: 2+ buckets.
-        if (chans.size < 2) { lgSortItems(list, sort).forEach(x => place(x.el, pClosed, pk)); return; }
+        if (chans.size < 2) { sortedList.forEach(x => place(x.el, pClosed, pk)); return; }
         lgSortGroups(
           Array.from(chans.entries()),
           sort,
@@ -577,9 +578,10 @@
           try { if (k !== 'misc' && typeof deckAvatarTag === 'function') av = '<span class="lg-av">' + deckAvatarTag(cl[0].url, 14) + '</span>'; } catch (e) { if (typeof deckWarn === 'function') deckWarn('188-list-grouping:222', e); }
           const name = k === 'misc' ? (plat === 'local' ? 'Other files' : 'Other / channel unknown') : (cl[0].chanName || k);
           const cLive = countLive(cl);
-          const ch = lgHead(id, box, 'chan', ck, name, cl.length, { items:cl.map(x=>x.el),icon: av, current: isCur(cl), badge: cLive ? cLive + ' live' : '' });
+          const sortedCl = lgSortItems(cl, sort);
+          const ch = lgHead(id, box, 'chan', ck, name, cl.length, { items: sortedCl.map(x => x.el), icon: av, current: isCur(cl), badge: cLive ? cLive + ' live' : '' });
           headFrag.appendChild(ch); place(ch, pClosed, pk);
-          lgSortItems(cl, sort).forEach(x => { x.el.classList.add('lg-in-chan'); place(x.el, pClosed || cClosed, ck); });
+          sortedCl.forEach(x => { x.el.classList.add('lg-in-chan'); place(x.el, pClosed || cClosed, ck); });
         });
       });
       box.appendChild(headFrag);

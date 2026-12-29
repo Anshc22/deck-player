@@ -20,8 +20,12 @@
     'deck_avatars_v1', 'deck_avatars_v2', 'deck_resume_thumbs_v1',
     'deck_memory_trend_v1', 'deck_uploads_v1', 'deck_live_starts_v1',
     'deck_hist_ai_profiles_v1', 'deck_net_hist_v1', 'deck_workspace_revisions_v1',
-    'deck_transcript_v1'
+    'deck_transcript_v1',
+    // Per-device volatile crash-recovery & UI scroll/workspace state (prevents 2-PC ping-pong churn).
+    'deck_crash_layout_v1', 'deck_resident_workspaces_v2', 'deck_library_workspaces_v1',
+    'deck_library_workspace'
   ]);
+  const CS_SKIP_KEY_RE = /^deck_(?:crash_|cache_|tmp_|perf_|diag_|dgg_cache|last_err|toast_|tip_)/i;
   const CS_SYNC_BASE_KEY = 'deck_cs_sync_base_v1';
   const CS_TOMBSTONE_TTL_MS = 30 * 24 * 3600 * 1000;
   const CS_TOMBSTONE_MAX = 1000;
@@ -181,7 +185,7 @@
     if (key === 'deck_watchlater_v1' || key === 'deck_cs_del_watchlater_v1' || key === 'deck_playlists_v1' || key === 'deck_recent_v1') return 'playlists';
     if (key === 'deck_watched_v1' || key === 'deck_viewed_channels_v1' || key === 'deck_local_device_map_v1' || key === 'deck_lan_peers_v1' || key === 'deck_device_aliases_v1' || /(^|_)hist/i.test(key)) return 'history';
     if (key === 'deck_resume_v1' || key === 'deck_series_pos_v1' || key === 'deck_speed_mem_v1' || key === 'deck_speed_defaults_v1' || key === 'deck_watched_pct' || key === 'deck_finish_overrides_v1') return 'resume';
-    if (key === 'deck_layout_presets_v1' || key === 'deck_resident_workspaces_v2' || key === 'deck_crash_layout_v1' || key === 'deck_global_hotkeys' || /^deck_(shortcut|pin|theme|custom_theme)/i.test(key)) return 'layouts';
+    if (key === 'deck_layout_presets_v1' || key === 'deck_global_hotkeys' || /^deck_(shortcut|pin|theme|custom_theme)/i.test(key)) return 'layouts';
     return 'ai_meta';
   }
 
@@ -277,7 +281,7 @@
     const subsSecrets = {};
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (!key || !key.startsWith('deck_') || CS_SKIP_LOCAL_KEYS.has(key)) continue;
+      if (!key || !key.startsWith('deck_') || CS_SKIP_LOCAL_KEYS.has(key) || CS_SKIP_KEY_RE.test(key)) continue;
       const raw = localStorage.getItem(key);
       if (raw == null) continue;
       if (key === 'deck_subs_v1') {
@@ -290,6 +294,27 @@
             delete clean.pass;
             delete clean.key;
             buckets.ai_meta[key] = JSON.stringify(clean);
+            continue;
+          }
+        } catch (_) {}
+      }
+      if (key === 'deck_lan_peers_v1') {
+        try {
+          const parsed = JSON.parse(raw || '{}');
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            const clean = {};
+            for (const [pid, peer] of Object.entries(parsed)) {
+              if (!peer || typeof peer !== 'object') continue;
+              const pCopy = Object.assign({}, peer);
+              // Strip volatile LAN heartbeat timestamps so discovery pings never churn the history bucket.
+              delete pCopy.lastSeen;
+              delete pCopy.seenAt;
+              delete pCopy.checkedAt;
+              delete pCopy.rttMs;
+              delete pCopy.updatedAt;
+              clean[pid] = pCopy;
+            }
+            buckets.history[key] = JSON.stringify(clean);
             continue;
           }
         } catch (_) {}
@@ -901,6 +926,7 @@
       const res = await window.deck.cloudSyncNow({
         rendererBuckets: collected.rendererBuckets,
         subsSecrets: collected.subsSecrets,
+        auto: !!(opts && opts.auto),
         force: !!(opts && opts.force)
       });
       if (res && res.status) csPaint(res.status);
@@ -931,13 +957,13 @@
 
   function csScheduleProgressSync() {
     if (!csMainWindow() || !CS.status || !CS.status.enabled || !CS.status.signedIn || !CS.status.unlocked) return;
-    // Non-resetting 12s throttle so playback ticks & watched-% updates push promptly
-    // without ever resetting or starving CS.debounceT (Library/Favorites edits).
+    // Non-resetting 3-minute throttle for playback ticks so watching videos doesn't
+    // burn Supabase Free Plan egress (pause/close still flushes promptly).
     if (CS.progressT) return;
     CS.progressT = setTimeout(() => {
       CS.progressT = 0;
       csRunSync({ auto: true });
-    }, 12000);
+    }, 180000);
   }
 
   function csScheduleDebouncedSync(ev) {
@@ -963,7 +989,7 @@
     clearInterval(CS.pollT);
     CS.pollT = 0;
     if (!csMainWindow() || !CS.status || !CS.status.enabled || !CS.status.signedIn || !CS.status.unlocked) return;
-    const ms = Math.max(15000, (Number(CS.status.autoSyncSec) || 60) * 1000);
+    const ms = Math.max(60000, (Number(CS.status.autoSyncSec) || 300) * 1000);
     CS.pollT = setInterval(() => {
       if (document.hidden || CS.busy) return;
       csRunSync({ auto: true });

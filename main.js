@@ -402,14 +402,16 @@ const xFeed = require('./main-modules/x-feed').create({ app, ipcMain, session, g
 const socialFeeds = require('./main-modules/social-feed').create({ app, ipcMain, session, getMainWindow: () => mainWindow });
 let scrobblerRuntime = null;
 let cloudSyncAuthWin = null;
-async function readPlatformCookies(domainRe, isSignedInFn) {
+async function readPlatformCookies(domainRe, isSignedInFn, keepNameRe) {
   try {
     const readFrom = async (ses) => {
       const all = await ses.cookies.get({});
       const matched = (all || []).filter(c => c && domainRe.test(String(c.domain || '')));
       if (!isSignedInFn(matched)) return { signedIn: false, cookies: [] };
       const nowSec = Date.now() / 1000;
-      const cookies = matched
+      const filtered = keepNameRe ? matched.filter(c => keepNameRe.test(String(c.name || ''))) : matched;
+      const source = filtered.length ? filtered : matched;
+      const cookies = source
         .filter(c => !c.expirationDate || c.expirationDate > nowSec)
         .map(c => ({
           name: String(c.name || ''),
@@ -419,7 +421,8 @@ async function readPlatformCookies(domainRe, isSignedInFn) {
           secure: !!c.secure,
           httpOnly: !!c.httpOnly,
           sameSite: c.sameSite || 'unspecified',
-          expirationDate: c.expirationDate ? Math.floor(c.expirationDate) : null
+          // Round expirationDate to nearest day so minor TTL refreshes don't churn sync hashes.
+          expirationDate: c.expirationDate ? Math.floor(c.expirationDate / 86400) * 86400 : null
         }))
         .filter(c => c.name && c.domain)
         .sort((a, b) => (a.domain + '|' + a.path + '|' + a.name).localeCompare(b.domain + '|' + b.path + '|' + b.name));
@@ -486,17 +489,17 @@ const cloudSync = require('./main-modules/supabase-sync').create({
   getYtCookies: async () => readPlatformCookies(/(?:^|\.)youtube\.com$|(?:^|\.)google\.com$/i, (all) => {
     const ytNames = new Set(all.filter(c => /(?:^|\.)youtube\.com$/i.test(String(c.domain || ''))).map(c => c.name));
     return ['SAPISID', '__Secure-3PAPISID', 'SID', 'LOGIN_INFO'].some(n => ytNames.has(n));
-  }),
+  }, /^(?:SAPISID|APISID|HSID|SSID|SID|SIDCC|LOGIN_INFO|__Secure-1PSID|__Secure-3PSID|__Secure-1PAPISID|__Secure-3PAPISID|__Secure-1PSIDTS|__Secure-3PSIDTS|__Secure-1PSIDCC|__Secure-3PSIDCC)$/),
   setYtCookies: async (payload) => applyPlatformCookies(payload, 'youtube-browser'),
   getTwitchCookies: async () => readPlatformCookies(/(?:^|\.)twitch\.tv$/i, (all) => {
     const names = new Set(all.map(c => c.name));
     return ['auth-token', 'twilight-user', 'persistent'].some(n => names.has(n));
-  }),
+  }, /^(?:auth-token|twilight-user|login|persistent|api_token|name|sudo)$/),
   setTwitchCookies: async (payload) => applyPlatformCookies(payload, 'twitch-browser'),
   getKickCookies: async () => readPlatformCookies(/(?:^|\.)kick\.com$/i, (all) => {
     const names = Array.from(new Set(all.map(c => String(c.name || ''))));
     return names.some(n => n === 'session_token' || n === 'kick_session' || n === 'auth_token' || n.startsWith('remember_web_'));
-  }),
+  }, /^(?:session_token|kick_session|auth_token|XSRF-TOKEN|remember_web_.*)$/i),
   setKickCookies: async (payload) => applyPlatformCookies(payload, 'kick-browser'),
   getScrobbleConfig: () => (scrobblerRuntime && typeof scrobblerRuntime.getConfig === 'function' ? scrobblerRuntime.getConfig() : null),
   saveScrobbleTokens: (sc) => {

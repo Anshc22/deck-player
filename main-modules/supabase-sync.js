@@ -19,7 +19,19 @@ const zlib = require('node:zlib');
 const ENC_PREFIX = 'e2e:v1:';
 const LOCAL_ENC_PREFIX = 'enc:v1:';
 const MAX_BUCKET_BYTES = 15 * 1024 * 1024; // 15 MB compressed safety ceiling per bucket
-const AI_USAGE_SYNC_MIN_MS = 15 * 60 * 1000; // throttle heavy AI usage log pushes
+const AI_USAGE_SYNC_MIN_MS = 30 * 60 * 1000; // throttle heavy AI usage log pushes
+const FREE_TIER_DAILY_EGRESS_CAP_BYTES = 100 * 1024 * 1024; // 100 MB/day auto-sync guard (keeps Free Plan < 3 GB/mo)
+const BUCKET_PUSH_COOLDOWN_MS = {
+  yt_cookies: 6 * 60 * 60 * 1000,
+  twitch_cookies: 6 * 60 * 60 * 1000,
+  kick_cookies: 6 * 60 * 60 * 1000,
+  ai_usage: AI_USAGE_SYNC_MIN_MS,
+  ai_meta: 10 * 60 * 1000,
+  extra_main: 10 * 60 * 1000,
+  layouts: 5 * 60 * 1000,
+  history: 3 * 60 * 1000,
+  resume: 2 * 60 * 1000
+};
 const MAX_SYNC_AI_USAGE_EVENTS = 2000;
 const VERIFY_SENTINEL = 'deck-cloud-sync-v1';
 
@@ -157,6 +169,11 @@ function normalizeProjectUrl(raw) {
 function monthKeyNow(nowMs) {
   const d = new Date(nowMs || Date.now());
   return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0');
+}
+
+function dayKeyNow(nowMs) {
+  const d = new Date(nowMs || Date.now());
+  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
 }
 
 function classifyNetworkError(err, status, bodyText) {
@@ -321,7 +338,7 @@ function create(deps) {
       includeOAuth: true,
       includeTorrentLogins: false, // opt-in: qBittorrent/Jackett usually point to localhost
       includeAiUsage: false, // opt-in: deck-ai-usage.json can be multi-MB; synced in its own throttled bucket when enabled
-      autoSyncSec: 60,
+      autoSyncSec: 300,
       accessToken: '',
       refreshToken: '',
       expiresAt: 0,
@@ -336,7 +353,7 @@ function create(deps) {
       offline: false,
       buckets: {}, // { [bucket]: { revision, hash, updatedAt } }
       dirty: {},   // { [bucket]: true }
-      stats: { monthKey: monthKeyNow(nowFn()), bytesUp: 0, bytesDown: 0 }
+      stats: { monthKey: monthKeyNow(nowFn()), bytesUp: 0, bytesDown: 0, dayKey: dayKeyNow(nowFn()), dayBytesUp: 0, dayBytesDown: 0 }
     };
   }
 
@@ -436,11 +453,20 @@ function create(deps) {
 
   function addBandwidth(up, down) {
     const mk = monthKeyNow(nowFn());
+    const dk = dayKeyNow(nowFn());
     if (!state.stats || state.stats.monthKey !== mk) {
-      state.stats = { monthKey: mk, bytesUp: 0, bytesDown: 0 };
+      state.stats = { monthKey: mk, bytesUp: 0, bytesDown: 0, dayKey: dk, dayBytesUp: 0, dayBytesDown: 0 };
+    } else if (state.stats.dayKey !== dk) {
+      state.stats.dayKey = dk;
+      state.stats.dayBytesUp = 0;
+      state.stats.dayBytesDown = 0;
     }
-    state.stats.bytesUp += Math.max(0, Number(up) || 0);
-    state.stats.bytesDown += Math.max(0, Number(down) || 0);
+    const u = Math.max(0, Number(up) || 0);
+    const d = Math.max(0, Number(down) || 0);
+    state.stats.bytesUp += u;
+    state.stats.bytesDown += d;
+    state.stats.dayBytesUp = (Number(state.stats.dayBytesUp) || 0) + u;
+    state.stats.dayBytesDown = (Number(state.stats.dayBytesDown) || 0) + d;
   }
 
   function getKeyBuf() {
@@ -1200,6 +1226,19 @@ function create(deps) {
     if (!state.accessToken || !state.userId) return { ok: false, error: 'Sign in to Supabase first.', status: publicStatus() };
     if (!keyBuf) return { ok: false, error: 'Enter your sync passphrase to unlock cloud sync.', status: publicStatus() };
 
+    const mk = monthKeyNow(nowFn());
+    const dk = dayKeyNow(nowFn());
+    if (!state.stats || state.stats.monthKey !== mk) {
+      state.stats = { monthKey: mk, bytesUp: 0, bytesDown: 0, dayKey: dk, dayBytesUp: 0, dayBytesDown: 0 };
+    } else if (state.stats.dayKey !== dk) {
+      state.stats.dayKey = dk;
+      state.stats.dayBytesUp = 0;
+      state.stats.dayBytesDown = 0;
+    }
+    if (p.auto && !p.force && (Number(state.stats.dayBytesDown) || 0) >= FREE_TIER_DAILY_EGRESS_CAP_BYTES) {
+      return { ok: true, skipped: true, egressCapped: true, pushed: [], pulled: {}, unchanged: [], status: publicStatus() };
+    }
+
     syncInflight = (async () => {
       const pushed = [];
       const pulled = {};
@@ -1256,10 +1295,11 @@ function create(deps) {
             continue;
           }
 
-          // Throttle heavy ai_usage pushes unless forced or remote changed.
-          if (bucket === 'ai_usage' && localChanged && !remoteChanged && !p.force && last && last.updatedAt) {
+          // Throttle high-churn / heavy bucket auto-pushes unless forced or remote changed.
+          const cooldownMs = BUCKET_PUSH_COOLDOWN_MS[bucket] || 0;
+          if (cooldownMs > 0 && localChanged && !remoteChanged && !p.force && last && last.updatedAt) {
             const lastMs = Date.parse(last.updatedAt) || 0;
-            if (lastMs && (nowFn() - lastMs) < AI_USAGE_SYNC_MIN_MS) {
+            if (lastMs && (nowFn() - lastMs) < cooldownMs) {
               unchanged.push(bucket);
               continue;
             }

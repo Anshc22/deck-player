@@ -50,6 +50,11 @@ class SupabaseSyncClient(
     private val localWriteLock = Any()
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
     private val maxBucketBytes = 15 * 1024 * 1024
+    private val bucketPushCooldownMs = mapOf(
+        "history" to 3 * 60_000L,
+        "resume" to 2 * 60_000L,
+        "layouts" to 5 * 60_000L
+    )
 
     // Android syncs all user-facing collection buckets + settings + layouts (theme),
     // and pulls E2EE account/browser-session buckets read-only so Desktop's rotating
@@ -478,6 +483,11 @@ class SupabaseSyncClient(
                         )
                         pulled.add(bucket)
                     } else if (localDirty && !remoteChanged) {
+                        val cooldownMs = bucketPushCooldownMs[bucket] ?: 0L
+                        val lastMs = last?.updatedAt?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
+                        if (!force && cooldownMs > 0L && lastMs > 0L && (nowFn() - lastMs) < cooldownMs) {
+                            continue
+                        }
                         val localObj = buildCleanLocalBucketObject(bucket)
                         val jsonStr = localObj.toString()
                         val localHash = DeckCrypto.sha256Hex(jsonStr)

@@ -523,3 +523,56 @@ test('DECK_DISABLE_REMOTE_CLOUD_SYNC=1 blocks remote Supabase URLs while allowin
     fs.rmSync(dirLocal, { recursive: true, force: true });
   }
 });
+
+test('Egress guard: high-churn buckets respect push cooldowns while library pushes immediately and force bypasses cooldown', async () => {
+  const mock = makeMockSupabase();
+  let nowMs = 1700000000000;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-sb-egress-'));
+  let cookieVal = 'tok-1';
+  try {
+    const client = sb.create({
+      userDataDir: dir,
+      fetchFn: mock.fetchFn,
+      nowFn: () => nowMs,
+      getYtCookies: async () => ({ signedIn: true, cookies: [{ name: 'SAPISID', value: cookieVal, domain: '.youtube.com', path: '/' }] })
+    });
+    client.configure({ url: 'https://demo.supabase.co', anonKey: 'anon-key' });
+    await client.signInPassword('ansh@example.com', 'password123', false);
+    await client.unlockPassphrase('shared-passphrase');
+
+    // Initial push succeeds for all buckets
+    const r1 = await client.syncNow({
+      auto: true,
+      rendererBuckets: { library: { a: 1 }, history: { h: 1 }, ai_meta: { m: 1 } }
+    });
+    assert.equal(r1.ok, true);
+    assert.ok(r1.pushed.includes('library'));
+    assert.ok(r1.pushed.includes('history'));
+    assert.ok(r1.pushed.includes('ai_meta'));
+    assert.ok(r1.pushed.includes('yt_cookies'));
+
+    // 30s later: mutate all four buckets; library pushes immediately, history/ai_meta/yt_cookies stay throttled
+    nowMs += 30 * 1000;
+    cookieVal = 'tok-2';
+    const r2 = await client.syncNow({
+      auto: true,
+      rendererBuckets: { library: { a: 2 }, history: { h: 2 }, ai_meta: { m: 2 } }
+    });
+    assert.equal(r2.ok, true);
+    assert.ok(r2.pushed.includes('library'), 'library must push immediately without cooldown');
+    assert.equal(r2.pushed.includes('history'), false, 'history must be throttled within 3-min cooldown');
+    assert.equal(r2.pushed.includes('ai_meta'), false, 'ai_meta must be throttled within 10-min cooldown');
+    assert.equal(r2.pushed.includes('yt_cookies'), false, 'yt_cookies must be throttled within 6-hour cooldown');
+
+    // Manual force sync bypasses cooldown immediately
+    const r3 = await client.syncNow({
+      force: true,
+      rendererBuckets: { library: { a: 2 }, history: { h: 2 }, ai_meta: { m: 2 } }
+    });
+    assert.equal(r3.ok, true);
+    assert.ok(r3.pushed.includes('history'), 'force sync must bypass history cooldown');
+    assert.ok(r3.pushed.includes('yt_cookies'), 'force sync must bypass yt_cookies cooldown');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

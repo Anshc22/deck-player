@@ -91,7 +91,7 @@ class DeckRepository(
         autoSyncJob = scope.launch {
             while (true) {
                 val sec = _uiState.value.prefs.autoSyncSec
-                val waitMs = if (sec > 0) (sec.coerceAtLeast(30) * 1000L) else 60_000L
+                val waitMs = if (sec > 0) (sec.coerceAtLeast(120) * 1000L) else 300_000L
                 delay(waitMs)
                 if (_uiState.value.prefs.autoSyncSec <= 0) continue
                 val st = syncClient.currentStatus()

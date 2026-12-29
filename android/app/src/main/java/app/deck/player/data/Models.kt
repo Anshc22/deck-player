@@ -61,7 +61,7 @@ data class AppPreferences(
     val livePollSec: Int = 90,
     val wifiOnlyDownloads: Boolean = false,
     val subtitleFontScale: Float = 1.0f, // 0.8f .. 1.5f
-    val autoSyncSec: Int = 90, // 30 | 60 | 90 | 300 | 0 (manual)
+    val autoSyncSec: Int = 300, // 120 | 300 | 600 | 0 (manual)
     val backgroundAudio: Boolean = false,
     val subDelaysMs: Map<String, Long> = emptyMap(),
     val themePreset: String = "default", // Desktop DECK_THEME_CATALOG id ("default", "obsidian", "midnight", ...)
