@@ -248,7 +248,8 @@ data class TvEpisodeItem(
     val localSubs: List<String> = emptyList(),
     val resumeSec: Long = 0,
     val durationSec: Long = 0,
-    val watched: Boolean = false
+    val watched: Boolean = false,
+    val posterUrl: String? = null
 )
 
 @Immutable

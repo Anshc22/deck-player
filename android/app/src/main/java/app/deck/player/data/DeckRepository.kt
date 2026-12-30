@@ -777,11 +777,16 @@ class DeckRepository(
 
     private fun fetchMissingPostersAsync() {
         val shows = _uiState.value.shows.filter { it.posterUrl.isNullOrBlank() }
-        if (shows.isEmpty()) return
+        val movies = _uiState.value.movies.filter { it.posterUrl.isNullOrBlank() }
+        if (shows.isEmpty() && movies.isEmpty()) return
         scope.launch(Dispatchers.IO) {
             var anyFetched = false
             for (s in shows.take(20)) {
                 val res = tvMazeClient.fetchPoster(s.name)
+                if (res != null && res.posterUrl.isNotBlank()) anyFetched = true
+            }
+            for (m in movies.take(20)) {
+                val res = tvMazeClient.fetchMoviePoster(m.title)
                 if (res != null && res.posterUrl.isNotBlank()) anyFetched = true
             }
             if (anyFetched) rebuildUiState()
@@ -1407,7 +1412,8 @@ class DeckRepository(
             if (ep.show.isNotBlank() && (ep.season > 0 || ep.episode > 0 || ep.epTag.isNotBlank())) {
                 showGroupsMap.getOrPut(ep.show.lowercase()) { mutableListOf() }.add(ep)
             } else {
-                movies.add(ep)
+                val cachedMovie = tvMazeClient.getCachedMovie(ep.title)?.takeUnless { it.miss }
+                movies.add(if (cachedMovie != null && cachedMovie.posterUrl.isNotBlank()) ep.copy(posterUrl = cachedMovie.posterUrl) else ep)
             }
         }
 

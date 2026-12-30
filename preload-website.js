@@ -431,3 +431,104 @@ ipcRenderer.on('deck-website-volume', (_event, p) => {
     } catch (_) {}
   }
 });
+
+// Integrated browser <video> progress reporting + auto-resume sync with Deck.
+(function initDeckWebsiteVideoProgress() {
+  let lastSentKey = '';
+  let lastSentT = -1;
+  let lastSentAt = 0;
+  let resumePending = null;
+  let resumeAttempts = 0;
+  let resumeTimerId = 0;
+
+  function pickPrimaryVideo() {
+    try {
+      // Skip YouTube preroll/midroll ads so ad timestamps never overwrite real video progress.
+      const ytPlayer = document.getElementById('movie_player');
+      if (ytPlayer && ytPlayer.classList && ytPlayer.classList.contains('ad-showing')) return null;
+      const vids = Array.from(document.querySelectorAll('video')).filter((v) => {
+        if (!v || !v.isConnected) return false;
+        const dur = Number(v.duration);
+        if (!Number.isFinite(dur) || dur < 15) return false;
+        const r = v.getBoundingClientRect();
+        return r.width >= 160 && r.height >= 90;
+      });
+      if (!vids.length) return null;
+      vids.sort((a, b) => {
+        const ap = a.paused ? 0 : 1, bp = b.paused ? 0 : 1;
+        if (ap !== bp) return bp - ap;
+        const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+        return (rb.width * rb.height) - (ra.width * ra.height);
+      });
+      return vids[0];
+    } catch (_) { return null; }
+  }
+
+  function reportProgress(force) {
+    try {
+      const v = pickPrimaryVideo();
+      if (!v) return;
+      const t = Math.floor(Number(v.currentTime) || 0);
+      const dur = Math.floor(Number(v.duration) || 0);
+      if (dur < 15 || t < 2) return;
+      const now = Date.now();
+      const url = String(location.href || '');
+      const key = url + '|' + dur;
+      if (!force && key === lastSentKey && (Math.abs(t - lastSentT) < 2 || (now - lastSentAt) < 2800)) return;
+      lastSentKey = key;
+      lastSentT = t;
+      lastSentAt = now;
+      ipcRenderer.sendToHost('deck-website-video-progress', {
+        url,
+        t,
+        dur,
+        paused: !!v.paused,
+        title: String(document.title || '').slice(0, 300)
+      });
+    } catch (_) {}
+  }
+
+  function tryApplyResume() {
+    if (!resumePending) return;
+    clearTimeout(resumeTimerId);
+    resumeTimerId = 0;
+    const curUrl = String(location.href || '');
+    if (resumePending.url && curUrl !== resumePending.url) {
+      resumePending = null;
+      return;
+    }
+    const v = pickPrimaryVideo();
+    if (v && v.readyState >= 1 && Number.isFinite(v.duration) && v.duration > 15) {
+      const target = Math.min(resumePending.t, Math.max(0, v.duration - 2));
+      // Only seek if the player is still near the beginning so we don't fight manual seeks or YouTube's own resume.
+      if (target >= 5 && v.currentTime < 15 && Math.abs(v.currentTime - target) > 4) {
+        try { v.currentTime = target; } catch (_) {}
+      }
+      resumePending = null;
+      return;
+    }
+    if (++resumeAttempts < 24) {
+      resumeTimerId = setTimeout(tryApplyResume, 350);
+    } else {
+      resumePending = null;
+    }
+  }
+
+  ipcRenderer.on('deck-website-video-resume', (_event, p) => {
+    if (!p || !Number.isFinite(Number(p.t)) || Number(p.t) < 5) return;
+    resumePending = { url: String(p.url || location.href || ''), t: Math.floor(Number(p.t)) };
+    resumeAttempts = 0;
+    tryApplyResume();
+  });
+
+  setInterval(() => {
+    const v = pickPrimaryVideo();
+    if (v && !v.paused) reportProgress(false);
+  }, 3000);
+
+  document.addEventListener('pause', (e) => { if (e.target && e.target.tagName === 'VIDEO') reportProgress(true); }, true);
+  document.addEventListener('seeked', (e) => { if (e.target && e.target.tagName === 'VIDEO') reportProgress(true); }, true);
+  document.addEventListener('ended', (e) => { if (e.target && e.target.tagName === 'VIDEO') reportProgress(true); }, true);
+  window.addEventListener('beforeunload', () => reportProgress(true));
+  window.addEventListener('yt-navigate-start', () => reportProgress(true));
+})();

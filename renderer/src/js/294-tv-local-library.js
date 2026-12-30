@@ -6,6 +6,7 @@
   // right inside the TV & Local Library modal.
   (function initTvLocalLibrary() {
     const TV_CACHE_KEY = 'tv_maze_meta_v1';
+    const TV_MOVIE_CACHE_KEY = 'tv_movie_meta_v1';
     const TV_DEV_MAP_KEY = 'deck_local_device_map_v1';
     const TV_LAN_PEERS_KEY = 'deck_lan_peers_v1';
     const TV_DEV_ALIAS_KEY = 'deck_device_aliases_v1';
@@ -1160,6 +1161,122 @@
         .catch(() => null)
         .finally(() => { tvInflight.delete(key); });
       tvInflight.set(key, job);
+      return job;
+    }
+
+    function tvMovieCacheRead() {
+      try { return JSON.parse(localStorage.getItem(TV_MOVIE_CACHE_KEY) || '{}') || {}; } catch (_) { return {}; }
+    }
+    function tvMovieCacheWrite(map) {
+      try { localStorage.setItem(TV_MOVIE_CACHE_KEY, JSON.stringify(map)); } catch (_) {}
+    }
+    function tvNormTitle(s) {
+      return String(s || '').toLowerCase().replace(/\(\s*(?:19|20)\d{2}\s*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+    }
+
+    const tvMovieInflight = new Map();
+    async function tvFetchMovieMeta(rawTitle, year) {
+      const cleanTitle = String(rawTitle || '').replace(/\(\s*(?:19|20)\d{2}\s*\)/g, '').replace(/\s+/g, ' ').trim();
+      const norm = tvNormTitle(cleanTitle);
+      if (!norm || norm.length < 2) return null;
+      const key = norm + (year ? ':' + String(year) : '');
+      const cache = tvMovieCacheRead();
+      const cached = cache[key];
+      const ttl = cached && cached.data ? TV_CACHE_TTL : TV_MISS_TTL;
+      if (cached && cached.at && Date.now() - cached.at < ttl) return cached.data || null;
+      if (tvMovieInflight.has(key)) return tvMovieInflight.get(key);
+      if (!window.deck || !window.deck.fetchJson || !navigator.onLine) return null;
+
+      const saveHit = (data) => {
+        const next = tvMovieCacheRead();
+        const keys = Object.keys(next);
+        if (keys.length > 200) keys.slice(0, keys.length - 200).forEach(k => delete next[k]);
+        next[key] = { at: Date.now(), data };
+        tvMovieCacheWrite(next);
+        return data;
+      };
+
+      const job = (async () => {
+        try {
+          // 1. IMDb public suggestion API (free, zero API key, global incl. 2026 releases, crisp 2:3 theatrical posters)
+          const qStr = (cleanTitle + (year ? ' ' + year : '')).trim();
+          const imdbRes = await window.deck.fetchJson('https://v3.sg.media-imdb.com/suggestion/x/' + encodeURIComponent(qStr) + '.json');
+          const rows = imdbRes && imdbRes.ok && imdbRes.data && Array.isArray(imdbRes.data.d) ? imdbRes.data.d : [];
+          const wantYr = year ? String(year) : '';
+          let bestImdb = null, bestImdbScore = -1;
+          for (const item of rows) {
+            if (!item || !item.l || !item.i || !item.i.imageUrl) continue;
+            if (item.qid && !/^(movie|tvMovie|short|video|tvSpecial|tvSeries|tvMiniSeries)$/i.test(String(item.qid))) continue;
+            const cand = tvNormTitle(item.l);
+            let score = 0;
+            if (cand === norm) score += 100;
+            else if (cand.includes(norm) || norm.includes(cand)) score += 65;
+            else {
+              const wA = new Set(norm.split(' ').filter(w => w.length > 2));
+              const wB = cand.split(' ').filter(w => w.length > 2);
+              const overlap = wB.filter(w => wA.has(w)).length;
+              if (wA.size && overlap / Math.max(wA.size, wB.length) >= 0.6) score += 45;
+            }
+            if (score <= 0) continue;
+            if (/^movie$/i.test(String(item.qid || ''))) score += 15;
+            const relYr = item.y ? String(item.y) : '';
+            if (wantYr && relYr === wantYr) score += 35;
+            else if (wantYr && relYr && Math.abs(Number(relYr) - Number(wantYr)) <= 1) score += 15;
+            if (score > bestImdbScore) { bestImdbScore = score; bestImdb = item; }
+          }
+          if (bestImdb && bestImdbScore >= 60) {
+            const poster = String(bestImdb.i.imageUrl).replace(/\._V1_(\.[a-z]+)$/i, '._V1_UX420_$1');
+            return saveHit({
+              name: bestImdb.l,
+              year: bestImdb.y ? String(bestImdb.y) : (wantYr || ''),
+              poster,
+              genre: bestImdb.q || '',
+              summary: bestImdb.s || ''
+            });
+          }
+        } catch (_) {}
+
+        try {
+          // 2. iTunes Search API fallback (US catalog, 600x900 2:3 theatrical movie posters)
+          const itRes = await window.deck.fetchJson('https://itunes.apple.com/search?country=US&media=movie&entity=movie&limit=8&term=' + encodeURIComponent(cleanTitle));
+          if (itRes && itRes.ok && itRes.data && Array.isArray(itRes.data.results) && itRes.data.results.length) {
+            const wantYr = year ? String(year) : '';
+            let best = null, bestScore = -1;
+            for (const item of itRes.data.results) {
+              if (!item || !item.trackName || !item.artworkUrl100) continue;
+              const cand = tvNormTitle(item.trackName);
+              let score = 0;
+              if (cand === norm) score += 100;
+              else if (cand.includes(norm) || norm.includes(cand)) score += 60;
+              else {
+                const wA = new Set(norm.split(' ').filter(w => w.length > 2));
+                const wB = cand.split(' ').filter(w => w.length > 2);
+                const overlap = wB.filter(w => wA.has(w)).length;
+                if (wA.size && overlap / Math.max(wA.size, wB.length) >= 0.6) score += 45;
+              }
+              if (score <= 0) continue;
+              const relYr = String(item.releaseDate || '').slice(0, 4);
+              if (wantYr && relYr === wantYr) score += 35;
+              else if (wantYr && relYr && Math.abs(Number(relYr) - Number(wantYr)) <= 1) score += 15;
+              if (score > bestScore) { bestScore = score; best = item; }
+            }
+            if (best && bestScore >= 60) {
+              const poster = String(best.artworkUrl100 || '').replace(/\/\d+x\d+bb\./i, '/600x900bb.');
+              return saveHit({
+                name: best.trackName,
+                year: String(best.releaseDate || '').slice(0, 4),
+                poster,
+                genre: best.primaryGenreName || '',
+                summary: String(best.shortDescription || best.longDescription || '').slice(0, 260)
+              });
+            }
+          }
+        } catch (_) {}
+
+        return saveHit(null);
+      })().finally(() => { tvMovieInflight.delete(key); });
+
+      tvMovieInflight.set(key, job);
       return job;
     }
 
@@ -3064,33 +3181,99 @@
           body.appendChild(sec);
         }
 
-        // Movies / standalone local files
+        // Movies / standalone local files — same 2:3 poster card grid format as TV Series
         if (movies.length) {
           const sec = document.createElement('section');
           sec.className = 'tv-section';
           sec.innerHTML = '<h3 data-no-action-icon="">Movies &amp; Local Videos (' + movies.length + ')</h3>';
-          const list = document.createElement('div');
-          list.className = 'tv-ep-list';
+          const grid = document.createElement('div');
+          grid.className = 'tv-poster-grid';
+          const movieCache = tvMovieCacheRead();
           movies.forEach((m) => {
             const missingOffline = m.presentHere === false && !m.remoteMatch;
-            const row = document.createElement('div');
-            row.className = 'tv-ep-row' + (m.watched ? ' watched' : '') + (missingOffline ? ' tv-missing-here' : '') + (m.remoteMatch ? ' tv-remote-ready' : '');
-            row.innerHTML =
-              '<div class="tv-ep-info">' +
-                '<strong>' + escHtml(m.cleanTitle) + '</strong>' +
-                '<div class="tv-ep-sub">' +
-                  (m.quality ? '<span class="tv-qbadge">' + escHtml(m.quality) + '</span>' : '') +
-                  (m.year ? '<span>' + escHtml(m.year) + '</span>' : '') +
-                  (m.watched ? '<span class="tv-done-tag">✓ Watched</span>' : (m.pct > 0 ? '<span>' + m.pct + '% watched</span>' : '<span>Local file</span>')) +
-                  deviceTagHtml(m) +
-                '</div>' +
+            const mKey = tvNormTitle(m.cleanTitle) + (m.year ? ':' + String(m.year) : '');
+            const mCached = movieCache[mKey];
+            const mMeta = (mCached && mCached.data) || null;
+            let posterSrc = (mMeta && mMeta.poster) || '';
+            if (!posterSrc && m.remoteMatch) {
+              posterSrc = tvBuildLanThumbUrl(m.remoteMatch.peer, m.remoteMatch.item) || '';
+            }
+            if (!posterSrc && m.presentHere !== false && typeof deckTipThumb === 'function') {
+              try { posterSrc = deckTipThumb(m.url) || ''; } catch (_) {}
+            }
+
+            const topBadge = [m.quality, m.year].filter(Boolean).join(' · ');
+            let devBadge = '';
+            if (m.presentHere !== false) {
+              devBadge = '<span class="tv-card-dev local">On ' + escHtml(currentDeviceName || 'this PC') + '</span>';
+            } else if (m.remoteMatch) {
+              const pName = tvDeviceDisplayName(m.remoteMatch.peer.deviceName, m.remoteMatch.peer.peerId, m.remoteMatch.peer.arch);
+              devBadge = '<span class="tv-card-dev streamable">Stream · ' + escHtml(pName) + '</span>';
+            } else {
+              const lbl = m.otherDevices && m.otherDevices.length ? ('On ' + tvDeviceDisplayName(m.otherDevices[0])) : 'Not on this PC';
+              devBadge = '<span class="tv-card-dev missing">' + escHtml(lbl) + '</span>';
+            }
+
+            const progPct = m.watched ? 100 : Math.max(0, Math.min(100, Number(m.pct) || 0));
+            const subTxt = m.watched ? '✓ Watched' : (m.pct > 0 ? (m.pct + '% watched') : (m.remoteMatch && m.remoteMatch.item && m.remoteMatch.item.size ? tvFmtBytes(m.remoteMatch.item.size) : 'Local video'));
+            const monogram = (m.cleanTitle || 'MV').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'MV';
+
+            const card = document.createElement('div');
+            card.role = 'button';
+            card.tabIndex = 0;
+            card.className = 'tv-show-card tv-movie-card' + (missingOffline ? ' tv-missing-here' : '') + (m.watched ? ' watched' : '');
+            card.innerHTML =
+              '<div class="tv-card-poster">' +
+                '<div class="tv-poster-ph">' + escHtml(monogram) + '</div>' +
+                (posterSrc ? '<img src="' + escHtml(posterSrc) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') +
+                (topBadge ? '<span class="tv-card-seasons">' + escHtml(topBadge) + '</span>' : '') +
+                devBadge +
+                '<i class="tv-card-prog"><b style="width:' + progPct + '%"></b></i>' +
+              '</div>' +
+              '<div class="tv-card-meta">' +
+                '<strong title="' + escHtml(m.cleanTitle) + '">' + escHtml(m.cleanTitle) + '</strong>' +
+                '<small>' + escHtml(subTxt) + '</small>' +
               '</div>';
-            const primaryAction = buildRowActions(m, row);
-            row.addEventListener('dblclick', primaryAction);
-            row.addEventListener('contextmenu', (e) => openItemContextMenu(e, m, row, m.cleanTitle));
-            list.appendChild(row);
+
+            if (m.presentHere === false && m.remoteMatch) {
+              const saveBtn = document.createElement('button');
+              saveBtn.type = 'button';
+              saveBtn.className = 'tv-movie-save-btn';
+              saveBtn.setAttribute('data-no-action-icon', '');
+              saveBtn.setAttribute('data-keep-action-label', '');
+              saveBtn.title = 'Save a local copy from ' + (m.remoteMatch.peer.deviceName || 'LAN peer');
+              saveBtn.textContent = '⬇ Save';
+              saveBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (typeof tvStartLanDownload === 'function') tvStartLanDownload(m, m.remoteMatch);
+              });
+              card.querySelector('.tv-card-poster')?.appendChild(saveBtn);
+            }
+
+            const playMovie = () => {
+              if (m.presentHere !== false) {
+                tvRecordDeviceForUrl(m.url, { played: true });
+                loadUrl(m.url, activeSlot);
+                close();
+              } else if (m.remoteMatch) {
+                tvStartLanStream(m, m.remoteMatch, close);
+              } else if (typeof deckToast === 'function') {
+                deckToast('This file is not on ' + (currentDeviceName || 'this PC') + ' and its source PC is offline.', 'info');
+              }
+            };
+            card.addEventListener('click', playMovie);
+            card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playMovie(); } });
+            card.addEventListener('contextmenu', (e) => openItemContextMenu(e, m, card, m.cleanTitle));
+            grid.appendChild(card);
+
+            if (mKey && !Object.prototype.hasOwnProperty.call(movieCache, mKey)) {
+              movieCache[mKey] = { pending: true, data: null };
+              tvFetchMovieMeta(m.cleanTitle, m.year).then((fresh) => {
+                if (fresh && bd.isConnected && !selectedShow) render();
+              });
+            }
           });
-          sec.appendChild(list);
+          sec.appendChild(grid);
           body.appendChild(sec);
         }
 

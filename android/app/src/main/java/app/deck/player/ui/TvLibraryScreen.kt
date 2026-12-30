@@ -300,22 +300,32 @@ fun TvLibraryScreen(
         }
 
         if (filteredMovies.isNotEmpty()) {
+            val moviePairs = filteredMovies.chunked(2)
             item(key = "movies_title", contentType = "section") {
-                Text("Movies & Videos (${filteredMovies.size})", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DeckText)
+                Text("Movies & Local Videos (${filteredMovies.size})", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DeckText)
             }
-            items(filteredMovies, key = { "mov-${it.id}-${it.fileName}" }, contentType = { "episode_row" }) { mov ->
-                val dl = state.downloads.values.firstOrNull {
-                    it.fileId == mov.id && (it.status == "starting" || it.status == "downloading")
+            items(moviePairs, key = { pair -> "movpair-" + pair.joinToString("|") { it.id + it.fileName } }, contentType = { "movie_pair" }) { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    MoviePosterCard(
+                        mov = pair[0],
+                        modifier = Modifier.weight(1f),
+                        onPlay = { VideoPlayerActivity.launchEpisode(context, pair[0], preferLocal = true) },
+                        onDownload = { LanDownloadService.startDownload(context, pair[0].id) }
+                    )
+                    if (pair.size > 1) {
+                        MoviePosterCard(
+                            mov = pair[1],
+                            modifier = Modifier.weight(1f),
+                            onPlay = { VideoPlayerActivity.launchEpisode(context, pair[1], preferLocal = true) },
+                            onDownload = { LanDownloadService.startDownload(context, pair[1].id) }
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
-                EpisodeRow(
-                    ep = mov,
-                    activeDownload = dl,
-                    onPlay = { VideoPlayerActivity.launchEpisode(context, mov, preferLocal = true) },
-                    onDownload = { LanDownloadService.startDownload(context, mov.id) },
-                    onCancelDownload = { dl?.let { repository.downloadManager.cancel(it.transferId) } },
-                    onDeleteOffline = { mov.localPath?.let { p -> scope.launch { repository.deleteDownload(p) } } },
-                    onToggleWatched = { repository.toggleWatched(mov.originUrl, mov.watched) }
-                )
             }
         }
 
@@ -516,6 +526,128 @@ private fun ShowPosterCard(show: TvShowGroup, modifier: Modifier, onClick: () ->
             Column(modifier = Modifier.padding(10.dp)) {
                 Text(show.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DeckText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${show.episodes.size} eps · ${show.watchedCount} watched", fontSize = 11.sp, color = DeckTextMuted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoviePosterCard(
+    mov: TvEpisodeItem,
+    modifier: Modifier,
+    onPlay: () -> Unit,
+    onDownload: () -> Unit
+) {
+    val context = LocalContext.current
+    val artUrl = mov.posterUrl?.takeIf { it.isNotBlank() } ?: mov.thumbUrl?.takeIf { it.isNotBlank() }
+    val pct = when {
+        mov.watched -> 100
+        mov.durationSec > 0 -> ((mov.resumeSec * 100) / mov.durationSec).toInt().coerceIn(0, 100)
+        else -> 0
+    }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = DeckSurface,
+        modifier = modifier
+            .border(1.dp, DeckBorder, RoundedCornerShape(14.dp))
+            .clickable(onClick = onPlay)
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 3f)
+                    .background(DeckSurfaceHigh),
+                contentAlignment = Alignment.Center
+            ) {
+                if (!artUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context).data(artUrl).size(360, 540).build(),
+                        contentDescription = mov.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    val monogram = mov.title.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifBlank { "MV" }
+                    Text(monogram, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = DeckAccent.copy(alpha = 0.7f))
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC0B0D12))))
+                )
+
+                if (mov.quality.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(5.dp),
+                        color = Color(0xC2000000),
+                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                    ) {
+                        Text(
+                            mov.quality,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                if (mov.localPath == null && !mov.streamUrl.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(5.dp),
+                        color = Color(0xC20B0D12),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                            .clickable(onClick = onDownload)
+                    ) {
+                        Text(
+                            "⬇ Save",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                val badge = when {
+                    mov.localPath != null -> "Offline"
+                    !mov.streamUrl.isNullOrBlank() -> "Stream · ${mov.peerName ?: "LAN"}"
+                    else -> "Not on device"
+                }
+                val badgeColor = if (mov.localPath != null || !mov.streamUrl.isNullOrBlank()) DeckGreen else DeckAmber
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = badgeColor.copy(alpha = 0.22f),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
+                ) {
+                    Text(
+                        badge,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = badgeColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.padding(10.dp)) {
+                Text(mov.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DeckText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    when {
+                        mov.watched -> "✓ Watched"
+                        pct > 0 -> "$pct% watched"
+                        else -> "Local video"
+                    },
+                    fontSize = 11.sp,
+                    color = DeckTextMuted
+                )
             }
         }
     }

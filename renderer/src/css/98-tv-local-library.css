@@ -129,6 +129,9 @@
   .tv-card-dev.missing { color: #f5b971; border-color: rgba(245, 185, 113, .38); }
   .tv-card-dev.partial { color: #8ad4ff; border-color: rgba(138, 212, 255, .35); }
   .tv-card-dev.streamable { color: #56d364; border-color: rgba(86, 211, 100, .45); }
+  .tv-card-dev.local { color: #56d364; border-color: rgba(86, 211, 100, .4); }
+  .tv-movie-save-btn { position: absolute; top: 6px; left: 6px; z-index: 3; padding: 2px 6px; border-radius: 5px; border: 1px solid rgba(255,255,255,.22); background: rgba(12,14,18,.82); color: #fff; font: inherit; font-size: var(--fs-10); font-weight: 600; cursor: pointer; }
+  .tv-movie-save-btn:hover { border-color: var(--focus); color: var(--focus-ink, #fff); }
   .tv-dev-badge { padding: 1px 6px; border-radius: 4px; font-size: var(--fs-10); font-weight: 600; border: 1px solid var(--line); }
   .tv-dev-badge.here { color: color-mix(in srgb, var(--ok, #16a34a) 85%, var(--text)); border-color: color-mix(in srgb, var(--ok, #16a34a) 40%, var(--line)); background: color-mix(in srgb, var(--ok, #16a34a) 13%, var(--bg-raised)); }
   .tv-dev-badge.streamable { color: color-mix(in srgb, var(--ok, #15803d) 85%, var(--text)); border-color: color-mix(in srgb, var(--ok, #16a34a) 45%, var(--line)); background: color-mix(in srgb, var(--ok, #16a34a) 15%, var(--bg-raised)); }

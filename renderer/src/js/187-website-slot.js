@@ -1139,6 +1139,25 @@
         }
         return;
       }
+      if (e.channel === 'deck-website-video-progress' && e.args?.[0]) {
+        try {
+          const d = e.args[0];
+          const rawUrl = deckWebsiteNorm(d.url) || current();
+          const t = Math.floor(Number(d.t) || 0);
+          const dur = Math.floor(Number(d.dur) || 0);
+          if (rawUrl && dur >= 15 && t >= 2 && typeof setResume === 'function') {
+            const parsedMedia = __parseWebsite(rawUrl);
+            const lbl = String(d.title || '').replace(/\s*-\s*YouTube$/i, '').trim() || deckWebsiteLabel(rawUrl);
+            setResume(rawUrl, t, lbl, dur, parsedMedia);
+            const idx = deckWebSlotOfEl(w);
+            if (idx >= 0 && slots[idx]) {
+              slots[idx]._resumeSavedT = t;
+              slots[idx]._resumeSavedDur = dur;
+            }
+          }
+        } catch (_) {}
+        return;
+      }
       if (e.channel === 'deck-website-auxclick' && e.args?.[0]?.url) { deckOpenInNewSlot(e.args[0].url); return; }
       if (e.channel === 'deck-website-key' && e.args?.[0]?.key === 'f') {
         const idx = deckWebSlotOfEl(w);
@@ -1158,13 +1177,30 @@
       else if (!notice.dataset.failed) announce('', false);
       deckWebsiteRemember(w, { title: challenge ? undefined : state.title, channel: challenge ? undefined : state.channel, scroll: state });
     });
+    let lastResumeUrlSent = '';
+    const sendVideoResumeFor = (targetUrl) => {
+      try {
+        const u = deckWebsiteNorm(targetUrl) || current();
+        if (!u || u === lastResumeUrlSent || typeof getResume !== 'function') return;
+        const parsedMedia = __parseWebsite(u);
+        const rs = getResume(u, parsedMedia);
+        if (!rs || !Number.isFinite(rs.t) || rs.t < 5) return;
+        if (rs.dur && rs.dur > 0 && (rs.t / rs.dur) >= 0.95) return;
+        lastResumeUrlSent = u;
+        setTimeout(() => {
+          try { if (w.isConnected) w.send('deck-website-video-resume', { url: u, t: Math.floor(rs.t) }); } catch (_) {}
+        }, 400);
+      } catch (_) {}
+    };
     const navigate = e => {
       if (e.url && !deckWebsiteNorm(e.url)) return;
       pendingUrl = ''; notice.dataset.failed = ''; announce('', false);
       if (e.type === 'did-navigate' && !find.hidden) { clearTimeout(findTimer); findGeneration++; findOrdinal = 0; findText = ''; find.hidden = true; find.querySelector('span').textContent = ''; try { w.stopFindInPage('clearSelection'); } catch (_e) {} }
       deckWebsiteRemember(w, { visit: true, url: e.url }); paint();
+      sendVideoResumeFor(e.url);
     };
     w.addEventListener('did-navigate', navigate); w.addEventListener('did-navigate-in-page', navigate);
+    w.addEventListener('did-finish-load', () => sendVideoResumeFor(current()));
     w.addEventListener('page-title-updated', e => { if (!/just a moment|verify you are human|verification failed/i.test(e.title || '')) deckWebsiteRemember(w, { title: e.title }); paint(); });
     w.addEventListener('page-favicon-updated', e => {
       const icon = (e.favicons || []).find(src => /^https?:/i.test(src) || (/^data:image\/(png|jpeg|gif|webp|svg\+xml)[;,]/i.test(src) && src.length < 16384));

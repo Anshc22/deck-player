@@ -4329,7 +4329,10 @@ ipcMain.handle('fetch-json', async (_evt, url, extraHeaders) => {
       'https://sponsor.ajay.app/api/',
       'https://returnyoutubedislikeapi.com/',
       'https://api.opensubtitles.com/',
-      'https://api.tvmaze.com/'
+      'https://api.tvmaze.com/',
+      'https://v3.sg.media-imdb.com/suggestion/',
+      'https://itunes.apple.com/search',
+      'https://en.wikipedia.org/w/api.php'
     ];
     const normalizedTarget = parsedUrl.origin + parsedUrl.pathname;
     if (!allowed.some(a => {
