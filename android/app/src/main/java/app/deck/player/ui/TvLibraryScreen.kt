@@ -620,7 +620,7 @@ private fun MoviePosterCard(
                     !mov.streamUrl.isNullOrBlank() -> "Stream · ${mov.peerName ?: "LAN"}"
                     else -> "Not on device"
                 }
-                val badgeColor = if (mov.localPath != null || !mov.streamUrl.isNullOrBlank()) DeckGreen else DeckAmber
+                val badgeColor = if (mov.localPath != null || !mov.streamUrl.isNullOrBlank()) DeckGreen else DeckAccent
                 Surface(
                     shape = RoundedCornerShape(6.dp),
                     color = badgeColor.copy(alpha = 0.22f),
