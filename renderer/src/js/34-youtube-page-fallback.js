@@ -66,9 +66,25 @@
   const DECK_YT_MON = Object.create(null);
   const DECK_YT_RESET_CONFIRM_MS = 4000;
   const DECK_YT_STALL_MS = 12000;
+  const DECK_YT_INIT_HANG_MS = 8000;
+  const DECK_YT_UNSTARTED_DROP_MS = 4000;
+  const DECK_YT_EMBED_PAGE_KEY = 'deck_yt_embed_page_until_v1';
+  const DECK_YT_EMBED_PAGE_TTL_MS = 24 * 60 * 60 * 1000;
+  function deckYtEmbedDirectPageActive() {
+    try {
+      const until = Number(localStorage.getItem(DECK_YT_EMBED_PAGE_KEY) || 0);
+      return Number.isFinite(until) && until > Date.now();
+    } catch (_) { return false; }
+  }
+  function deckYtLatchEmbedDirectPage() {
+    try { localStorage.setItem(DECK_YT_EMBED_PAGE_KEY, String(Date.now() + DECK_YT_EMBED_PAGE_TTL_MS)); } catch (_) {}
+  }
   function deckYtMonFallback(i, m, why) {
-    const resumeAt = Math.max(0, Math.floor(m.goodT));
+    const s = slots[i];
+    const fallbackT = m.goodT > 0 ? m.goodT : (s && s.ytTime > 0 ? s.ytTime : ((s && typeof getResume === 'function' && getResume(s.url)?.t) || 0));
+    const resumeAt = Math.max(0, Math.floor(Number(fallbackT) || 0));
     delete DECK_YT_MON[i];
+    if (why === 'stall' || why === 'init-hang' || why === 'unstarted-drop') deckYtLatchEmbedDirectPage();
     try {
       if (typeof deckYtPageFallback === 'function' && deckYtPageFallback(i, 5, resumeAt)) return;
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:mon-' + why, e); }
@@ -84,7 +100,8 @@
         if (!frame) { delete DECK_YT_MON[i]; continue; }
         let m = DECK_YT_MON[i];
         if (!m || m.frame !== frame || m.id !== s.parsed.id) {
-          m = DECK_YT_MON[i] = { frame, id: s.parsed.id, lastT: null, goodT: 0, progressAt: Date.now(), resetAt: 0, started: false };
+          const nowInit = Date.now();
+          m = DECK_YT_MON[i] = { frame, id: s.parsed.id, lastT: null, goodT: 0, createdAt: nowInit, progressAt: nowInit, resetAt: 0, started: false };
         }
         const now = Date.now();
         const t = typeof s.ytTime === 'number' && isFinite(s.ytTime) ? s.ytTime : null;
@@ -125,6 +142,15 @@
         if (m.resetAt && now - m.resetAt >= DECK_YT_RESET_CONFIRM_MS && now - m.progressAt >= DECK_YT_RESET_CONFIRM_MS &&
             t !== null && t <= 1.5 && !s.userPaused) {
           deckYtMonFallback(i, m, 'reset');
+          continue;
+        }
+        if (!m.started && !s.userPaused && now - (m.createdAt || m.progressAt) >= DECK_YT_INIT_HANG_MS &&
+            (t === null || t <= 0.5) && (st === undefined || st === null || st === -1 || st === 3)) {
+          deckYtMonFallback(i, m, 'init-hang');
+          continue;
+        }
+        if (m.started && !m.resetAt && !s.userPaused && st === -1 && now - m.progressAt >= DECK_YT_UNSTARTED_DROP_MS) {
+          deckYtMonFallback(i, m, 'unstarted-drop');
           continue;
         }
         if (m.started && !m.resetAt && !s.userPaused && (st === 1 || st === 3) && now - m.progressAt >= DECK_YT_STALL_MS) {
@@ -263,6 +289,7 @@
     // cleanly by repeatedly reloading the iframe; switch to the in-app page
     // player immediately on the first occurrence instead of looping retries.
     if (code === 5) {
+      deckYtLatchEmbedDirectPage();
       try {
         if (deckYtPageFallback(i, code)) {
           owner._ytCode5Count = 0;
@@ -323,17 +350,44 @@
     const node = deckYtRetryBuild.apply(this, arguments);
     if (['youtube', 'youtube-channel'].includes(parsed?.kind)) {
       const frame = node.matches('iframe') ? node : node.querySelector('iframe');
+      if (frame && parsed.id && deckYtEmbedDirectPageActive()) {
+        const resumeHint = Number.isFinite(parsed._resumeStart) ? parsed._resumeStart : undefined;
+        if (typeof slots !== 'undefined' && Array.isArray(slots) && slots.some(s => s && s.parsed === parsed)) {
+          frame.src = 'about:blank';
+        }
+        queueMicrotask(() => {
+          if (!frame.isConnected || typeof screens === 'undefined') return;
+          for (let si = 0; si < MAX_SLOTS; si++) {
+            if (screens[si]?.contains(frame) && slots[si]?.parsed?.id === parsed.id) {
+              deckYtPageFallback(si, 5, resumeHint, { silent: true });
+              break;
+            }
+          }
+        });
+        return node;
+      }
+      const subscribeErrors = () => {
+        if (!frame || !frame.isConnected || !frame.contentWindow) return;
+        try {
+          frame.contentWindow.postMessage(JSON.stringify({ event: 'listening', channel: 'deck' }), '*');
+          frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onError'] }), '*');
+        } catch (_) {}
+      };
       frame?.addEventListener('load', () => {
-        if (!frame.isConnected) return;
-        frame.contentWindow.postMessage(JSON.stringify({ event: 'listening', channel: 'deck' }), '*');
-        frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onError'] }), '*');
+        subscribeErrors();
+        setTimeout(subscribeErrors, 1200);
       });
     }
     return node;
   };
-  Object.assign(window.__deck25, { youtubeRetryState: deckYtRetryInfo, youtubeErrorCode: deckYtErrorCode });
+  Object.assign(window.__deck25, {
+    youtubeRetryState: deckYtRetryInfo,
+    youtubeErrorCode: deckYtErrorCode,
+    youtubeEmbedDirectPageActive: deckYtEmbedDirectPageActive,
+    youtubeEmbedDirectPageReset: () => { try { localStorage.removeItem(DECK_YT_EMBED_PAGE_KEY); } catch (_) {} }
+  });
 
-  function deckYtPageFallback(si, code, resumeAt) {
+  function deckYtPageFallback(si, code, resumeAt, opts) {
     const s = slots[si], sc = screens[si];
     if (!s || !sc || !s.parsed || !['youtube', 'youtube-channel'].includes(s.parsed.kind) || !s.parsed.id) return false;
     const fr = sc.querySelector('iframe');
@@ -374,7 +428,9 @@
       s._ytPageEvent=(s._ytPageEvent||0)+1;
       if (!deckYtResumeGate(s, data.t)) return;
       s.ytTime=data.t;s.ytPaused=data.paused;s.ytEnded=!!data.ended;
+      s._ytState=data.ended?0:(data.paused?2:1);
       if(Number.isFinite(data.dur)&&data.dur>0)s.ytDur=data.dur;
+      if(!data.paused&&data.t>0.5&&Date.now()-(s._ytStatusAt||0)>1200)deckYtClearStatus(si);
       saveResumeForSlot(si,!!data.important);
     });
     w.addEventListener('dom-ready', () => {
@@ -388,9 +444,11 @@
     fr.replaceWith(w);
     try { wireHealth(si, w); } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:44', e); }
     try { wdHideOffline(si); } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:hide', e); }
-    deckYtSetStatus(si, code === 5
-      ? 'Slot ' + (si + 1) + ': YouTube embed stalled — switched to the YouTube page player.'
-      : 'Slot ' + (si + 1) + ': this video only plays on YouTube itself — switched to the YouTube page player.');
+    if (!(opts && opts.silent)) {
+      deckYtSetStatus(si, code === 5
+        ? 'Slot ' + (si + 1) + ': YouTube embed stalled — switched to the YouTube page player.'
+        : 'Slot ' + (si + 1) + ': this video only plays on YouTube itself — switched to the YouTube page player.');
+    }
     deckYtPagePoll(si, w, id);
     return true;
   }

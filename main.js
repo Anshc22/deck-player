@@ -402,6 +402,12 @@ const xFeed = require('./main-modules/x-feed').create({ app, ipcMain, session, g
 const socialFeeds = require('./main-modules/social-feed').create({ app, ipcMain, session, getMainWindow: () => mainWindow });
 let scrobblerRuntime = null;
 let cloudSyncAuthWin = null;
+function hasYouTubeAuthCookies(cookies) {
+  const ytNames = new Set((cookies || []).filter(c => c && /(?:^|\.)youtube\.com$/i.test(String(c.domain || ''))).map(c => c.name));
+  const hasLogin = ytNames.has('LOGIN_INFO') || ytNames.has('SID') || ytNames.has('SAPISID');
+  const hasSecure = ytNames.has('__Secure-1PSID') || ytNames.has('__Secure-3PSID') || ytNames.has('__Secure-3PAPISID');
+  return hasLogin && hasSecure;
+}
 async function readPlatformCookies(domainRe, isSignedInFn, keepNameRe) {
   try {
     const readFrom = async (ses) => {
@@ -486,10 +492,7 @@ const cloudSync = require('./main-modules/supabase-sync').create({
     tokens = Object.assign(tokens || {}, next || {});
     saveTokens(tokens, true);
   },
-  getYtCookies: async () => readPlatformCookies(/(?:^|\.)youtube\.com$|(?:^|\.)google\.com$/i, (all) => {
-    const ytNames = new Set(all.filter(c => /(?:^|\.)youtube\.com$/i.test(String(c.domain || ''))).map(c => c.name));
-    return ['SAPISID', '__Secure-3PAPISID', 'SID', 'LOGIN_INFO'].some(n => ytNames.has(n));
-  }, /^(?:SAPISID|APISID|HSID|SSID|SID|SIDCC|LOGIN_INFO|__Secure-1PSID|__Secure-3PSID|__Secure-1PAPISID|__Secure-3PAPISID|__Secure-1PSIDTS|__Secure-3PSIDTS|__Secure-1PSIDCC|__Secure-3PSIDCC)$/),
+  getYtCookies: async () => readPlatformCookies(/(?:^|\.)youtube\.com$|(?:^|\.)google\.com$/i, hasYouTubeAuthCookies, /^(?:SAPISID|APISID|HSID|SSID|SID|SIDCC|LOGIN_INFO|__Secure-1PSID|__Secure-3PSID|__Secure-1PAPISID|__Secure-3PAPISID|__Secure-1PSIDTS|__Secure-3PSIDTS|__Secure-1PSIDCC|__Secure-3PSIDCC)$/),
   setYtCookies: async (payload) => applyPlatformCookies(payload, 'youtube-browser'),
   getTwitchCookies: async () => readPlatformCookies(/(?:^|\.)twitch\.tv$/i, (all) => {
     const names = new Set(all.map(c => c.name));
@@ -2893,8 +2896,7 @@ ipcMain.handle('container-login', (_e, p) => {
 ipcMain.handle('yt-browser-auth-status', async () => {
   try {
     const cookies = await session.defaultSession.cookies.get({ domain: 'youtube.com' });
-    const names = new Set((cookies || []).map(c => c && c.name).filter(Boolean));
-    const signedIn = ['SAPISID', '__Secure-3PAPISID', 'SID', 'LOGIN_INFO'].some(n => names.has(n));
+    const signedIn = hasYouTubeAuthCookies(cookies);
     return { ok: true, signedIn, count: (cookies || []).length };
   } catch (e) { return { ok: false, signedIn: false, error: String((e && e.message) || e).slice(0, 100) }; }
 });
