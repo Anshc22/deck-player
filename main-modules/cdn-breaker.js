@@ -408,7 +408,10 @@ function createBreaker(opts = {}) {
       return;
     }
     const code = details && details.statusCode;
-    if (code === 403 || code >= 500) {
+    // Never mark a googlevideo host dead on HTTP 403: on YouTube SABR, 403 is a
+    // token/signature refresh or probe response that YouTube's player recovers from;
+    // cancelling retries with ERR_BLOCKED_BY_CLIENT triggers SABR lockout ("Something went wrong").
+    if (code >= 500) {
       probePassed.delete(host);
       const cur = httpFailStreaks.get(host) || { count: 0, streams: new Set() };
       cur.count++;
@@ -419,10 +422,7 @@ function createBreaker(opts = {}) {
       const wasHealthy = healthy.has(host);
       const threshold = wasHealthy ? 3 : 2;
       if (cur.count >= threshold) {
-        // Avoid blacklisting a known-healthy host globally on a single stream's 403
-        // (expired signature / age-gate) or when no other healthy host exists.
-        if (wasHealthy && code === 403 && (cur.streams.size === 1 || !hasOtherHealthy(host))) return;
-        markDead(host, 'http-' + code + ':' + cur.count, { force: true, soft: code === 403, ttlMs: opts.httpFailDeadTtlMs || HTTP_FAIL_DEAD_TTL_MS });
+        markDead(host, 'http-' + code + ':' + cur.count, { force: true, soft: false, ttlMs: opts.httpFailDeadTtlMs || HTTP_FAIL_DEAD_TTL_MS });
       }
     }
   }

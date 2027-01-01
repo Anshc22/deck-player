@@ -174,38 +174,47 @@ test('sync-frames addBeforeRequestHook composes shield hook, sync-frame blocking
   cdnBreaker.shared.reset();
 });
 
-test('dead-CDN breaker trips after 2 consecutive HTTP 403/5xx responses and demotes previously healthy host after 3', async () => {
+test('dead-CDN breaker ignores HTTP 403 on YouTube SABR and trips on HTTP 5xx (2 unverified / 3 healthy)', async () => {
   let t = 500000;
   const brk = createBreaker({
     now: () => t,
     tcpProbe: async () => ({ ok: true, code: 'OK' })
   });
   const goodUrl = 'https://rr3---sn-gwpa.googlevideo.com/videoplayback?id=1';
-  const badUrl = 'https://rr1---sn-q4flrnes.googlevideo.com/videoplayback?id=1';
+  const sabr403Url = 'https://rr1---sn-q4flrnes.googlevideo.com/videoplayback?id=1';
+  const bad5xxUrl = 'https://rr2---sn-5xx.googlevideo.com/videoplayback?id=1';
   // Establish one healthy host so offline stand-down does not trigger.
   assert.equal(await brk.checkRequest({ id: 1, url: goodUrl }), false);
   brk.onResponseStarted({ id: 1, url: goodUrl, statusCode: 200 });
   brk.onCompleted({ id: 1, url: goodUrl, statusCode: 200 });
 
-  // Unverified host passes TCP probe, then returns 403 twice -> trips breaker.
-  assert.equal(await brk.checkRequest({ id: 2, url: badUrl }), false);
-  brk.onResponseStarted({ id: 2, url: badUrl, statusCode: 403 });
-  brk.onCompleted({ id: 2, url: badUrl, statusCode: 403 });
-  assert.equal(await brk.checkRequest({ id: 3, url: badUrl }), false);
-  brk.onResponseStarted({ id: 3, url: badUrl, statusCode: 403 });
-  brk.onCompleted({ id: 3, url: badUrl, statusCode: 403 });
-  // Third request fast-fails synchronously in 0 ms.
-  assert.equal(brk.checkRequest({ id: 4, url: badUrl }), true);
+  // HTTP 403 on SABR /videoplayback must NEVER trip ERR_BLOCKED_BY_CLIENT.
+  for (let i = 0; i < 4; i++) {
+    assert.equal(await brk.checkRequest({ id: 2 + i, url: sabr403Url }), false);
+    brk.onResponseStarted({ id: 2 + i, url: sabr403Url, statusCode: 403 });
+    brk.onCompleted({ id: 2 + i, url: sabr403Url, statusCode: 403 });
+  }
+  assert.equal(brk.checkRequest({ id: 9, url: sabr403Url }), false);
+  assert.equal(brk.stats().trippedCount, 0);
+
+  // Unverified host passes TCP probe, then returns 503 twice -> trips breaker.
+  assert.equal(await brk.checkRequest({ id: 20, url: bad5xxUrl }), false);
+  brk.onResponseStarted({ id: 20, url: bad5xxUrl, statusCode: 503 });
+  brk.onCompleted({ id: 20, url: bad5xxUrl, statusCode: 503 });
+  assert.equal(await brk.checkRequest({ id: 21, url: bad5xxUrl }), false);
+  brk.onResponseStarted({ id: 21, url: bad5xxUrl, statusCode: 503 });
+  brk.onCompleted({ id: 21, url: bad5xxUrl, statusCode: 503 });
+  assert.equal(brk.checkRequest({ id: 22, url: bad5xxUrl }), true);
   assert.equal(brk.stats().trippedCount, 1);
-  assert.equal(brk.stats().deadHosts[0].reason, 'http-403:2');
+  assert.equal(brk.stats().deadHosts[0].reason, 'http-503:2');
 
   // Previously healthy host demotes after 3 consecutive 503s.
   for (let i = 0; i < 3; i++) {
-    assert.equal(brk.checkRequest({ id: 10 + i, url: goodUrl }), false);
-    brk.onResponseStarted({ id: 10 + i, url: goodUrl, statusCode: 503 });
-    brk.onCompleted({ id: 10 + i, url: goodUrl, statusCode: 503 });
+    assert.equal(brk.checkRequest({ id: 30 + i, url: goodUrl }), false);
+    brk.onResponseStarted({ id: 30 + i, url: goodUrl, statusCode: 503 });
+    brk.onCompleted({ id: 30 + i, url: goodUrl, statusCode: 503 });
   }
-  assert.equal(brk.checkRequest({ id: 20, url: goodUrl }), true);
+  assert.equal(brk.checkRequest({ id: 40, url: goodUrl }), true);
 });
 
 test('dead-CDN breaker ignores YouTube synthetic/decoy probe URLs with far-future expire timestamps', async () => {

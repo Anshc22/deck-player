@@ -402,11 +402,46 @@ const xFeed = require('./main-modules/x-feed').create({ app, ipcMain, session, g
 const socialFeeds = require('./main-modules/social-feed').create({ app, ipcMain, session, getMainWindow: () => mainWindow });
 let scrobblerRuntime = null;
 let cloudSyncAuthWin = null;
+const YT_AUTH_COOKIE_RE = /^(?:SAPISID|APISID|HSID|SSID|SID|SIDCC|LOGIN_INFO|__Secure-1PSID|__Secure-3PSID|__Secure-1PAPISID|__Secure-3PAPISID|__Secure-1PSIDTS|__Secure-3PSIDTS|__Secure-1PSIDCC|__Secure-3PSIDCC)$/;
+const YT_SESSION_NOISE_COOKIE_RE = /^(?:VISITOR_INFO1_LIVE|VISITOR_PRIVACY_METADATA|YSC|__Secure-YNID|__Secure-ROLLOUT_TOKEN|__Secure-BUCKET|GPS)$/;
 function hasYouTubeAuthCookies(cookies) {
   const ytNames = new Set((cookies || []).filter(c => c && /(?:^|\.)youtube\.com$/i.test(String(c.domain || ''))).map(c => c.name));
   const hasLogin = ytNames.has('LOGIN_INFO') || ytNames.has('SID') || ytNames.has('SAPISID');
   const hasSecure = ytNames.has('__Secure-1PSID') || ytNames.has('__Secure-3PSID') || ytNames.has('__Secure-3PAPISID');
   return hasLogin && hasSecure;
+}
+async function purgeBrokenYouTubeCookies(sessions, opts) {
+  let removed = 0;
+  const forceLoggedOut = !!(opts && opts.forceLoggedOutPurge);
+  for (const ses of (sessions || [])) {
+    if (!ses || !ses.cookies) continue;
+    try {
+      const all = await ses.cookies.get({});
+      const ytGoogle = (all || []).filter(c => c && /(?:^|\.)youtube\.com$|(?:^|\.)google\.com$/i.test(String(c.domain || '')));
+      if (!ytGoogle.length) continue;
+      const genuinelySignedIn = hasYouTubeAuthCookies(ytGoogle);
+      const hasAnyAuth = ytGoogle.some(c => YT_AUTH_COOKIE_RE.test(String(c.name || '')));
+      // Purge when: (a) partial/poisoned auth cookies exist while YouTube is not genuinely signed in,
+      // or (b) YouTube itself rendered LOGGED_IN===false during a playback error ("Something went wrong").
+      if (genuinelySignedIn && !forceLoggedOut) continue;
+      if (!hasAnyAuth && !forceLoggedOut) continue;
+      let sesRemoved = 0;
+      for (const c of ytGoogle) {
+        const name = String(c.name || '');
+        const isYtDomain = /(?:^|\.)youtube\.com$/i.test(String(c.domain || ''));
+        const shouldDrop = YT_AUTH_COOKIE_RE.test(name) || (isYtDomain && YT_SESSION_NOISE_COOKIE_RE.test(name));
+        if (!shouldDrop) continue;
+        const cleanDomain = String(c.domain).replace(/^\./, '');
+        const url = (c.secure ? 'https://' : 'http://') + cleanDomain + (c.path || '/');
+        try { await ses.cookies.remove(url, name); sesRemoved++; } catch (_) {}
+      }
+      if (sesRemoved > 0) {
+        removed += sesRemoved;
+        try { await ses.cookies.flushStore(); } catch (_) {}
+      }
+    } catch (_) {}
+  }
+  return removed;
 }
 async function readPlatformCookies(domainRe, isSignedInFn, keepNameRe) {
   try {
@@ -493,7 +528,11 @@ const cloudSync = require('./main-modules/supabase-sync').create({
     saveTokens(tokens, true);
   },
   getYtCookies: async () => readPlatformCookies(/(?:^|\.)youtube\.com$|(?:^|\.)google\.com$/i, hasYouTubeAuthCookies, /^(?:SAPISID|APISID|HSID|SSID|SID|SIDCC|LOGIN_INFO|__Secure-1PSID|__Secure-3PSID|__Secure-1PAPISID|__Secure-3PAPISID|__Secure-1PSIDTS|__Secure-3PSIDTS|__Secure-1PSIDCC|__Secure-3PSIDCC)$/),
-  setYtCookies: async (payload) => applyPlatformCookies(payload, 'youtube-browser'),
+  // Google's rotating/device-bound YouTube auth cookies (__Secure-*PSIDTS, SIDCC)
+  // cannot be replayed across Windows PCs without poisoning YouTube SABR playback
+  // ("ump.spsrejectfailure" / "Something went wrong"). Keep YouTube sign-in per-device
+  // on Desktop; still publish valid cookies so Android companion can read them if needed.
+  setYtCookies: async () => false,
   getTwitchCookies: async () => readPlatformCookies(/(?:^|\.)twitch\.tv$/i, (all) => {
     const names = new Set(all.map(c => c.name));
     return ['auth-token', 'twilight-user', 'persistent'].some(n => names.has(n));
@@ -2892,6 +2931,21 @@ ipcMain.handle('container-login', (_e, p) => {
     });
     return { ok: true };
   } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 100) }; }
+});
+ipcMain.handle('yt-reset-playback-session', async (e, opts) => {
+  if (!isTrustedDeckEvent(e)) return { ok: false, error: 'Deck window required' };
+  try {
+    try { require('./main-modules/cdn-breaker').shared.reset(); } catch (_) {}
+    const targets = [session.defaultSession];
+    try { targets.push(session.fromPartition('persist:web')); } catch (_) {}
+    const purged = await purgeBrokenYouTubeCookies(targets, { forceLoggedOutPurge: !!(opts && opts.loggedOut) });
+    if (purged > 0 && mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.webContents.send('deck-signin-done', { provider: 'youtube-browser' }); } catch (_) {}
+    }
+    return { ok: true, purged };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err).slice(0, 120) };
+  }
 });
 ipcMain.handle('yt-browser-auth-status', async () => {
   try {
@@ -5307,17 +5361,17 @@ ipcMain.handle('yt-channel-videos', async (_e, target, options) => {
 // through the sites, and theme colours for the live chat panes.
 try { require('./main-modules/youtube-browse').register(ipcMain); } catch (e) { console.warn('youtube-browse:', e && e.message); }
 try { require('./main-modules/google-signin').install(app, ELECTRON_HONEST_UA, session); } catch (e) { console.warn('google-signin:', e && e.message); }
-// Keep YouTube/Google auth cookies mirrored between defaultSession (YouTube player)
-// and persist:web (integrated website browser) so signing in once covers both.
+// Heal any poisoned/partial cross-device YouTube/Google cookies on startup, then
+// mirror genuinely signed-in YouTube cookies between defaultSession and persist:web.
 app.whenReady().then(async () => {
   try {
-    const authNames = ['SAPISID', '__Secure-3PAPISID', 'SID', 'LOGIN_INFO'];
+    const webSes = session.fromPartition('persist:web');
+    const purged = await purgeBrokenYouTubeCookies([session.defaultSession, webSes]);
+    if (purged > 0) console.log('[youtube-auth] purged ' + purged + ' stale/partial YouTube/Google cookies on startup');
     const isSignedIn = async (ses) => {
       const list = await ses.cookies.get({ domain: 'youtube.com' });
-      const names = new Set((list || []).map(c => c && c.name).filter(Boolean));
-      return authNames.some(n => names.has(n));
+      return hasYouTubeAuthCookies(list);
     };
-    const webSes = session.fromPartition('persist:web');
     const [defIn, webIn] = await Promise.all([isSignedIn(session.defaultSession), isSignedIn(webSes)]);
     if (defIn === webIn) return;
     const src = defIn ? session.defaultSession : webSes;

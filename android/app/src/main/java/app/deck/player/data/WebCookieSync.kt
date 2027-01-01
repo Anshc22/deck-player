@@ -100,16 +100,36 @@ object WebCookieSync {
         return Pair(url, sb.toString())
     }
 
+    fun hasCompleteYouTubeAuth(cookies: List<SyncedBrowserCookie>): Boolean {
+        val ytNames = cookies
+            .filter { it.domain.equals("youtube.com", ignoreCase = true) || it.domain.endsWith(".youtube.com", ignoreCase = true) }
+            .map { it.name }
+            .toSet()
+        val hasLogin = "LOGIN_INFO" in ytNames || "SID" in ytNames || "SAPISID" in ytNames
+        val hasSecure = "__Secure-1PSID" in ytNames || "__Secure-3PSID" in ytNames || "__Secure-3PAPISID" in ytNames
+        return hasLogin && hasSecure
+    }
+
     fun applyCookiesToWebView(
         cookies: List<SyncedBrowserCookie>,
         nowSec: Long = System.currentTimeMillis() / 1000L
     ): Int {
         if (cookies.isEmpty()) return 0
+        val hasYtCookie = cookies.any { it.domain.equals("youtube.com", ignoreCase = true) || it.domain.endsWith(".youtube.com", ignoreCase = true) }
+        val filtered = if (hasYtCookie && !hasCompleteYouTubeAuth(cookies)) {
+            cookies.filterNot {
+                val d = it.domain.lowercase(Locale.US)
+                d == "youtube.com" || d.endsWith(".youtube.com") || d == "google.com" || d.endsWith(".google.com")
+            }
+        } else {
+            cookies
+        }
+        if (filtered.isEmpty()) return 0
         return runCatching {
             val cm = CookieManager.getInstance()
             cm.setAcceptCookie(true)
             var count = 0
-            for (c in cookies) {
+            for (c in filtered) {
                 val entry = buildSetCookieEntry(c, nowSec) ?: continue
                 cm.setCookie(entry.first, entry.second)
                 count++

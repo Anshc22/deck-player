@@ -155,6 +155,7 @@ contextBridge.exposeInMainWorld('deck', {
   containerLogin: (p) => ipcRenderer.invoke('container-login', p || null),
   ytBrowserAuthStatus: () => ipcRenderer.invoke('yt-browser-auth-status'),
   ytBrowserLogin: () => ipcRenderer.invoke('yt-browser-login'),
+  ytResetPlaybackSession: (opts) => ipcRenderer.invoke('yt-reset-playback-session', opts || null),
   dlStart: (p) => ipcRenderer.invoke('dl-start', p || null),
   dlProgress: () => ipcRenderer.invoke('dl-progress'),
   dlCancel: (id) => ipcRenderer.invoke('dl-cancel', id),

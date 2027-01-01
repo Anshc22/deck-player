@@ -243,6 +243,7 @@
   function deckYtRetryEmbed(i) {
     const owner = slots[i];
     if (!owner?.parsed?.id || !['youtube', 'youtube-channel'].includes(owner.parsed.kind)) return false;
+    try { if (window.deck && typeof window.deck.ytResetPlaybackSession === 'function') window.deck.ytResetPlaybackSession({ loggedOut: false }).catch(() => {}); } catch (_) {}
     const parsed = owner.parsed, previous = parsed._resumeStart;
     const wasFullscreen = document.fullscreenElement && frames[i]?.contains(document.fullscreenElement);
     const position = pbPos(i);
@@ -464,11 +465,12 @@
       const revision=s._ytPageCommand||0,eventSequence=s._ytPageEvent||0;
       try { w.setAudioMuted(!!effectiveMuted(si)); } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:55', e); }
       let p;
-      try { p = w.executeJavaScript('(() => { const v = document.querySelector("#movie_player video, video"); const nodes = document.querySelectorAll("#movie_player .ytp-error, .ytp-error, .ytp-error-content-wrap, .ytp-error-content, #error-screen, yt-playability-error-supported-renderers"); let errText = ""; for (const e of nodes) { const st = getComputedStyle(e); if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0 || !(e.offsetHeight > 0)) continue; const txt = String(e.innerText || e.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 180); if (/something went wrong|refresh or try again|an error occurred|playback id/i.test(txt) && !/video unavailable|private|removed|age/i.test(txt)) { errText = txt; break; } } return v ? [v.currentTime, v.duration, v.ended, v.paused, errText] : (errText ? [null, null, false, true, errText] : null); })()'); } catch (e) { return; }
+      try { p = w.executeJavaScript('(() => { const v = document.querySelector("#movie_player video, video"); const nodes = document.querySelectorAll("#movie_player .ytp-error, .ytp-error, .ytp-error-content-wrap, .ytp-error-content, #error-screen, yt-playability-error-supported-renderers"); let errText = ""; for (const e of nodes) { const st = getComputedStyle(e); if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0 || !(e.offsetHeight > 0)) continue; const txt = String(e.innerText || e.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 180); if (/something went wrong|refresh or try again|an error occurred|playback id/i.test(txt) && !/video unavailable|private|removed|age/i.test(txt)) { errText = txt; break; } } const loggedOut = !!(window.ytcfg && typeof window.ytcfg.get === "function" && window.ytcfg.get("LOGGED_IN") === false); return v ? [v.currentTime, v.duration, v.ended, v.paused, errText, loggedOut] : (errText ? [null, null, false, true, errText, loggedOut] : null); })()'); } catch (e) { return; }
       pending = true; pendingAt = Date.now();
-      Promise.resolve(p).then((r) => {
+      Promise.resolve(p).then(async (r) => {
         if (!r || !current()) return;
         const errText = typeof r[4] === 'string' ? r[4] : '';
+        const loggedOut = !!r[5];
         if (errText && /something went wrong|refresh or try again|an error occurred|playback id/i.test(errText) && !/video unavailable|private|removed|age/i.test(errText)) {
           const now = Date.now();
           const hist = Array.isArray(s._ytPageErrAt) ? s._ytPageErrAt.filter(ts => now - ts < 300000) : [];
@@ -480,6 +482,12 @@
             const nextSrc = 'https://www.youtube.com/watch?v=' + encodeURIComponent(id) + (resumeAt > 0 ? '&t=' + resumeAt + 's' : '') + '#deck-watch=1&deck-paused=' + (s.userPaused ? '1' : '0') + (resumeAt > 0 ? '&deck-start=' + resumeAt : '');
             deckYtHoldPageResume(s, resumeAt);
             try {
+              if (window.deck && typeof window.deck.ytResetPlaybackSession === 'function') {
+                await window.deck.ytResetPlaybackSession({ loggedOut });
+              }
+            } catch (_) {}
+            if (!current()) return;
+            try {
               if (w.src === nextSrc) {
                 if (typeof w.reloadIgnoringCache === 'function') w.reloadIgnoringCache();
                 else if (typeof w.reload === 'function') w.reload();
@@ -488,12 +496,12 @@
                 w.src = nextSrc;
               }
               lastAdvT = null;
-              deckYtSetStatus(si, 'Slot ' + (si + 1) + ': YouTube playback error — refreshing' + (resumeAt > 0 ? ' at ' + Math.floor(resumeAt / 60) + ':' + String(resumeAt % 60).padStart(2, '0') : '') + '…');
+              deckYtSetStatus(si, 'Slot ' + (si + 1) + ': YouTube playback error — refreshing session' + (resumeAt > 0 ? ' at ' + Math.floor(resumeAt / 60) + ':' + String(resumeAt % 60).padStart(2, '0') : '') + '…');
             } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:err-reload', e); }
             return;
           }
           if (hist.length >= 2 && now - lastAt >= 10000 && typeof wdMarkProblem === 'function') {
-            wdMarkProblem(si, 'youtube-error', 'YouTube reported a playback error — click Retry, or sign in to YouTube under Settings ▸ Accounts if you have YouTube Premium.');
+            wdMarkProblem(si, 'youtube-error', 'YouTube reported a playback error — click Retry in Deck to reload with a fresh session.');
             return;
           }
         }
