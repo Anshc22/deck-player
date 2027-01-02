@@ -486,6 +486,7 @@
     twitch: '<path fill="#9146FF" d="M4.4 1.5L2 5.8v14.6h5v2.6h2.8l2.6-2.6h3.9L22 14.7V1.5z"/><path fill="#fff" d="M6.2 3.4h13.9v10.4l-3.2 3.2h-4.4l-2.6 2.6V17H6.2z"/><path fill="#9146FF" d="M11 7h1.9v5.4H11zM15.7 7h1.9v5.4h-1.9z"/>',
     kick: '<rect x="1.5" y="1.5" width="21" height="21" rx="5" fill="#53FC18"/><path fill="#0b0e0f" d="M6.5 5.5h4.2v3.8h1.4V7.4h1.9V5.5h4.3v4.6h-1.9V12h-1.9v0.1h1.9v1.9h1.9v4.5h-4.3v-1.9h-1.9v-1.9h-1.4v3.8H6.5z"/>',
     dgg: '<path fill="#59AEEA" d="M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><circle cx="9" cy="10.5" r="1.4" fill="#0b0e12"/><circle cx="14.5" cy="10.5" r="1.4" fill="#0b0e12"/>',
+    linkers: '<rect x="1.5" y="1.5" width="21" height="21" rx="5" fill="#8b5cf6"/><path d="M9.6 14.4a3.2 3.2 0 0 1 0-4.5l1.6-1.6a3.2 3.2 0 0 1 4.5 4.5l-.8.8M14.4 9.6a3.2 3.2 0 0 1 0 4.5l-1.6 1.6a3.2 3.2 0 0 1-4.5-4.5l.8-.8" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>',
     spotify: '<circle cx="12" cy="12" r="10" fill="#1DB954"/><path d="M7.5 10.4c2.8-.8 5.9-.4 8.2 1.1M7.8 12.9c2.3-.7 4.9-.3 6.7.9M8.1 15.2c1.8-.5 3.9-.2 5.3.7" stroke="#191414" stroke-width="1.4" fill="none" stroke-linecap="round"/>',
     x: '<path fill="#e7e9ea" d="M4 3.5h4.1l5 6.4 5.5-6.4h2.9l-7 8.2 7.3 8.8h-4.1l-5.4-6.9-5.9 6.9H3.5l7.5-8.7z"/>',
     rumble: '<rect x="1.5" y="1.5" width="21" height="21" rx="5" fill="#85c742"/><path d="M9 7.5l8 4.5-8 4.5z" fill="#0b0e0f"/>',
@@ -528,6 +529,7 @@
     if (k.indexOf('kick') === 0) return 'kick';
     if (k === 'x') return 'x';
     if (k.indexOf('destiny') === 0) return 'dgg';
+    if (k === 'linkers') return 'linkers';
     if (/^yt:/.test(String(url || ''))) return 'youtube';
     return '';
   }
@@ -538,6 +540,7 @@
     'youtube-channel': deckPlatUri('youtube'),
     kick: deckPlatUri('kick'),
     dgg: deckPlatUri('dgg'),
+    linkers: deckPlatUri('linkers'),
     x: deckPlatUri('x'),
     spotify: deckPlatUri('spotify'),
     rumble: deckPlatUri('rumble'),

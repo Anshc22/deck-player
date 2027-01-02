@@ -258,6 +258,7 @@ val BrandTwitch = Color(0xFF9146FF)
 val BrandKick = Color(0xFF53FC18)
 val BrandSpotify = Color(0xFF1DB954)
 val BrandDgg = Color(0xFF59AEEA)
+val BrandLinkers = Color(0xFF8B5CF6)
 val BrandRumble = Color(0xFF85C742)
 
 @Composable

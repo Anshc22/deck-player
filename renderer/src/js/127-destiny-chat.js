@@ -172,11 +172,18 @@
     if (base) return base;
     let url;
     try { url = new URL(String(raw || '').trim()); } catch (e) { return null; }
-    if (url.hostname.replace(/^www\.|^m\./, '') !== 'destiny.gg') return null;
+    const host = url.hostname.replace(/^www\.|^m\./, '').toLowerCase();
+    if (host === 'linkers.ooo') {
+      const m = url.pathname.replace(/\/$/, '').match(/^\/streaming\/(?:embed\/player\/)?([\w-]{1,64})$/i);
+      if (m) return { kind: 'linkers', channel: m[1].toLowerCase(), label: m[1] + ' (Linkers)' };
+      return null;
+    }
+    if (host !== 'destiny.gg') return null;
     const parts = String(url.hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
     if (parts[0] === 'twitch' && parts[1]) return { kind: 'twitch', channel: parts[1], label: deckChanLabelFor('twitch', parts[1]) };
     if (parts[0] === 'kick' && parts[1]) return { kind: 'kick', channel: parts[1], label: 'kick.com/' + parts[1] };
     if (parts[0] === 'youtube' && parts[1]) { const id = parts[1].split('?')[0]; return { kind: 'youtube', id, label: 'YouTube · ' + id.slice(0, 8) }; }
+    if (parts[0] === 'linkers' && parts[1]) { const slug = parts[1].split('?')[0]; return { kind: 'linkers', channel: slug.toLowerCase(), label: slug + ' (Linkers)' }; }
     return { kind: 'destiny', label: 'destiny.gg' };
   };
   const __buildIframeDgg = buildIframe;
@@ -188,6 +195,13 @@
       f.src = 'https://www.destiny.gg/bigscreen';
       return f;
     }
+    if (parsed && parsed.kind === 'linkers' && parsed.channel) {
+      const f = document.createElement('iframe');
+      f.allow = 'autoplay; fullscreen; encrypted-media';
+      f.allowFullscreen = true;
+      f.src = 'https://linkers.ooo/streaming/embed/player/' + encodeURIComponent(parsed.channel) + '?autoplay=1';
+      return f;
+    }
     return __buildIframeDgg(parsed, muted);
   };
   // Chat panes (tabs/stack/grid) show the official DGG embed for DGG-fed
@@ -195,7 +209,7 @@
   const __buildChatSrcDgg = buildChatSrc;
   buildChatSrc = function(parsed) {
     try {
-      if (parsed && parsed.kind === 'destiny') return DGG_EMBED;
+      if (parsed && (parsed.kind === 'destiny' || parsed.kind === 'linkers')) return DGG_EMBED;
       if (parsed && (parsed.kind === 'twitch' || parsed.kind === 'kick') && parsed.channel &&
         String(parsed.channel).toLowerCase() === 'destiny' && deckDggMode() === 'dgg') return DGG_EMBED;
     } catch (e) { if (typeof deckWarn === 'function') deckWarn('127-destiny-chat:199', e); }
@@ -382,7 +396,7 @@
       '<p class="hint">What the room is watching now, by watcher count.</p>' +
       '<div id="dggStList"></div>' +
       '<div class="actions"><span class="hint" id="dggStInfo" style="margin:0;flex:1"></span><button type="button" id="dggStRefresh">Refresh</button><button type="button" class="primary" id="dggStClose">Close</button></div>', 'ms-modal');
-    const platformLabel = p => ({ twitch: 'Twitch', kick: 'Kick', youtube: 'YouTube' }[p] || p);
+    const platformLabel = p => ({ twitch: 'Twitch', kick: 'Kick', youtube: 'YouTube', linkers: 'Linkers' }[p] || p);
     const channelName = s => {
       const n = dggArtwork.snapshot(s)?.channelName || s.channelName || '';
       return n && n !== 'YouTube channel' ? n : 'Channel';
@@ -398,7 +412,8 @@
         dggArtwork.resolve(job.item, job.force).then(meta => { if (alive(job.seq) && job.row.isConnected) job.paint(meta); }).catch(() => {}).finally(() => { running--; pump(); });
       }
     };
-    const disposed = new MutationObserver(() => { if (!bd.isConnected) { jobs = []; observer?.disconnect(); disposed.disconnect(); } });
+    let autoRefreshTimer = null;
+    const disposed = new MutationObserver(() => { if (!bd.isConnected) { jobs = []; observer?.disconnect(); if (autoRefreshTimer) { clearInterval(autoRefreshTimer); autoRefreshTimer = null; } disposed.disconnect(); } });
     disposed.observe(bd.parentNode, { childList: true });
     const paintImage = (container, src) => {
       if (!container) return;
@@ -471,25 +486,34 @@
       filters: [{ id: 'platform', label: 'Platform', options: rows => [...new Set(rows.map(s => s.platform))].sort().map(p => [p, platformLabel(p)]), test: (s, v) => s.platform === v }],
       afterPaint: body => setupArtwork(seq, body, force)
     });
-    const load = async (ref) => {
+    const load = async (ref, silent) => {
       const seq = ++loadSeq;
       const force = !!ref;
       const host = bd.querySelector('#dggStList');
-      bd.querySelector('#dggStInfo').textContent = 'Asking the room…';
-      if (!host.classList.contains('deck-data-table')) DeckTables.mount(host, { ...tableConfig([], seq, force), busy: true });
+      if (!silent) {
+        bd.querySelector('#dggStInfo').textContent = 'Asking the room…';
+        if (!host.classList.contains('deck-data-table')) DeckTables.mount(host, { ...tableConfig([], seq, force), busy: true });
+      }
       let r = null;
       try { r = await window.deck.dggStreams(force ? { refresh: true } : null); } catch (e) { r = { ok: false, error: String((e && e.message) || e).slice(0, 80) }; }
       if (!bd.isConnected || seq !== loadSeq) return;
       const rows = ((r && r.ok && r.streams) || []).filter(s => dggStreamUrl(s.platform, s.id));
       rowsByKey = new Map(rows.map(s => [keyOf(s), s]));
-      const age = r && typeof r.rosterAgeMs === 'number' && r.rosterAgeMs >= 0 ? r.rosterAgeMs : null;
+      const namesAge = r && typeof r.namesAgeMs === 'number' && r.namesAgeMs >= 0 ? r.namesAgeMs : null;
+      const updatedTxt = namesAge != null && namesAge < 60000 ? ' · updated ' + Math.max(1, Math.round(namesAge / 1000)) + 's ago · auto-updates every 30s' : ' · auto-updates every 30s';
       bd.querySelector('#dggStInfo').textContent = rows.length
-        ? (rows.length + (rows.length === 1 ? ' stream' : ' streams') + (age > 180000 ? ' · roster ' + Math.round(age / 60000) + ' min old - Refresh for the room right now' : ''))
+        ? (rows.length + (rows.length === 1 ? ' stream' : ' streams') + updatedTxt)
         : ((r && (r.error || r.note)) || '');
       DeckTables.mount(host, { ...tableConfig(rows, seq, force), busy: false, error: (r && !r.ok && r.error) || '' });
+      if (r && r.ok && r.hasNames === false && bd.isConnected) {
+        setTimeout(() => { if (bd.isConnected && seq === loadSeq) load(false, true); }, 3000);
+      }
     };
     bd.querySelector('#dggStClose').addEventListener('click', () => bd.remove());
-    bd.querySelector('#dggStRefresh').addEventListener('click', () => load(true));
+    bd.querySelector('#dggStRefresh').addEventListener('click', () => load(true, false));
+    autoRefreshTimer = setInterval(() => {
+      if (bd.isConnected && !document.hidden) load(false, true);
+    }, 30000);
     bd.querySelector('#dggStList').addEventListener('click', (e) => {
       const b = e.target.closest('[data-a]');
       if (!b) return;

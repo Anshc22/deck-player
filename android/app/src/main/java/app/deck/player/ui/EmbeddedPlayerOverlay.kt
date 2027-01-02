@@ -138,6 +138,7 @@ fun EmbeddedPlayerOverlay(
     val twLogin = remember(activeUrl) { PlatformMetaClient.extractTwitchLogin(activeUrl) }
     val twVod = remember(activeUrl) { PlatformMetaClient.extractTwitchVodId(activeUrl) }
     val kickSlug = remember(activeUrl) { PlatformMetaClient.extractKickSlug(activeUrl) }
+    val linkersSlug = remember(activeUrl) { PlatformMetaClient.extractLinkersSlug(activeUrl) }
 
     var details by remember(activeUrl) { mutableStateOf(VideoDetails()) }
     var currentTimeSec by remember(activeUrl) { mutableLongStateOf(session.startSec) }
@@ -260,7 +261,7 @@ fun EmbeddedPlayerOverlay(
             },
             "DeckBridge"
         )
-        loadEmbedHtml(playerWebView, activeUrl, ytId, twLogin, twVod, kickSlug, session.startSec)
+        loadEmbedHtml(playerWebView, activeUrl, ytId, twLogin, twVod, kickSlug, linkersSlug, session.startSec)
 
         if (ytId != null) {
             details = repository.fetchYouTubeVideoDetails(ytId)
@@ -403,7 +404,7 @@ fun EmbeddedPlayerOverlay(
                 // Bottom panel (Channel + RYD + Tabs: Chapters / Live Chat / Transcript / Moments / Up Next)
                 val chanName = details.channelName
                     .ifBlank { repository.platformMetaClient.getCachedChannelName(activeUrl).orEmpty() }
-                    .ifBlank { twLogin ?: kickSlug ?: plat.replaceFirstChar { it.uppercase() } }
+                    .ifBlank { twLogin ?: kickSlug ?: linkersSlug ?: plat.replaceFirstChar { it.uppercase() } }
                 val chanAvatar = details.avatarUrl
                     ?: repository.platformMetaClient.getCachedAvatar(activeUrl)
 
@@ -878,6 +879,7 @@ private fun loadEmbedHtml(
     twLogin: String?,
     twVod: String?,
     kickSlug: String?,
+    linkersSlug: String?,
     startSec: Long
 ) {
     when {
@@ -900,6 +902,10 @@ private fun loadEmbedHtml(
         kickSlug != null -> {
             val html = """<!DOCTYPE html><html><body style="margin:0;background:#000;overflow:hidden;"><iframe src="https://player.kick.com/$kickSlug?autoplay=true" style="border:0;width:100vw;height:100vh;" allowfullscreen allow="autoplay; fullscreen"></iframe></body></html>"""
             wv.loadDataWithBaseURL("https://kick.com", html, "text/html", "UTF-8", null)
+        }
+        linkersSlug != null -> {
+            val html = """<!DOCTYPE html><html><body style="margin:0;background:#000;overflow:hidden;"><iframe src="https://linkers.ooo/streaming/embed/player/$linkersSlug?autoplay=1" style="border:0;width:100vw;height:100vh;" allowfullscreen allow="autoplay; fullscreen; encrypted-media"></iframe></body></html>"""
+            wv.loadDataWithBaseURL("https://linkers.ooo", html, "text/html", "UTF-8", null)
         }
         else -> wv.loadUrl(url)
     }

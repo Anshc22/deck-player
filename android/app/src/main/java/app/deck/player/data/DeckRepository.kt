@@ -1832,16 +1832,20 @@ class DeckRepository(
             return url
         }
 
-        fun detectPlatform(url: String): String = when {
-            url.contains("youtube.com", true) || url.contains("youtu.be", true) -> "youtube"
-            url.contains("twitch.tv", true) -> "twitch"
-            url.contains("kick.com", true) -> "kick"
-            url.contains("spotify.com", true) -> "spotify"
-            url.contains("twitter.com", true) || url.contains("x.com/", true) -> "x"
-            url.contains("destiny.gg", true) -> "dgg"
-            url.contains("rumble.com", true) -> "rumble"
-            SyncMerge.isLocalMediaUrl(url) -> "local"
-            else -> "web"
+        fun detectPlatform(url: String): String {
+            val resolved = PlatformMetaClient.unwrapDestinyBigscreen(url)
+            return when {
+                resolved.contains("youtube.com", true) || resolved.contains("youtu.be", true) -> "youtube"
+                resolved.contains("twitch.tv", true) -> "twitch"
+                resolved.contains("kick.com", true) -> "kick"
+                resolved.contains("linkers.ooo", true) -> "linkers"
+                resolved.contains("spotify.com", true) -> "spotify"
+                resolved.contains("twitter.com", true) || resolved.contains("x.com/", true) -> "x"
+                url.contains("destiny.gg", true) -> "dgg"
+                resolved.contains("rumble.com", true) -> "rumble"
+                SyncMerge.isLocalMediaUrl(url) -> "local"
+                else -> "web"
+            }
         }
 
         fun youtubeThumb(url: String): String? {

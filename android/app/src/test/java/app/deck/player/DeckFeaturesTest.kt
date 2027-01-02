@@ -30,6 +30,12 @@ class DeckFeaturesTest {
     fun twitchAndKickSlugExtractionWorks() {
         assertEquals("shroud", PlatformMetaClient.extractTwitchLogin("https://www.twitch.tv/shroud"))
         assertEquals("xqc", PlatformMetaClient.extractKickSlug("https://kick.com/xqc"))
+        assertEquals("dividenzl", PlatformMetaClient.extractLinkersSlug("https://www.destiny.gg/bigscreen#linkers/dividenzl"))
+        assertEquals("dividenzl", PlatformMetaClient.extractLinkersSlug("https://linkers.ooo/streaming/embed/player/dividenzl"))
+        assertEquals("https://linkers.ooo/streaming/embed/player/dividenzl", PlatformMetaClient.unwrapDestinyBigscreen("https://www.destiny.gg/bigscreen#linkers/dividenzl"))
+        assertEquals("destiny", PlatformMetaClient.extractTwitchLogin("https://www.destiny.gg/bigscreen#twitch/destiny"))
+        assertEquals("linkers", DeckRepository.detectPlatform("https://www.destiny.gg/bigscreen#linkers/dividenzl"))
+        assertEquals("dgg", DeckRepository.detectPlatform("https://www.destiny.gg/bigscreen"))
         assertNull(PlatformMetaClient.extractTwitchLogin("https://www.twitch.tv/directory/following"))
         assertNull(PlatformMetaClient.extractKickSlug("https://kick.com/categories"))
         assertEquals("221100", PlatformMetaClient.extractTwitchVodId("https://www.twitch.tv/videos/221100"))

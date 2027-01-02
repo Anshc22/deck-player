@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.deck.player.ui.theme.BrandDgg
+import app.deck.player.ui.theme.BrandLinkers
 import app.deck.player.ui.theme.BrandKick
 import app.deck.player.ui.theme.BrandRumble
 import app.deck.player.ui.theme.BrandSpotify
@@ -162,6 +163,13 @@ fun PlatformIcon(
                 drawRoundRect(BrandDgg, Offset(2f * sx, 4f * sy), Size(20f * sx, 13f * sy), CornerRadius(3f * sx, 3f * sy))
                 drawCircle(Color(0xFF0B0E12), 1.5f * sx, Offset(9f * sx, 10.5f * sy))
                 drawCircle(Color(0xFF0B0E12), 1.5f * sx, Offset(15f * sx, 10.5f * sy))
+            }
+            "linkers" -> {
+                drawRoundRect(BrandLinkers, Offset(1.5f * sx, 1.5f * sy), Size(21f * sx, 21f * sy), CornerRadius(5f * sx, 5f * sy))
+                val sw = 2f * sx
+                drawLine(Color.White, Offset(8.2f * sx, 12.8f * sy), Offset(12.4f * sx, 8.6f * sy), sw, StrokeCap.Round)
+                drawLine(Color.White, Offset(11.6f * sx, 15.4f * sy), Offset(15.8f * sx, 11.2f * sy), sw, StrokeCap.Round)
+                drawLine(Color.White, Offset(9.6f * sx, 14.4f * sy), Offset(14.4f * sx, 9.6f * sy), sw, StrokeCap.Round)
             }
             "rumble" -> {
                 drawRoundRect(BrandRumble, Offset(1.5f * sx, 1.5f * sy), Size(21f * sx, 21f * sy), CornerRadius(5f * sx, 5f * sy))

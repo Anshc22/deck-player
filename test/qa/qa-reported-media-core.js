@@ -89,12 +89,14 @@ test('DGG bigscreen aggregates valid watchers across idle/unsupported users and 
     assert.equal(first.streams.length,2);
     assert.deepEqual(first.streams[0],{platform:'twitch',id:'destiny',watchers:2});
     assert.deepEqual(first.streams[1],{platform:'youtube',id:'dQw4w9WgXcQ',watchers:1});
-    // Live roster updates: QUIT removes bob, UPDATEUSER switches carol, JOIN adds eve.
+    // Live roster updates: QUIT removes bob, UPDATEUSER switches carol, JOIN adds eve, MSG updates watching.
     const ws=sockets[0];
-    ws.onmessage({data:'QUIT '+JSON.stringify({nick:'bob'})+'\nUPDATEUSER '+JSON.stringify({nick:'carol',attributes:{watching:null}})+'\nJOIN '+JSON.stringify({nick:'eve',watching:{platform:'twitch',id:'destiny'}})});
+    ws.onmessage({data:'QUIT '+JSON.stringify({nick:'bob'})+'\nUPDATEUSER '+JSON.stringify({nick:'carol',attributes:{watching:null}})+'\nJOIN '+JSON.stringify({nick:'eve',watching:{platform:'twitch',id:'destiny'}})+'\nMSG '+JSON.stringify({id:'m1',nick:'alice',watching:{platform:'linkers',id:'dividenzl'},data:'hi'})});
     const updated=await dggStreams(null,null);
     assert.equal(updated.ok,true);
-    assert.deepEqual(updated.streams,[{platform:'twitch',id:'destiny',watchers:2}]);
+    assert.equal(updated.streams.length,2);
+    assert.equal(updated.streams.find(s=>s.platform==='twitch'&&s.id==='destiny')?.watchers,1);
+    assert.equal(updated.streams.find(s=>s.platform==='linkers'&&s.id==='dividenzl')?.watchers,1);
     // Refresh reconnects and waits for the fresh NAMES frame.
     const refreshed=await dggStreams(null,{refresh:true});
     assert.equal(refreshed.ok,true);

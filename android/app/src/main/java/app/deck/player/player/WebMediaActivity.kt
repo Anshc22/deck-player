@@ -185,6 +185,7 @@ class WebMediaActivity : ComponentActivity() {
                 val twLogin = remember(activeUrl) { PlatformMetaClient.extractTwitchLogin(activeUrl) }
                 val twVod = remember(activeUrl) { PlatformMetaClient.extractTwitchVodId(activeUrl) }
                 val kickSlug = remember(activeUrl) { PlatformMetaClient.extractKickSlug(activeUrl) }
+                val linkersSlug = remember(activeUrl) { PlatformMetaClient.extractLinkersSlug(activeUrl) }
 
                 var details by remember(activeUrl) { mutableStateOf(VideoDetails()) }
                 var playbackRate by remember { mutableFloatStateOf(uiState.prefs.speedYoutube.coerceIn(0.5f, 2.0f)) }
@@ -366,14 +367,14 @@ class WebMediaActivity : ComponentActivity() {
                                         }
                                     }
                                     tag = activeUrl
-                                    loadEmbedInto(this, activeUrl, ytId, twLogin, twVod, kickSlug, initialStartSec)
+                                    loadEmbedInto(this, activeUrl, ytId, twLogin, twVod, kickSlug, linkersSlug, initialStartSec)
                                     playerWebView = this
                                 }
                             },
                             update = { wv ->
                                 if (wv.tag != activeUrl) {
                                     wv.tag = activeUrl
-                                    loadEmbedInto(wv, activeUrl, ytId, twLogin, twVod, kickSlug, 0L)
+                                    loadEmbedInto(wv, activeUrl, ytId, twLogin, twVod, kickSlug, linkersSlug, 0L)
                                 }
                             }
                         )
@@ -381,7 +382,7 @@ class WebMediaActivity : ComponentActivity() {
                         if (!hideChrome) {
                             val chanName = details.channelName
                                 .ifBlank { app.repository.platformMetaClient.getCachedChannelName(activeUrl).orEmpty() }
-                                .ifBlank { twLogin ?: kickSlug ?: plat.replaceFirstChar { it.uppercase() } }
+                                .ifBlank { twLogin ?: kickSlug ?: linkersSlug ?: plat.replaceFirstChar { it.uppercase() } }
                             val chanAvatar = details.avatarUrl
                                 ?: app.repository.platformMetaClient.getCachedAvatar(activeUrl)
 
@@ -829,6 +830,7 @@ class WebMediaActivity : ComponentActivity() {
         twLogin: String?,
         twVod: String?,
         kickSlug: String?,
+        linkersSlug: String?,
         startSec: Long
     ) {
         when {
@@ -863,6 +865,15 @@ class WebMediaActivity : ComponentActivity() {
                     </body></html>
                 """.trimIndent()
                 wv.loadDataWithBaseURL("https://kick.com", html, "text/html", "UTF-8", null)
+            }
+            linkersSlug != null -> {
+                val html = """
+                    <!DOCTYPE html><html><body style="margin:0;background:#000;overflow:hidden;">
+                    <iframe src="https://linkers.ooo/streaming/embed/player/$linkersSlug?autoplay=1"
+                      style="border:0;width:100vw;height:100vh;" allowfullscreen allow="autoplay; fullscreen; encrypted-media"></iframe>
+                    </body></html>
+                """.trimIndent()
+                wv.loadDataWithBaseURL("https://linkers.ooo", html, "text/html", "UTF-8", null)
             }
             else -> wv.loadUrl(url)
         }

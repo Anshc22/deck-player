@@ -43,7 +43,25 @@ function create() {
     const payload = sp < 0 ? '' : line.slice(sp + 1);
     try {
       if (type === 'PING' || line === 'PING') { try { sock && sock.send('PONG'); } catch (_) {} return; }
-      if (type === 'MSG') { push(JSON.parse(payload)); return; }
+      if (type === 'MSG') {
+        const j = JSON.parse(payload);
+        push(j);
+        try {
+          const nick = String((j && j.nick) || '').toLowerCase();
+          if (nick) {
+            const attrs = (j && j.attributes) || {};
+            const watching = Object.prototype.hasOwnProperty.call(attrs, 'watching') ? attrs.watching
+              : (Object.prototype.hasOwnProperty.call(j, 'watching') ? j.watching : undefined);
+            if (watching !== undefined) {
+              const found = roster.get(nick);
+              if (found) found.watching = watching;
+              else roster.set(nick, { nick: j.nick, watching });
+              rosterAt = Date.now();
+            }
+          }
+        } catch (_) {}
+        return;
+      }
       if (type === 'HISTORY') {
         const arr = JSON.parse(payload);
         (Array.isArray(arr) ? arr : []).forEach(s => {
@@ -132,13 +150,54 @@ function create() {
         const w = u && (Object.prototype.hasOwnProperty.call(u, 'watching') ? u.watching : (u.attributes && u.attributes.watching));
         const p = String((w && w.platform) || '').toLowerCase();
         const id = String((w && w.id) || '').trim();
-        if (!id || (p !== 'twitch' && p !== 'youtube' && p !== 'kick')) continue;
+        if (!id || (p !== 'twitch' && p !== 'youtube' && p !== 'kick' && p !== 'linkers')) continue;
         const k = p + '|' + id.toLowerCase();
         counts[k] = counts[k] || { platform: p, id, watchers: 0 };
         counts[k].watchers++;
       } catch (_) {}
     }
     return Object.values(counts).sort((a, b) => b.watchers - a.watchers).slice(0, 40);
+  }
+  const linkersCache = new Map();
+  async function fetchLinkersMeta(slug, force) {
+    const key = String(slug || '').trim().toLowerCase();
+    if (!key || !/^[\w-]{1,64}$/.test(key)) return null;
+    const cached = linkersCache.get(key);
+    if (!force && cached && Date.now() - cached.at < 30000) return cached.meta;
+    try {
+      let fn = typeof fetch === 'function' ? fetch : null;
+      try {
+        const { net: eNet, app: eApp } = require('electron');
+        if (eApp && typeof eApp.isReady === 'function' && eApp.isReady() && eNet && typeof eNet.fetch === 'function') fn = eNet.fetch.bind(eNet);
+      } catch (_) {}
+      if (!fn) return cached ? cached.meta : null;
+      const res = await fn('https://linkers.ooo/streaming/api/v1/bootstrap?viewer=deck&channel=' + encodeURIComponent(key), {
+        headers: { Accept: 'application/json', 'User-Agent': 'DeckPlayer/1.0' },
+        signal: AbortSignal.timeout(6000)
+      });
+      if (!res.ok) {
+        const meta = { live: false };
+        linkersCache.set(key, { at: Date.now(), meta });
+        return meta;
+      }
+      const j = await res.json().catch(() => null);
+      const ch = j && j.channel;
+      if (!ch) return cached ? cached.meta : null;
+      const st = String(ch.state || '').toLowerCase();
+      const live = st === 'live' || st === 'starting' || st === 'reconnecting';
+      const vc = ch.viewerCount != null ? Number(ch.viewerCount) : NaN;
+      const meta = {
+        channelName: typeof ch.name === 'string' && ch.name.trim() ? ch.name.trim() : slug,
+        title: typeof ch.title === 'string' ? ch.title.trim() : '',
+        live,
+        viewers: live && Number.isFinite(vc) && vc >= 0 ? vc : null
+      };
+      linkersCache.set(key, { at: Date.now(), meta });
+      if (linkersCache.size > 60) linkersCache.delete(linkersCache.keys().next().value);
+      return meta;
+    } catch (_) {
+      return cached ? cached.meta : null;
+    }
   }
   function register(ipcMain) {
     ipcMain.handle('dgg-tail', async (_e, p) => {
@@ -153,16 +212,25 @@ function create() {
       try {
         lastUsed = Date.now();
         const before = namesSeq;
-        const refreshing = !!(p && p.refresh);
+        const staleNames = !!(sock && namesAt && (Date.now() - namesAt > 45000));
+        const refreshing = !!(p && p.refresh) || staleNames;
         if (refreshing && sock) { const old = sock; sock = null; alive = false; try { old.close(); } catch (_) {} }
         connect(refreshing);
         if (!namesSeq || refreshing) {
-          const until = Date.now() + 6000;
+          const until = Date.now() + 10000;
           while (Date.now() < until && (!namesSeq || (refreshing && namesSeq <= before))) await new Promise(r => setTimeout(r, 150));
         }
         const list = streams();
+        const linkersItems = list.filter(s => s.platform === 'linkers');
+        if (linkersItems.length) {
+          await Promise.all(linkersItems.slice(0, 12).map(async (s) => {
+            const meta = await fetchLinkersMeta(s.id, !!(p && p.refresh));
+            if (meta) Object.assign(s, meta);
+          }));
+        }
         const age = rosterAt ? Math.max(0, Date.now() - rosterAt) : -1;
-        return { ok: true, alive, rosterAgeMs: age, streams: list, note: list.length ? '' : (alive ? 'the room has nothing countable on its roster right now' : 'not connected to destiny.gg chat yet - try Refresh in a few seconds') };
+        const namesAge = namesAt ? Math.max(0, Date.now() - namesAt) : -1;
+        return { ok: true, alive, hasNames: namesSeq > 0, rosterAgeMs: age, namesAgeMs: namesAge, streams: list, note: list.length ? '' : (alive ? 'the room has nothing countable on its roster right now' : 'not connected to destiny.gg chat yet - try Refresh in a few seconds') };
       } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 120) }; }
     });
   }

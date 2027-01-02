@@ -1094,19 +1094,59 @@ class PlatformMetaClient(
 
         private val YT_VIDEO_URL_RE = Regex("(?:youtube\\.com/(?:watch\\?.*v=|shorts/|embed/|live/)|youtu\\.be/)([A-Za-z0-9_-]{11})", RegexOption.IGNORE_CASE)
 
+        fun unwrapDestinyBigscreen(url: String): String {
+            val raw = url.trim()
+            val uri = runCatching { java.net.URI(raw) }.getOrNull() ?: return raw
+            val host = (uri.host ?: "").lowercase().removePrefix("www.").removePrefix("m.")
+            if (host == "linkers.ooo") {
+                val slug = extractLinkersSlug(raw) ?: return raw
+                return "https://linkers.ooo/streaming/embed/player/$slug"
+            }
+            if (host != "destiny.gg") return raw
+            val parts = (uri.fragment ?: "").trim().removePrefix("/").split("/").filter { it.isNotBlank() }
+            if (parts.size < 2) return raw
+            val id = parts[1].substringBefore("?").trim()
+            if (id.isBlank()) return raw
+            return when (parts[0].lowercase()) {
+                "twitch" -> "https://www.twitch.tv/$id"
+                "kick" -> "https://kick.com/$id"
+                "youtube" -> "https://www.youtube.com/watch?v=$id"
+                "linkers" -> "https://linkers.ooo/streaming/embed/player/${id.lowercase()}"
+                else -> raw
+            }
+        }
+
+        fun extractLinkersSlug(url: String): String? {
+            val raw = url.trim()
+            val uri = runCatching { java.net.URI(raw) }.getOrNull() ?: return null
+            val host = (uri.host ?: "").lowercase().removePrefix("www.").removePrefix("m.")
+            if (host == "destiny.gg") {
+                val parts = (uri.fragment ?: "").trim().removePrefix("/").split("/").filter { it.isNotBlank() }
+                if (parts.size >= 2 && parts[0].equals("linkers", ignoreCase = true)) {
+                    val slug = parts[1].substringBefore("?").lowercase()
+                    return if (slug.matches(Regex("[\\w-]{1,64}"))) slug else null
+                }
+                return null
+            }
+            if (host != "linkers.ooo") return null
+            val path = (uri.path ?: "").trimEnd('/')
+            val m = Regex("^/streaming/(?:embed/player/)?([\\w-]{1,64})$", RegexOption.IGNORE_CASE).find(path)
+            return m?.groupValues?.getOrNull(1)?.lowercase()
+        }
+
         fun extractYouTubeVideoId(url: String): String? =
-            YT_VIDEO_URL_RE.find(url)?.groupValues?.getOrNull(1)
+            YT_VIDEO_URL_RE.find(unwrapDestinyBigscreen(url))?.groupValues?.getOrNull(1)
 
         fun extractTwitchLogin(url: String): String? {
-            val m = TWITCH_RE.find(url)?.groupValues?.getOrNull(1)?.lowercase() ?: return null
+            val m = TWITCH_RE.find(unwrapDestinyBigscreen(url))?.groupValues?.getOrNull(1)?.lowercase() ?: return null
             return if (m in RESERVED) null else m
         }
 
         fun extractTwitchVodId(url: String): String? =
-            TWITCH_VOD_RE.find(url)?.groupValues?.getOrNull(1)
+            TWITCH_VOD_RE.find(unwrapDestinyBigscreen(url))?.groupValues?.getOrNull(1)
 
         fun extractKickSlug(url: String): String? {
-            val m = KICK_RE.find(url)?.groupValues?.getOrNull(1)?.lowercase() ?: return null
+            val m = KICK_RE.find(unwrapDestinyBigscreen(url))?.groupValues?.getOrNull(1)?.lowercase() ?: return null
             return if (m in RESERVED) null else m
         }
 
