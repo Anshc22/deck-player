@@ -18,7 +18,7 @@
     bar.hidden = true;
     const npIco = (name, fallback) => (typeof deckIcon === 'function' ? deckIcon(name) : fallback);
     bar.innerHTML =
-      '<div class="np-slots" id="npSlots"></div>' +
+      '<div class="np-slots" id="npSlots" hidden></div>' +
       '<div class="np-media">' +
         '<span class="np-art" id="npArt" aria-hidden="true"></span>' +
         '<div class="np-meta">' +
@@ -355,8 +355,12 @@
             });
           }
           if (slotsEl.hidden) slotsEl.hidden = false;
-        } else if (!slotsEl.hidden) {
-          slotsEl.hidden = true;
+        } else {
+          if (!slotsEl.hidden) slotsEl.hidden = true;
+          if (slotsEl._sig || slotsEl.childElementCount) {
+            slotsEl._sig = '';
+            slotsEl.innerHTML = '';
+          }
         }
 
         // Artwork & title — never display bare literal "video" when slot/queue/vinfo/history knows a real title
@@ -475,6 +479,10 @@
         });
       }
     } catch (_) {}
+    if (typeof deckHookAfter === 'function') {
+      try { deckHookAfter('applyLayout', 'now-playing-bar', paint); } catch (_) {}
+      try { deckHookAfter('setActiveSlot', 'now-playing-bar', paint); } catch (_) {}
+    }
     if (typeof deckEvery === 'function') deckEvery(1000, paint);
     else setInterval(paint, 1000);
     window.addEventListener('deck-media-info', () => paint());
@@ -489,6 +497,8 @@
           return {
             visible: !bar.hidden,
             alwaysOn,
+            slotsHidden: slotsEl.hidden,
+            slotPills: Array.from(slotsEl.querySelectorAll('.np-slot-pill')).map(b => b.textContent),
             title: titleEl.textContent,
             sub: subEl.textContent,
             hasThumbImg: !!(img && img.getAttribute('src') && !/^data:image\/svg\+xml/i.test(img.getAttribute('src'))),

@@ -48,6 +48,7 @@
   body.mini-mode .deck-np-bar,
   body.px-cursor-idle .deck-np-bar { display: none !important; }
   .np-slots { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+  .np-slots[hidden], .np-seek-tip[hidden] { display: none !important; }
   .np-slot-pill { padding: 3px 7px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg-inset); color: var(--text-dim); font: inherit; font-size: var(--fs-11); font-weight: 600; cursor: pointer; }
   .np-slot-pill.on { border-color: var(--focus); color: var(--focus-ink, var(--focus)); background: color-mix(in srgb, var(--focus) 14%, var(--bg-inset)); }
   .np-media { display: flex; align-items: center; gap: 9px; flex: 1 1 auto; min-width: 0; }

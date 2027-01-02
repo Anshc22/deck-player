@@ -223,8 +223,46 @@
       return deckChapterStripPaint(i, list, true, vid || null, { local }) ? 'painted' : false;
     } catch (e) { return false; }
   }
-  async function deckChapterStrip(i) {
+  async function deckYtPageChaptersFromWebview(i, vid) {
     try {
+      const w = screens[i] && screens[i].querySelector('webview[data-yt-page]');
+      if (!w || !w.isConnected || w.dataset.ytPage !== vid || typeof w.executeJavaScript !== 'function') return [];
+      const res = await w.executeJavaScript(`(() => {
+        try {
+          const d = window.ytInitialData;
+          if (!d || typeof d !== 'object') return [];
+          const textOf = (n) => !n ? '' : typeof n === 'string' ? n.trim() : typeof n.simpleText === 'string' ? n.simpleText.trim() : Array.isArray(n.runs) ? n.runs.map(r => (r && r.text) || '').join('').trim() : '';
+          const overlay = d.playerOverlays && d.playerOverlays.playerOverlayRenderer;
+          const decOuter = overlay && overlay.decoratedPlayerBarRenderer;
+          const decBar = (decOuter && decOuter.decoratedPlayerBarRenderer) || decOuter;
+          const multi = decBar && decBar.playerBar && decBar.playerBar.multiMarkersPlayerBarRenderer;
+          const map = multi && Array.isArray(multi.markersMap) ? multi.markersMap : [];
+          const pick = [];
+          for (const key of ['DESCRIPTION_CHAPTERS', 'AUTO_CHAPTERS']) {
+            for (const e of map) if (e && e.key === key && e.value && Array.isArray(e.value.chapters) && e.value.chapters.length) pick.push(e.value.chapters);
+          }
+          for (const list of pick) {
+            const out = [];
+            for (const row of list) {
+              const cr = row && row.chapterRenderer;
+              if (!cr) continue;
+              const ms = Number(cr.timeRangeStartMillis);
+              const title = textOf(cr.title);
+              if (Number.isFinite(ms) && ms >= 0 && title) out.push({ t: Math.floor(ms / 1000), title });
+            }
+            if (out.length) return out;
+          }
+        } catch (_) {}
+        return [];
+      })()`);
+      return Array.isArray(res) ? res : [];
+    } catch (_) {
+      return [];
+    }
+  }
+  async function deckChapterStrip(i, _retryCount) {
+    try {
+      const retryCount = _retryCount | 0;
       const fr = document.querySelector('.screen-frame[data-slot="' + i + '"]');
       if (!fr) return;
       const myToken = ((fr._chapToken | 0) + 1);
@@ -243,10 +281,26 @@
       const old=fr.querySelector('.deck-chapters');if(old&&old.dataset.vid!==vid)old.remove();
       const d = await window.deck.ytVideoDetails(vid);
       if (fr._chapToken !== myToken) return;
-      const ch = (d && d.chapters) || [];
+      let ch = (d && d.chapters) || [];
       if (!slots[i] || !slots[i].parsed || slots[i].parsed.id !== vid) return;
       if(d?.live===true){fr.querySelectorAll('.deck-chapters').forEach(el=>el.remove());return;}
+      if (!ch.length) {
+        const wvCh = await deckYtPageChaptersFromWebview(i, vid);
+        if (fr._chapToken !== myToken || !slots[i] || !slots[i].parsed || slots[i].parsed.id !== vid) return;
+        if (wvCh.length) ch = wvCh;
+      }
       if (ch.length) { deckChapterStripPaint(i, ch, false, vid, d); return; }
+      // Transient network failure on ytVideoDetails: retry before giving up.
+      if ((!d || d.ok === false) && retryCount < 2) {
+        setTimeout(() => {
+          try {
+            if (fr._chapToken === myToken && slots[i]?.parsed?.id === vid && !fr.querySelector('.deck-chapters')) {
+              deckChapterStrip(i, retryCount + 1);
+            }
+          } catch (_) {}
+        }, 2500);
+        return;
+      }
       // No YouTube chapters: drop only another video's strip — an AI strip
       // for THIS video is the fallback, not stale. Then offer auto-chapters.
       const cur = fr.querySelector('.deck-chapters');

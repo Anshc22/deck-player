@@ -3695,6 +3695,15 @@ function deckParseChapters(desc) {
 // API v3). Anonymous /next requests are A/B bucketed by visitorData; once we
 // obtain a visitorData that returns AUTO_CHAPTERS, reusing it keeps subsequent
 // fetches at a single request with ~100% hit rate.
+async function deckYtFetch(url, opts) {
+  try {
+    const { net: eNet } = require('electron');
+    if (app && typeof app.isReady === 'function' && app.isReady() && eNet && typeof eNet.fetch === 'function') {
+      return await eNet.fetch(url, opts);
+    }
+  } catch (_) {}
+  return await fetch(url, opts);
+}
 let deckYtChaptersVisitorData = '';
 const deckYtStructuredChapCache = new Map();
 const deckYtStructuredChapInflight = new Map();
@@ -3718,7 +3727,7 @@ async function deckYoutubeStructuredChapters(videoId) {
           headers['X-Goog-Visitor-Id'] = visitorData;
           client.visitorData = visitorData;
         }
-        const res = await fetch('https://www.youtube.com/youtubei/v1/next?prettyPrint=false', {
+        const res = await deckYtFetch('https://www.youtube.com/youtubei/v1/next?prettyPrint=false', {
           method: 'POST',
           headers,
           body: JSON.stringify({ context: { client }, videoId: vid }),
@@ -3811,7 +3820,7 @@ ipcMain.handle('yt-video-details', async (_e, videoId) => {
     settings = { ...DEFAULT_SETTINGS, ...loadSettings() };
     if (settings.youtubeApiKey) {
       try {
-        const res = await fetch('https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,statistics,liveStreamingDetails&id=' + encodeURIComponent(vid) + '&key=' + encodeURIComponent(settings.youtubeApiKey), {
+        const res = await deckYtFetch('https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,statistics,liveStreamingDetails&id=' + encodeURIComponent(vid) + '&key=' + encodeURIComponent(settings.youtubeApiKey), {
           signal: AbortSignal.timeout(15000),
           headers: { Accept: 'application/json', 'User-Agent': 'DeckPlayer/1.0' }
         });
@@ -3838,7 +3847,7 @@ ipcMain.handle('yt-video-details', async (_e, videoId) => {
         }
       } catch (_) {}
     }
-    const res = await fetch('https://www.youtube.com/watch?v=' + encodeURIComponent(vid) + '&hl=en', {
+    const res = await deckYtFetch('https://www.youtube.com/watch?v=' + encodeURIComponent(vid) + '&hl=en', {
       signal: AbortSignal.timeout(15000),
       headers: { 'User-Agent': YT_UA, 'Accept-Language': 'en-US,en;q=0.9', Accept: 'text/html' }
     });
@@ -3848,7 +3857,7 @@ ipcMain.handle('yt-video-details', async (_e, videoId) => {
     if (/google\.com\/sorry|Our systems have detected unusual traffic/i.test(html)) {
       // oEmbed still answers key-free for title/author.
       try {
-        const oe = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + vid), {
+        const oe = await deckYtFetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + vid), {
           signal: AbortSignal.timeout(15000),
           headers: { 'User-Agent': 'DeckPlayer/1.0', Accept: 'application/json' }
         });
@@ -3870,7 +3879,15 @@ ipcMain.handle('yt-video-details', async (_e, videoId) => {
     let viewCount = null, liveNow = false, viewers = null;
     try {
       viewCount = deckYoutubeWatchViews(html, vid);
-      if (/"isLiveNow"\s*:\s*true|"isLive"\s*:\s*true/.test(html) && !/"isUpcoming"\s*:\s*true/.test(html)) {
+      const vdIdx = html.indexOf('"videoDetails"');
+      const vdSlice = vdIdx >= 0 ? html.slice(vdIdx, vdIdx + 2000) : '';
+      const lbIdx = html.indexOf('"liveBroadcastDetails"');
+      const lbSlice = lbIdx >= 0 ? html.slice(lbIdx, lbIdx + 500) : '';
+      const hasPrimaryMeta = vdIdx >= 0 || lbIdx >= 0;
+      const isLiveHit = hasPrimaryMeta
+        ? ((/"isLiveNow"\s*:\s*true/.test(lbSlice) || /"isLive"\s*:\s*true/.test(vdSlice)) && !/"isUpcoming"\s*:\s*true/.test(vdSlice))
+        : (/"isLiveNow"\s*:\s*true|"isLive"\s*:\s*true/.test(html) && !/"isUpcoming"\s*:\s*true/.test(html));
+      if (isLiveHit) {
         liveNow = true;
         const lv = ytLiveViewersFromHtml(html);
         if (lv != null && isFinite(lv)) viewers = lv;
@@ -4283,7 +4300,7 @@ async function deckYoutubePlayerInfo(videoId) {
   try {
     const vid = String(videoId || '');
     if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) return { ok: false };
-    const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+    const res = await deckYtFetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
       method: 'POST',
       headers: {
         'User-Agent': 'Mozilla/5.0 (iPad; CPU OS 16_7_10 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1',

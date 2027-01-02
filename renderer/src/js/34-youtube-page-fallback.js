@@ -441,6 +441,13 @@
       try { w.setAudioMuted(!!effectiveMuted(si)); } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:40', e); }
       try { imemFrameRate(si, true); } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:rate', e); }
       try { Promise.resolve(w.executeJavaScript('setTimeout(() => dispatchEvent(new Event("resize")), 400); setTimeout(() => dispatchEvent(new Event("resize")), 2000);')).catch(() => {}); } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:41', e); }
+      setTimeout(() => {
+        try {
+          if (slots[si] === s && w.isConnected && !frames[si]?.querySelector('.deck-chapters') && typeof deckChapterStrip === 'function') {
+            deckChapterStrip(si);
+          }
+        } catch (_) {}
+      }, 1500);
     });
     fr.replaceWith(w);
     try { wireHealth(si, w); } catch (e) { if (typeof deckWarn === 'function') deckWarn('34-youtube-page-fallback:44', e); }
